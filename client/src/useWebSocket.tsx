@@ -61,7 +61,7 @@ export function useWebSocket() {
       return;
     }
 
-    const wsUrl = import.meta.env.REACT_APP_WS_URL || 'ws://localhost:4000/ws';
+    const wsUrl = import.meta.env.VITE_WS_URL || 'ws://localhost:4000/ws';
     const socket = new WebSocket(wsUrl);
     ws.current = socket;
 
