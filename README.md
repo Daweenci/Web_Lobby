@@ -60,11 +60,10 @@ Die gesamte Kommunikation nach dem Login läuft über eine einzige WebSocket-Ver
 
 **Voraussetzungen:** Go 1.24+, Node.js 20+, ein C-Compiler für `go-sqlite3` (unter Windows z. B. MinGW)
 
-1. `.env` im Projektverzeichnis anlegen:
-   ```env
-   JWT_SECRET=ein-langes-zufaelliges-secret
-   GEMINI_API_KEY=dein-api-key     # nur für KI-Bots nötig
-   PORT=4000
+1. Umgebungsvariablen anlegen und Werte eintragen (`JWT_SECRET` ist Pflicht, `GEMINI_API_KEY` nur für KI-Bots nötig):
+   ```bash
+   cp .env.example .env
+   cp client/.env.example client/.env   # optional, Standard ist localhost:4000
    ```
 2. Server starten:
    ```bash
