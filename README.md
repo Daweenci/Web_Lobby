@@ -16,7 +16,7 @@ Die gesamte Kommunikation nach dem Login läuft über eine einzige WebSocket-Ver
 - **Lobby-Chat**: Nachrichten in Echtzeit inklusive Tipp-Indikator („… schreibt“)
 - **Freundessystem**: Freundschaftsanfragen senden und annehmen, Freunde entfernen, Online-Status von Freunden live, Freunde in die eigene Lobby einladen (Einladungen umgehen das Lobby-Passwort), Einladungen ablehnen
 - **KI-Bots**: Bots können einer Lobby beitreten und chatten dort wie echte Mitspieler. Jeder Bot hat eine Persönlichkeit aus verschiedenen Archetypen (z. B. Chill, Tryhard, Meme Lord, Coach, Newbie), in einer Lobby ist jeder Archetyp nur einmal vertreten. Über ein eigenes Menü lassen sich Bots auch individuell zusammenstellen
-- **Natürliches Chatverhalten der Bots**: Die Bots lesen den Chatverlauf, antworten über die Gemini-API mit menschlicher Verzögerung, entscheiden selbst, ob sie überhaupt etwas sagen (`PASS`), und reagieren auch aufeinander
+- **Natürliches Chatverhalten der Bots**: Die Bots lesen den Chatverlauf, antworten über die Gemini-API mit Lese- und Tippverzögerung (inklusive Tipp-Indikator) und reagieren auch aufeinander. Ob ein weiterer Bot auf eine Bot-Nachricht eingeht, wird zufällig entschieden, damit nicht immer alle gleichzeitig antworten
 - **Spielstart**: Der Host startet das Spiel, sobald alle bereit sind, oder bricht es ab
 
 ## Architektur
