@@ -216,7 +216,7 @@ export function useWebSocket() {
           const toastID = `invite-${data.lobbyID}`;
 
           toast.custom( //TODO: extract to its own file
-            (t) => (
+            () => (
               <div className="flex flex-col gap-2 bg-white border border-gray-200 rounded-xl shadow-lg px-4 py-3 min-w-[280px]">
                 <p className="text-sm text-gray-800">
                   <strong>{data.inviterName}</strong> invited you to <strong>{data.lobbyName}</strong>

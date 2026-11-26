@@ -1,5 +1,7 @@
 # Web Lobby
 
+[![CI](https://github.com/Daweenci/Web_Lobby/actions/workflows/ci.yml/badge.svg)](https://github.com/Daweenci/Web_Lobby/actions/workflows/ci.yml)
+
 Echtzeit-Multiplayer-Lobby im Browser: Spieler registrieren sich, erstellen oder betreten Lobbys, chatten live, verwalten Freunde und können KI-Bots mit eigener Persönlichkeit in die Lobby holen.
 Die gesamte Kommunikation nach dem Login läuft über eine einzige WebSocket-Verbindung mit einem selbst definierten, typisierten Nachrichtenprotokoll.
 
