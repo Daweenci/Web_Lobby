@@ -91,6 +91,7 @@ export const MessageTypes = {
   RequestInviteToLobby: "invite_to_lobby",
   RequestDeclineInvite: "decline_invite",
   RequestAddBotToLobby: "add_bot_to_lobby",
+  RequestCreateCustomBot: "create_custom_bot",
   RequestRemoveBotFromLobby: "remove_bot_from_lobby",
   RequestStartedTyping: "started_typing",
   RequestSendLobbyChatMessage: "send_lobby_chat_message",
@@ -131,6 +132,12 @@ export const MessageTypes = {
   ResponseAPIKeyStatus: "api_key_status",
   ResponseBotKeyMissing: "bot_key_missing",
 } as const;
+
+// Jede Nachricht hat einen bekannten Typ, die übrigen Felder hängen von ihm ab
+export type ClientMessage = {
+  type: typeof MessageTypes[keyof typeof MessageTypes];
+  [field: string]: unknown;
+};
 
 export const Page = {
   Auth: "auth",

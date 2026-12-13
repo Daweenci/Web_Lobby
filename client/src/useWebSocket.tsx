@@ -1,5 +1,5 @@
 import { useRef, useEffect } from 'react';
-import type { Player, LobbyInvite } from './structs';
+import type { ClientMessage, Player, LobbyInvite } from './structs';
 import { MessageTypes, Page } from './structs';
 import { toast } from 'sonner';
 import { useStore } from './store';
@@ -352,16 +352,12 @@ export function useWebSocket() {
           }
           break;
         
-        case MessageTypes.ResponseFriendRemoved:
-          var friendName = '';
-          useStore.getState().friendsList.forEach((f) => {
-            if (f.id === data.friendID) {
-              friendName = f.name;
-            }
-          });
+        case MessageTypes.ResponseFriendRemoved: {
+          const friend = useStore.getState().friendsList.find((f) => f.id === data.friendID);
           useStore.getState().removeFriend(data.friendID);
-          toast(`Removed ${friendName} from friends list`);
+          toast(`Removed ${friend?.name ?? ''} from friends list`);
           break;
+        }
 
         case MessageTypes.ResponseAPIKeyStatus:
           useStore.getState().setHasApiKey(data.hasApiKey);
@@ -413,7 +409,7 @@ export function useWebSocket() {
     };
   };
 
-  const sendMessage = (msg: any) => {
+  const sendMessage = (msg: ClientMessage) => {
     if (ws.current && ws.current.readyState === WebSocket.OPEN) {
       ws.current.send(JSON.stringify(msg));
     } else {
@@ -486,7 +482,7 @@ export function useWebSocket() {
     asksQuestions: boolean,
   ) =>
     sendMessage({
-      type: 'create_custom_bot',
+      type: MessageTypes.RequestCreateCustomBot,
       lobbyId: lobbyID,
       archetypeId,
       energy,
@@ -537,6 +533,8 @@ export function useWebSocket() {
         ws.current = null;
       }
     };
+    // Nur einmal beim Öffnen: connect ist bei jedem Rendern neu und würde sonst ständig neu verbinden
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   return {

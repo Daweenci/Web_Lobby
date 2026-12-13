@@ -50,5 +50,7 @@ jobs:
           cache-dependency-path: client/package-lock.json
       - name: Abhängigkeiten installieren
         run: npm ci
+      - name: Linter
+        run: npm run lint
       - name: Typecheck & Build
         run: npm run build

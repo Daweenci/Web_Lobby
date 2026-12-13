@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import type { broadcastedLobby, ChatMessage, Friend, friendRequest, LobbyInvite, PageType, Player, TypingPlayer, yourLobby } from './structs';
+import type { Bot, broadcastedLobby, ChatMessage, Friend, friendRequest, LobbyInvite, PageType, Player, TypingPlayer, yourLobby } from './structs';
 import { Page } from './structs';
 
 export interface Store {
@@ -49,7 +49,7 @@ export interface Store {
 
     setBotCreating: (creating: boolean) => void;
     setHasApiKey: (hasApiKey: boolean) => void;
-    addBot: (bot: any) => void;
+    addBot: (bot: Bot) => void;
     removeBot: (botID: string) => void;
 
     removeFriend: (friendID: string) => void;

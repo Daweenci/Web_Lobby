@@ -53,9 +53,9 @@ export function Auth({ connectWebSocket }: AuthProps) {
       }
 
       connectWebSocket(true);
-    } catch (error: any) {
+    } catch (error) {
       console.error('Registration error:', error);
-      toast(error.message);
+      toast(error instanceof Error ? error.message : 'Something went wrong');
     }
   }
 
@@ -76,9 +76,9 @@ export function Auth({ connectWebSocket }: AuthProps) {
 
       connectWebSocket();
       toast('Login successful');
-    } catch (error: any) {
+    } catch (error) {
       console.error('Login error:', error);
-      toast(error.message);
+      toast(error instanceof Error ? error.message : 'Something went wrong');
     }
   }
 
