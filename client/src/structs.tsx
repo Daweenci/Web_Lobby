@@ -26,15 +26,20 @@ export type Friend = {
   isOnline: boolean;
 };
 
+// connected ist false, solange der Platz nach einem Verbindungsabbruch frei gehalten wird
+export type LobbyPlayer = Player & { connected: boolean };
+
 export type yourLobby = {
   id: string;
   name: string;
   maxPlayers: number;
   isPrivate: boolean;
   password: string;
-  players: Player[];
+  players: LobbyPlayer[];
   bots: Bot[];
   gameStart: PlayersStarted[];
+  adminID: string;
+  shareAdminKey: boolean;
 };
 
 export type broadcastedLobby = {
@@ -73,7 +78,6 @@ export type TypingPlayer = {
 
 export const MessageTypes = {
   // Requests (sent from client)
-  RequestAuthentication: "authenticate",
   RequestLogin: "login",
   RequestRegister: "register",
   RequestCreateLobby: "create_lobby",
@@ -90,6 +94,8 @@ export const MessageTypes = {
   RequestRemoveBotFromLobby: "remove_bot_from_lobby",
   RequestStartedTyping: "started_typing",
   RequestSendLobbyChatMessage: "send_lobby_chat_message",
+  RequestSetAPIKey: "set_api_key",
+  RequestShareAPIKey: "share_api_key",
 
   // Responses (sent from server)
   ResponseWelcome: "welcome",
@@ -99,6 +105,8 @@ export const MessageTypes = {
   ResponseRegisterFailed: "register_failed",
   ResponseLobbyCreated: "lobby_created",
   ResponseLobbyList: "lobby_list",
+  ResponseLobbyListed: "lobby_listed",
+  ResponseLobbyUnlisted: "lobby_unlisted",
   ResponseLobbyUpdated: "lobby_updated",
   ResponseJoinLobbySuccessful: "join_lobby_successful",
   ResponseJoinLobbyFailed: "join_lobby_failed",
@@ -120,6 +128,8 @@ export const MessageTypes = {
   ResponseInviteDeclined: "invite_declined",
   ResponseError: "error",
   ResponseFriendRemoved: "friend_removed",
+  ResponseAPIKeyStatus: "api_key_status",
+  ResponseBotKeyMissing: "bot_key_missing",
 } as const;
 
 export const Page = {

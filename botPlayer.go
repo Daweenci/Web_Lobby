@@ -4,12 +4,15 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"io"
 	"log"
 	"math/rand"
 	"net/http"
-	"os"
+	"slices"
 	"strings"
 	"time"
+
+	"github.com/google/uuid"
 )
 
 // Add your games here — bots will know about a random subset of these
@@ -66,160 +69,213 @@ func pickBotPersonality(lobby *Lobby) (string, BotArchetype) {
 	return generateBotName(), archetype
 }
 
-func (bot *Bot) Start(lobby *Lobby) {
-	for range bot.MessageQueue {
-		lobby.Lock.RLock()
-		historyCopy := make([]LobbyChatMessage, len(lobby.ChatHistory))
-		copy(historyCopy, lobby.ChatHistory)
-		playersCopy := make([]*Player, len(lobby.Players))
-		copy(playersCopy, lobby.Players)
-		botsCopy := make([]*Bot, len(lobby.Bots))
-		copy(botsCopy, lobby.Bots)
-		lobby.Lock.RUnlock()
-
-		if len(historyCopy) == 0 {
-			continue
-		}
-
-		// Reading delay based on last message length + up to 2s random
-		lastMsg := historyCopy[len(historyCopy)-1]
-		readDelay := time.Duration(len(lastMsg.Content))*50*time.Millisecond + time.Duration(1000)*time.Millisecond
-		time.Sleep(readDelay)
-
-		var archetype BotArchetype
-
-		for _, a := range botArchetypes {
-			if a.ID == bot.Personality.ArchetypeID {
-				archetype = a
-				break
-			}
-		}
-
-		personalityPrompt := buildBotPersonality(
-			archetype,
-			CreateCustomBotRequest{
-				ArchetypeID:     bot.Personality.ArchetypeID,
-				EnergyLevel:     bot.Personality.EnergyLevel,
-				TiltLevel:       bot.Personality.TiltLevel,
-				ChaosLevel:      bot.Personality.ChaosLevel,
-				HumorLevel:      bot.Personality.HumorLevel,
-				UsesEmojis:      bot.Personality.UsesEmojis,
-				UsesGamingSlang: bot.Personality.UsesGamingSlang,
-				UsesMemes:       bot.Personality.UsesMemes,
-				AsksQuestions:   bot.Personality.AsksQuestions,
-			},
-		)
-
-		response, err := callGemini(
-			personalityPrompt,
-			bot.Name,
-			historyCopy,
-			playersCopy,
-			botsCopy,
-		)
-		if err != nil {
-			log.Printf("bot %s: Gemini error: %v", bot.Name, err)
-			continue
-		}
-		response = strings.TrimSpace(response)
-
-		if response == "" {
-			log.Printf("bot %s: generated empty response", bot.Name)
-			continue
-		}
-
-		// Typing delay with indicator loop
-		typingDelay := time.Duration(len(response)) * time.Duration(250) * time.Millisecond
-		if typingDelay > 5*time.Second {
-			typingDelay = 5 * time.Second
-		}
-
-		deadline := time.Now().Add(typingDelay)
-		broadcastTyping(lobby, bot.ID, bot.Name, true)
-		for time.Now().Before(deadline) {
-			remaining := time.Until(deadline)
-			sleepFor := 2 * time.Second
-			if remaining < sleepFor {
-				sleepFor = remaining
-			}
-			time.Sleep(sleepFor)
-			if time.Now().Before(deadline) {
-				broadcastTyping(lobby, bot.ID, bot.Name, true)
-			}
-		}
-		broadcastTyping(lobby, bot.ID, bot.Name, false)
-
-		chatMsg := LobbyChatMessage{
-			SenderID:   bot.ID,
-			SenderName: bot.Name,
-			IsBot:      true,
-			Content:    response,
-		}
-
-		lobby.Lock.RLock()
-
-		botStillExists := false
-
-		for _, existingBot := range lobby.Bots {
-			if existingBot.ID == bot.ID {
-				botStillExists = true
-				break
-			}
-		}
-
-		lobby.Lock.RUnlock()
-
-		if !botStillExists {
-			log.Printf(
-				"bot %s was removed before sending message",
-				bot.Name,
-			)
-			continue
-		}
-
-		lobby.Lock.Lock()
-		lobby.ChatHistory = append(lobby.ChatHistory, chatMsg)
-		lobby.Lock.Unlock()
-
-		broadcastLobbyChatMessage(lobby, chatMsg)
-
-		lobby.Lock.RLock()
-		otherBotCount := len(lobby.Bots) - 1
-
-		wakeChance := 0.6
-		if otherBotCount == 2 {
-			wakeChance = 0.3 // getestet und schien natürlich zu wirken
-		}
-
-		for _, otherBot := range lobby.Bots {
-			if otherBot.ID != bot.ID {
-
-				if rand.Float64() > wakeChance {
-					continue
-				}
-
-				select {
-				case otherBot.MessageQueue <- BotMessage{LobbyID: lobby.ID}:
-				default:
-				}
-			}
-		}
-		lobby.Lock.RUnlock()
+func newBot(name string, personality BotPersonality) *Bot {
+	return &Bot{
+		ID:           uuid.New().String(),
+		Name:         name,
+		Personality:  personality,
+		MessageQueue: make(chan BotMessage, 1),
+		done:         make(chan struct{}),
 	}
 }
 
-func geminiRequest(url string, payload map[string]any) (map[string]any, error) {
-	body, err := json.Marshal(payload)
-	if err != nil {
-		return nil, err
+// stop beendet die Goroutine des Bots. MessageQueue bleibt offen, weil andere
+// Goroutines noch hineinschreiben können.
+func (bot *Bot) stop() {
+	bot.stopOnce.Do(func() { close(bot.done) })
+}
+
+// sleep liefert false, wenn der Bot während der Wartezeit gestoppt wurde.
+func (bot *Bot) sleep(d time.Duration) bool {
+	select {
+	case <-bot.done:
+		return false
+	case <-time.After(d):
+		return true
+	}
+}
+
+func (bot *Bot) Start(lobby *Lobby) {
+	for {
+		select {
+		case <-bot.done:
+			return
+		case msg := <-bot.MessageQueue:
+			bot.respond(lobby, msg.SenderID)
+		}
+	}
+}
+
+// respond schreibt eine Antwort. senderID ist der Spieler, der sie ausgelöst hat,
+// auch wenn dazwischen andere Bots geantwortet haben.
+func (bot *Bot) respond(lobby *Lobby, senderID string) {
+	lobby.Lock.RLock()
+	historyCopy := make([]LobbyChatMessage, len(lobby.ChatHistory))
+	copy(historyCopy, lobby.ChatHistory)
+	playersCopy := make([]*Player, len(lobby.Players))
+	copy(playersCopy, lobby.Players)
+	botsCopy := make([]*Bot, len(lobby.Bots))
+	copy(botsCopy, lobby.Bots)
+	lobby.Lock.RUnlock()
+
+	if len(historyCopy) == 0 {
+		return
 	}
 
-	req, err := http.NewRequest("POST", url, bytes.NewReader(body))
+	// Reading delay based on last message length + up to 2s random
+	lastMsg := historyCopy[len(historyCopy)-1]
+	readDelay := time.Duration(len(lastMsg.Content))*50*time.Millisecond + time.Duration(1000)*time.Millisecond
+	if !bot.sleep(readDelay) {
+		return
+	}
+
+	var archetype BotArchetype
+
+	for _, a := range botArchetypes {
+		if a.ID == bot.Personality.ArchetypeID {
+			archetype = a
+			break
+		}
+	}
+
+	personalityPrompt := buildBotPersonality(
+		archetype,
+		CreateCustomBotRequest{
+			ArchetypeID:     bot.Personality.ArchetypeID,
+			EnergyLevel:     bot.Personality.EnergyLevel,
+			TiltLevel:       bot.Personality.TiltLevel,
+			ChaosLevel:      bot.Personality.ChaosLevel,
+			HumorLevel:      bot.Personality.HumorLevel,
+			UsesEmojis:      bot.Personality.UsesEmojis,
+			UsesGamingSlang: bot.Personality.UsesGamingSlang,
+			UsesMemes:       bot.Personality.UsesMemes,
+			AsksQuestions:   bot.Personality.AsksQuestions,
+		},
+	)
+
+	// Erst jetzt nachsehen: Während der Lesepause kann der Key entfernt, die
+	// Freigabe beendet oder der Spieler gegangen sein
+	keyOwnerID, apiKey := botKeyFor(lobby, senderID)
+	if apiKey == "" {
+		return
+	}
+
+	response, err := callGemini(
+		apiKey,
+		personalityPrompt,
+		bot.Name,
+		historyCopy,
+		playersCopy,
+		botsCopy,
+	)
+	if err != nil {
+		log.Printf("bot %s: Gemini error: %v", bot.Name, err)
+		if keyOwner, ok := getActivePlayer(keyOwnerID); ok {
+			sendErrorToPlayer(keyOwner, bot.Name+" can't answer: "+geminiErrorText(err))
+		}
+		return
+	}
+	response = strings.TrimSpace(response)
+
+	if response == "" {
+		log.Printf("bot %s: generated empty response", bot.Name)
+		return
+	}
+
+	// Typing delay with indicator loop
+	typingDelay := time.Duration(len(response)) * time.Duration(250) * time.Millisecond
+	if typingDelay > 5*time.Second {
+		typingDelay = 5 * time.Second
+	}
+
+	deadline := time.Now().Add(typingDelay)
+	broadcastTyping(lobby, bot.ID, bot.Name, true)
+	for time.Now().Before(deadline) {
+		remaining := time.Until(deadline)
+		sleepFor := 2 * time.Second
+		if remaining < sleepFor {
+			sleepFor = remaining
+		}
+		if !bot.sleep(sleepFor) {
+			break
+		}
+		if time.Now().Before(deadline) {
+			broadcastTyping(lobby, bot.ID, bot.Name, true)
+		}
+	}
+	broadcastTyping(lobby, bot.ID, bot.Name, false)
+
+	chatMsg := LobbyChatMessage{
+		SenderID:   bot.ID,
+		SenderName: bot.Name,
+		IsBot:      true,
+		Content:    strings.ReplaceAll(response, "\x00", ""),
+	}
+
+	// Prüfen und Anhängen unter demselben Lock, damit ein gerade entfernter
+	// Bot nichts mehr schreibt
+	lobby.Lock.Lock()
+	if !slices.Contains(lobby.Bots, bot) {
+		lobby.Lock.Unlock()
+		log.Printf("bot %s was removed before sending message", bot.Name)
+		return
+	}
+	lobby.addChatMessage(chatMsg)
+	lobby.Lock.Unlock()
+
+	broadcastLobbyChatMessage(lobby, chatMsg)
+
+	lobby.Lock.RLock()
+	otherBotCount := len(lobby.Bots) - 1
+
+	wakeChance := 0.6
+	if otherBotCount == 2 {
+		wakeChance = 0.3 // getestet und schien natürlich zu wirken
+	}
+
+	for _, otherBot := range lobby.Bots {
+		if otherBot.ID != bot.ID {
+
+			if rand.Float64() > wakeChance {
+				continue
+			}
+
+			select {
+			case otherBot.MessageQueue <- BotMessage{LobbyID: lobby.ID, SenderID: senderID}:
+			default:
+			}
+		}
+	}
+	lobby.Lock.RUnlock()
+}
+
+const geminiModel = "gemini-3.5-flash-lite"
+
+// Variable, damit die Tests einen eigenen Server unterschieben können
+var geminiBaseURL = "https://generativelanguage.googleapis.com/v1beta"
+
+// checkGeminiKey prüft einen Key mit einer kostenlosen Anfrage.
+func checkGeminiKey(apiKey string) error {
+	_, err := geminiRequest(apiKey, http.MethodGet, "/models?pageSize=1", nil)
+	return err
+}
+
+func geminiRequest(apiKey, method, path string, payload map[string]any) (map[string]any, error) {
+	var body io.Reader
+	if payload != nil {
+		data, err := json.Marshal(payload)
+		if err != nil {
+			return nil, err
+		}
+		body = bytes.NewReader(data)
+	}
+
+	req, err := http.NewRequest(method, geminiBaseURL+path, body)
 	if err != nil {
 		return nil, err
 	}
 	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("x-goog-api-key", os.Getenv("GEMINI_API_KEY"))
+	req.Header.Set("x-goog-api-key", apiKey)
 
 	client := &http.Client{Timeout: 15 * time.Second}
 	resp, err := client.Do(req)
@@ -229,15 +285,16 @@ func geminiRequest(url string, payload map[string]any) (map[string]any, error) {
 	defer resp.Body.Close()
 
 	var result map[string]any
-	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
-		return nil, err
-	}
+	err = json.NewDecoder(resp.Body).Decode(&result)
 
-	if errObj, ok := result["error"].(map[string]any); ok {
-		return nil, fmt.Errorf("gemini API error: %v", errObj["message"])
+	if resp.StatusCode != http.StatusOK {
+		message := resp.Status
+		if errObj, ok := result["error"].(map[string]any); ok {
+			message = fmt.Sprint(errObj["message"])
+		}
+		return nil, &geminiError{Status: resp.StatusCode, Message: message}
 	}
-
-	return result, nil
+	return result, err
 }
 
 func extractText(result map[string]any) (string, bool) {
@@ -299,7 +356,7 @@ func buildParticipantContext(players []*Player, bots []*Bot) string {
 	return sb.String()
 }
 
-func callGemini(personality string, botName string, history []LobbyChatMessage, players []*Player, bots []*Bot) (string, error) {
+func callGemini(apiKey string, personality string, botName string, history []LobbyChatMessage, players []*Player, bots []*Bot) (string, error) {
 	participantContext := buildParticipantContext(players, bots)
 
 	baseInstructions := `You are a real player hanging out in a game lobby, waiting to decide what to play with others.
@@ -342,7 +399,9 @@ Important:
 	}
 
 	result, err := geminiRequest(
-		"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent",
+		apiKey,
+		http.MethodPost,
+		"/models/"+geminiModel+":generateContent",
 		map[string]any{
 			"system_instruction": map[string]any{
 				"parts": []map[string]any{

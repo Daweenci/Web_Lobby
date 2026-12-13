@@ -1,18 +1,41 @@
 import { useRef, useEffect } from 'react';
-import type { yourLobby, Player, LobbyInvite } from './structs';
+import type { Player, LobbyInvite } from './structs';
 import { MessageTypes, Page } from './structs';
 import { toast } from 'sonner';
 import { useStore } from './store';
 
+// Close-Codes des Servers
+const CLOSE_DUPLICATE_LOGIN = 1008;
+const CLOSE_SESSION_ENDED = 4001;
+
+const CONNECTION_TOAST = 'connection';
+const MAX_RECONNECT_DELAY = 10_000;
+
+// Die Tokens liegen in HttpOnly-Cookies. Scripte können sie nicht lesen, der
+// Browser schickt sie beim Handshake und bei /auth/* selbst mit.
+const wsUrl = `${window.location.protocol === 'https:' ? 'wss' : 'ws'}://${window.location.host}/ws`;
+
+type RefreshResult = 'ok' | 'expired' | 'unreachable';
+
+// Tauscht das Refresh-Token gegen neue Cookies
+async function refreshSession(): Promise<RefreshResult> {
+  try {
+    const response = await fetch('/auth/refresh', { method: 'POST' });
+    if (response.ok) return 'ok';
+    return response.status === 401 ? 'expired' : 'unreachable';
+  } catch {
+    return 'unreachable';
+  }
+}
+
 export function useWebSocket() {
 
   const ws = useRef<WebSocket | null>(null);
+  const reconnectTimer = useRef<number | undefined>(undefined);
+  const reconnectAttempts = useRef(0);
+  const isNewPlayer = useRef(false); // gerade registriert, für die Begrüßung
   const joinLobbyRef = useRef<(lobbyID: string, password: string) => void>(() => {});
   const declineInviteRef = useRef<(lobbyID: string) => void>(() => {});
-
-  const setAuthToken = (token: string) => localStorage.setItem('gameToken', token);
-  const getAuthToken = () => localStorage.getItem('gameToken');
-  const clearAuthToken = () => localStorage.removeItem('gameToken');
 
   const getPlayersLeft = (prev: Player[] = [], next: Player[] = []) => {
     return prev.filter(
@@ -38,13 +61,31 @@ export function useWebSocket() {
     };
   }, []);
 
-  const connect = () => {
-    if (
-      ws.current &&
-      (ws.current.readyState === WebSocket.CONNECTING ||
-        ws.current.readyState === WebSocket.OPEN)
-    ) return;
+  // Nach einem Abbruch immer wieder versuchen, mit wachsendem Abstand. Der Server
+  // hält den Platz in der Lobby eine Minute frei.
+  const scheduleReconnect = () => {
+    const delay = Math.min(1000 * 2 ** reconnectAttempts.current, MAX_RECONNECT_DELAY);
+    reconnectAttempts.current++;
+    toast.loading('Connection lost, reconnecting...', { id: CONNECTION_TOAST });
+    window.clearTimeout(reconnectTimer.current);
+    reconnectTimer.current = window.setTimeout(() => connect(), delay);
+  };
 
+  const handleUnreachable = () => {
+    if (useStore.getState().currentPage === Page.Auth) toast('Server is not reachable');
+    else scheduleReconnect();
+  };
+
+  const endSession = (message: string) => {
+    useStore.getState().resetSession();
+    toast.dismiss(CONNECTION_TOAST);
+    reconnectAttempts.current = 0;
+    toast(message);
+  };
+
+  const connect = (afterRefresh = false) => {
+    window.clearTimeout(reconnectTimer.current);
+    // Immer neu verbinden, die alte Verbindung kann zu einer anderen Sitzung gehören
     if (ws.current) {
       ws.current.onopen = null;
       ws.current.onmessage = null;
@@ -54,23 +95,14 @@ export function useWebSocket() {
       ws.current = null;
     }
 
-    const token = getAuthToken();
-    if (!token) {
-      console.error('No auth token found. Cannot connect WebSocket.');
-      useStore.getState().setPage(Page.Auth);
-      return;
-    }
-
-    const wsUrl = import.meta.env.VITE_WS_URL || 'ws://localhost:4000/ws';
     const socket = new WebSocket(wsUrl);
     ws.current = socket;
+    // Ohne gültiges Access-Token lehnt der Server schon den Handshake ab. Es lebt
+    // nur 15 Minuten, deshalb erst einmal erneuern und noch einmal versuchen.
+    let opened = false;
 
     socket.onopen = () => {
-      if (ws.current !== socket) return;
-      socket.send(JSON.stringify({
-        type: MessageTypes.RequestAuthentication,
-        token: token,
-      }));
+      opened = true; // der Server schickt von sich aus "welcome"
     };
 
     socket.onmessage = (event) => {
@@ -82,15 +114,35 @@ export function useWebSocket() {
 
         case MessageTypes.ResponseWelcome:
           useStore.getState().setPlayer(data.player);
-          useStore.getState().setPage(Page.MainMenu);
-          if (data.message) toast(data.message);
+          toast.dismiss(CONNECTION_TOAST);
+          if (data.lobby) {
+            useStore.getState().enterLobby({ lobby: data.lobby, chatMessages: data.chatHistory });
+          } else {
+            if (useStore.getState().currentPage === Page.InLobby) toast('You are no longer in the lobby');
+            useStore.getState().resetLobbyState(Page.MainMenu);
+          }
+          // Mit der alten Verbindung sind auch deren Einladungen verfallen
+          useStore.getState().setPendingInvites([]);
+          if (isNewPlayer.current) toast(`Welcome, ${data.player.name}!`);
+          else if (data.message && reconnectAttempts.current === 0) toast(data.message);
+          isNewPlayer.current = false;
+          reconnectAttempts.current = 0;
           if (data.lobbies) useStore.getState().setBroadcastedLobbies(data.lobbies);
           if (data.pendingFriendRequests) useStore.getState().setPendingFriendRequests(data.pendingFriendRequests);
           if (data.friendsList) useStore.getState().setFriendsList(data.friendsList);
+          useStore.getState().setHasApiKey(data.hasApiKey);
           break;
 
         case MessageTypes.ResponseLobbyList:
           useStore.getState().setBroadcastedLobbies(data.lobbies);
+          break;
+
+        case MessageTypes.ResponseLobbyListed:
+          useStore.getState().upsertBroadcastedLobby(data.lobby);
+          break;
+
+        case MessageTypes.ResponseLobbyUnlisted:
+          useStore.getState().removeBroadcastedLobby(data.lobbyID);
           break;
 
         case MessageTypes.ResponseLobbyCreated:
@@ -115,25 +167,26 @@ export function useWebSocket() {
           const prevLobby = store.lobby;
           const newLobby = data.lobby;
 
-          if (prevLobby.id === newLobby.id) {
-            const leftPlayers = getPlayersLeft(
-              prevLobby.players,
-              newLobby.players
-            );
+          // Verspätete Updates einer bereits verlassenen Lobby ignorieren
+          if (prevLobby.id !== newLobby.id) break;
 
-            const joinedPlayers = getPlayersJoined(
-              prevLobby.players,
-              newLobby.players
-            );
+          const leftPlayers = getPlayersLeft(
+            prevLobby.players,
+            newLobby.players
+          );
 
-            leftPlayers.forEach((p) => {
-              toast(`${p.name} left the lobby`);
-            });
+          const joinedPlayers = getPlayersJoined(
+            prevLobby.players,
+            newLobby.players
+          );
 
-            joinedPlayers.forEach((p) => {
-              toast(`${p.name} joined the lobby`);
-            });
-          }
+          leftPlayers.forEach((p) => {
+            toast(`${p.name} left the lobby`);
+          });
+
+          joinedPlayers.forEach((p) => {
+            toast(`${p.name} joined the lobby`);
+          });
 
           store.setLobby(newLobby);
           break;
@@ -143,9 +196,13 @@ export function useWebSocket() {
           useStore.getState().resetLobbyState(Page.MainMenu);
           break;
 
-        case MessageTypes.ResponsePendingFriendRequests:
-          useStore.getState().setPendingFriendRequests(data.pendingFriendRequests);
+        case MessageTypes.ResponsePendingFriendRequests: {
+          const stillPending: Player[] = data.pendingFriendRequests;
+          getPlayersLeft(useStore.getState().pendingFriendRequests, stillPending)
+            .forEach((r) => toast.dismiss(`friend-request-${r.id}`));
+          useStore.getState().setPendingFriendRequests(stillPending);
           break;
+        }
 
         case MessageTypes.ResponseFriendsList:
           useStore.getState().setFriendsList(data.friendsList);
@@ -306,6 +363,15 @@ export function useWebSocket() {
           toast(`Removed ${friendName} from friends list`);
           break;
 
+        case MessageTypes.ResponseAPIKeyStatus:
+          useStore.getState().setHasApiKey(data.hasApiKey);
+          toast(data.hasApiKey ? 'API key saved' : 'API key removed');
+          break;
+
+        case MessageTypes.ResponseBotKeyMissing:
+          toast('Bots can\'t answer you yet: add your Gemini API key under Settings', { id: 'bot-key-missing' });
+          break;
+
         case MessageTypes.ResponseError:
           toast(data.error || 'An error occurred');
           break;
@@ -316,21 +382,33 @@ export function useWebSocket() {
     };
 
     socket.onerror = (err) => {
-      if (ws.current !== socket) return;
+      if (ws.current !== socket || !opened) return; // abgelehnter Handshake: siehe onclose
       console.error('WebSocket error:', err);
-      toast('Connection error');
     };
 
     socket.onclose = (event) => {
       if (ws.current !== socket) return;
       console.log('WebSocket closed', event.code, event.reason);
       ws.current = null;
-      if (event.code === 1008) {
-        useStore.getState().setPlayer({} as Player);
-        useStore.getState().setLobby({} as yourLobby);
-        useStore.getState().setBroadcastedLobbies([]);
-        useStore.getState().setPage(Page.Auth);
-        toast('Logged in on another device');
+      if (!opened) {
+        if (afterRefresh) {
+          handleUnreachable();
+          return;
+        }
+        refreshSession().then((result) => {
+          if (ws.current) return; // inzwischen hat sich der Nutzer angemeldet
+          if (result === 'ok') connect(true);
+          else if (result === 'unreachable') handleUnreachable();
+          else if (useStore.getState().currentPage !== Page.Auth) endSession('Session expired, please log in again');
+        });
+        return;
+      }
+      if (event.code === CLOSE_DUPLICATE_LOGIN) {
+        endSession('Logged in on another device or tab');
+      } else if (event.code === CLOSE_SESSION_ENDED) {
+        endSession('Session ended, please log in again');
+      } else {
+        scheduleReconnect();
       }
     };
   };
@@ -340,7 +418,7 @@ export function useWebSocket() {
       ws.current.send(JSON.stringify(msg));
     } else {
       console.error('WebSocket is not connected');
-      toast('Connection lost, please refresh');
+      toast('Not connected, please wait a moment');
     }
   };
 
@@ -389,6 +467,12 @@ export function useWebSocket() {
   const stoppedTyping = (lobbyID: string) =>
     sendMessage({ type: MessageTypes.RequestStartedTyping, lobbyID, isTyping: false });
 
+  const setApiKey = (apiKey: string) =>
+    sendMessage({ type: MessageTypes.RequestSetAPIKey, apiKey });
+
+  const shareApiKey = (lobbyID: string, enabled: boolean) =>
+    sendMessage({ type: MessageTypes.RequestShareAPIKey, lobbyID, enabled });
+
   const createCustomBot = (
     lobbyID: string,
     archetypeId: string,
@@ -418,8 +502,14 @@ export function useWebSocket() {
   joinLobbyRef.current = joinLobby;
   declineInviteRef.current = declineInvite;
 
-  const logout = () => {
-    clearAuthToken();
+  const logout = async () => {
+    // Nur der Server kann die Cookies löschen und die Sitzung beenden
+    const ok = await fetch('/auth/logout', { method: 'POST' }).then((r) => r.ok, () => false);
+    if (!ok) {
+      toast('Logout failed, server is not reachable');
+      return;
+    }
+    window.clearTimeout(reconnectTimer.current);
     if (ws.current) {
       ws.current.onopen = null;
       ws.current.onmessage = null;
@@ -428,17 +518,16 @@ export function useWebSocket() {
       ws.current.close();
       ws.current = null;
     }
-    useStore.getState().setPlayer({} as Player);
-    useStore.getState().setLobby({} as yourLobby);
-    useStore.getState().setBroadcastedLobbies([]);
-    useStore.getState().setPage(Page.Auth);
+    toast.dismiss();
+    useStore.getState().resetSession();
   };
 
   useEffect(() => {
-    const token = getAuthToken();
-    if (token) connect();
+    // Laufende Sitzung fortsetzen, auch in einem neuen Tab
+    connect();
 
     return () => {
+      window.clearTimeout(reconnectTimer.current);
       if (ws.current) {
         ws.current.onopen = null;
         ws.current.onmessage = null;
@@ -451,7 +540,10 @@ export function useWebSocket() {
   }, []);
 
   return {
-    connect,
+    connect: (newPlayer = false) => {
+      isNewPlayer.current = newPlayer;
+      connect();
+    },
     logout,
     addFriend,
     removeFriend,
@@ -469,8 +561,7 @@ export function useWebSocket() {
     startedTyping,
     stoppedTyping,
     createCustomBot,
-    getAuthToken,
-    setAuthToken,
-    clearAuthToken,
+    setApiKey,
+    shareApiKey,
   };
 }

@@ -1,5 +1,6 @@
 import { useState, useRef, useEffect } from 'react';
 import { useStore } from '@/store';
+import { useClickOutside } from '@/useClickOutside';
 import { useShallow } from 'zustand/react/shallow';
 import type { Store } from '@/store';
 import type { Friend } from '@/structs';
@@ -77,6 +78,7 @@ export function PrivateChat() {
   const { chats, sendMessage, markRead } = useFriendChats(friendIDs);
 
   const [isOpen, setIsOpen] = useState(false);
+  const containerRef = useClickOutside<HTMLDivElement>(isOpen, () => setIsOpen(false));
   const [activeFriendID, setActiveFriendID] = useState<string | null>(null);
   const [inputValue, setInputValue] = useState('');
   const chatBottomRef = useRef<HTMLDivElement>(null);
@@ -137,7 +139,7 @@ export function PrivateChat() {
   };
 
   return (
-    <div className="fixed bottom-4 left-6 z-50 flex flex-col items-start gap-2">
+    <div ref={containerRef} className="fixed bottom-4 left-6 z-50 flex flex-col items-start gap-2">
       {/* Expanded panel */}
       {isOpen && (
         <div

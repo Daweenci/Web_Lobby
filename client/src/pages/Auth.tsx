@@ -4,7 +4,7 @@ import { Input } from '@/components/ui/input';
 import { toast } from "sonner";
 
 type AuthProps = {
-  connectWebSocket: () => void; 
+  connectWebSocket: (isNewPlayer?: boolean) => void;
 };
 
 export function Auth({ connectWebSocket }: AuthProps) {
@@ -36,10 +36,10 @@ export function Auth({ connectWebSocket }: AuthProps) {
     }
   };
 
+  // Der Server setzt die Tokens als HttpOnly-Cookies, Scripte sehen sie nie
   async function onRegister(name: string, password: string) {
     try {
-      const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:4000';
-      const response = await fetch(`${API_URL}/register`, {
+      const response = await fetch('/register', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -52,12 +52,7 @@ export function Auth({ connectWebSocket }: AuthProps) {
         throw new Error(data.message);
       }
 
-      if (data.token) {
-        localStorage.setItem('gameToken', data.token);
-      }
-
-      connectWebSocket();
-      toast('Registration successful');
+      connectWebSocket(true);
     } catch (error: any) {
       console.error('Registration error:', error);
       toast(error.message);
@@ -66,8 +61,7 @@ export function Auth({ connectWebSocket }: AuthProps) {
 
   async function onLogin(name: string, password: string) {
     try {
-      const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:4000';
-      const response = await fetch(`${API_URL}/login`, {
+      const response = await fetch('/login', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -78,10 +72,6 @@ export function Auth({ connectWebSocket }: AuthProps) {
       const data = await response.json();
       if (!response.ok) {
         throw new Error(data.message);
-      }
-
-      if (data.token) {
-        localStorage.setItem('gameToken', data.token);
       }
 
       connectWebSocket();

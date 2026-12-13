@@ -1,76 +1,73 @@
 package main
 
+import (
+	"slices"
+	"sync"
+)
+
 func broadcastLobbyUpdate(lobby *Lobby) {
 	lobby.Lock.RLock()
-	// Copying mutable fields, leaving immutable ones out
-	playersCopy := make([]*Player, len(lobby.Players))
-	copy(playersCopy, lobby.Players)
-	gameStartCopy := make([]PlayerStarted, len(lobby.GameStart))
-	copy(gameStartCopy, lobby.GameStart)
-	botsCopy := make([]*Bot, len(lobby.Bots))
-	copy(botsCopy, lobby.Bots)
+	updatedLobby := lobby.toDTO()
 	lobby.Lock.RUnlock()
-	updatedLobby := LobbyDTO{
-		ID:         lobby.ID,
-		Name:       lobby.Name,
-		MaxPlayers: lobby.MaxPlayers,
-		IsPrivate:  lobby.IsPrivate,
-		Players:    toPlayerResponses(playersCopy),
-		Bots:       toBotResponses(botsCopy),
-		GameStart:  gameStartCopy,
-	}
 
-	for _, player := range playersCopy {
-		lobbyUpdatedResponse := LobbyUpdatedResponse{
-			BaseResponse: newBaseResponse(ResponseLobbyUpdated),
-			Lobby:        updatedLobby,
-		}
-		sendResponse(player, lobbyUpdatedResponse)
-	}
+	broadcastToLobbyPlayers(lobby, LobbyUpdatedResponse{
+		BaseResponse: newBaseResponse(ResponseLobbyUpdated),
+		Lobby:        updatedLobby,
+	})
 }
 
-func broadcastLobbies() {
-	lobbiesLock.RLock()
-	lobbiesCopy := make([]*Lobby, 0, len(lobbies))
-	for _, l := range lobbies {
-		lobbiesCopy = append(lobbiesCopy, l)
-	}
-	lobbiesLock.RUnlock()
+// lobbyListLock hält die Nachrichten zur Lobby-Liste in der richtigen Reihenfolge:
+// Der Stand wird erst unter dem Lock gelesen, eine spätere Nachricht ist also nie
+// älter als eine frühere. Nicht anfordern, während ein lobby.Lock gehalten wird.
+var lobbyListLock sync.Mutex
 
-	lobbiesResponse := make([]LobbyDTO, 0, len(lobbiesCopy))
-	for _, lobby := range lobbiesCopy {
-		lobby.Lock.RLock()
-		playersCopy := make([]*Player, len(lobby.Players))
-		copy(playersCopy, lobby.Players)
-		gameStartCopy := make([]PlayerStarted, len(lobby.GameStart))
-		copy(gameStartCopy, lobby.GameStart)
-		botsCopy := make([]*Bot, len(lobby.Bots))
-		copy(botsCopy, lobby.Bots)
-		lobbiesResponse = append(lobbiesResponse, LobbyDTO{
-			ID:         lobby.ID,
-			Name:       lobby.Name,
-			MaxPlayers: lobby.MaxPlayers,
-			IsPrivate:  lobby.IsPrivate,
-			Players:    toPlayerResponses(playersCopy),
-			Bots:       toBotResponses(botsCopy),
-			GameStart:  gameStartCopy,
+// publishLobby schickt eine geänderte Lobby an alle im Hauptmenü. Wer in einer
+// Lobby ist, sieht die Liste nicht und bekommt sie beim Verlassen neu.
+func publishLobby(lobby *Lobby) {
+	lobbyListLock.Lock()
+	defer lobbyListLock.Unlock()
+
+	lobby.Lock.RLock()
+	closed := lobby.Closed
+	dto := lobby.toDTO()
+	lobby.Lock.RUnlock()
+
+	if closed {
+		broadcastToMenu(LobbyUnlistedResponse{
+			BaseResponse: newBaseResponse(ResponseLobbyUnlisted),
+			LobbyID:      lobby.ID,
 		})
-		lobby.Lock.RUnlock()
+		return
 	}
+	broadcastToMenu(LobbyListedResponse{
+		BaseResponse: newBaseResponse(ResponseLobbyListed),
+		Lobby:        dto,
+	})
+}
 
+func broadcastToMenu(response Response) {
 	activePlayersLock.RLock()
-	activePlayersCopy := make([]*Player, 0, len(activePlayers))
+	players := make([]*Player, 0, len(activePlayers))
 	for _, p := range activePlayers {
-		activePlayersCopy = append(activePlayersCopy, p)
+		players = append(players, p)
 	}
 	activePlayersLock.RUnlock()
-	for _, player := range activePlayersCopy {
-		lobbiesUpdateResponse := LobbiesUpdateResponse{
-			BaseResponse: newBaseResponse(ResponseLobbyList),
-			Lobbies:      lobbiesResponse,
-		}
-		sendResponse(player, lobbiesUpdateResponse)
-	}
+
+	lobbyOfPlayerLock.RLock()
+	players = slices.DeleteFunc(players, func(p *Player) bool { return lobbyOfPlayer[p.ID] != nil })
+	lobbyOfPlayerLock.RUnlock()
+
+	sendToAll(players, response)
+}
+
+// sendLobbyList schickt die ganze Liste an einen Spieler, der ins Hauptmenü kommt.
+func sendLobbyList(player *Player) {
+	lobbyListLock.Lock()
+	defer lobbyListLock.Unlock()
+	sendResponse(player, LobbiesUpdateResponse{
+		BaseResponse: newBaseResponse(ResponseLobbyList),
+		Lobbies:      getLobbiesList(),
+	})
 }
 
 func broadcastTyping(lobby *Lobby, playerID string, playerName string, isTyping bool) {
@@ -127,7 +124,12 @@ func broadcastToLobbyPlayers(lobby *Lobby, response Response) {
 	copy(players, lobby.Players)
 	lobby.Lock.RUnlock()
 
-	for _, p := range players {
-		sendResponse(p, response)
-	}
+	sendToAll(players, response)
+}
+
+func broadcastBotCreationFailed(lobby *Lobby, message string) {
+	broadcastToLobbyPlayers(lobby, BotCreationFailedResponse{
+		BaseResponse: newBaseResponse(ResponseBotCreationFailed),
+		Message:      message,
+	})
 }

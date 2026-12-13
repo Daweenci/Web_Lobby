@@ -4,17 +4,16 @@ import (
 	"database/sql"
 	"errors"
 	"log"
-	"strings"
 )
 
 var ErrFriendRequestExists = errors.New("friend request already exists")
 
 func createFriendRequest(playerID, friendID string) error {
-	query := "INSERT INTO friend_requests (sender_id, receiver_id) VALUES (?, ?)"
+	query := "INSERT INTO friend_requests (sender_id, receiver_id) VALUES ($1, $2)"
 
 	_, err := db.Exec(query, playerID, friendID)
 	if err != nil {
-		if strings.Contains(err.Error(), "UNIQUE constraint failed") {
+		if isUniqueViolation(err) {
 			return ErrFriendRequestExists
 		}
 
@@ -30,7 +29,7 @@ func getPendingFriendRequests(playerID string) []PlayerDTO {
 		SELECT fr.sender_id, p.username
 		FROM friend_requests fr
 		JOIN players p ON fr.sender_id = p.id
-		WHERE fr.receiver_id = ? AND fr.status = 'pending'
+		WHERE fr.receiver_id = $1 AND fr.status = 'pending'
 	`
 
 	rows, err := db.Query(query, playerID)
@@ -59,13 +58,31 @@ func getPendingFriendRequests(playerID string) []PlayerDTO {
 	return requests
 }
 
+func friendRequestExists(senderID, receiverID string) bool {
+	var exists int
+	err := db.QueryRow(
+		`SELECT 1 FROM friend_requests WHERE sender_id = $1 AND receiver_id = $2 AND status = 'pending'`,
+		senderID, receiverID,
+	).Scan(&exists)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		log.Printf("Error checking friend request: %v", err)
+	}
+	return err == nil
+}
+
 func handleFriendRequest(senderID, receiverID string, acceptRequest bool) error {
+	tx, err := db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+
 	deleteQuery := `
 		DELETE FROM friend_requests
-		WHERE sender_id = ? AND receiver_id = ? AND status = 'pending'
+		WHERE sender_id = $1 AND receiver_id = $2 AND status = 'pending'
 	`
 
-	result, err := db.Exec(deleteQuery, senderID, receiverID)
+	result, err := tx.Exec(deleteQuery, senderID, receiverID)
 	if err != nil {
 		log.Printf("Error deleting friend request: %v", err)
 		return err
@@ -76,32 +93,31 @@ func handleFriendRequest(senderID, receiverID string, acceptRequest bool) error 
 		return errors.New("friend request not found")
 	}
 
-	if !acceptRequest {
-		return nil
-	}
-
-	firstID := senderID
-	secondID := receiverID
-	if firstID > secondID {
-		firstID, secondID = secondID, firstID
-	}
-
-	insertQuery := `
-		INSERT INTO friend_lists (first_player_id, second_player_id)
-		VALUES (?, ?)
-	`
-
-	_, err = db.Exec(insertQuery, firstID, secondID)
-	if err != nil {
-		if strings.Contains(err.Error(), "UNIQUE constraint failed") {
-			return nil
+	if acceptRequest {
+		// Eine Anfrage in Gegenrichtung ist damit ebenfalls erledigt
+		if _, err := tx.Exec(deleteQuery, receiverID, senderID); err != nil {
+			log.Printf("Error deleting reverse friend request: %v", err)
+			return err
 		}
 
-		log.Printf("Error creating friendship: %v", err)
-		return err
+		firstID := senderID
+		secondID := receiverID
+		if firstID > secondID {
+			firstID, secondID = secondID, firstID
+		}
+
+		insertQuery := `
+			INSERT INTO friend_lists (first_player_id, second_player_id)
+			VALUES ($1, $2)
+			ON CONFLICT DO NOTHING
+		`
+		if _, err := tx.Exec(insertQuery, firstID, secondID); err != nil {
+			log.Printf("Error creating friendship: %v", err)
+			return err
+		}
 	}
 
-	return nil
+	return tx.Commit()
 }
 
 func getFriendsList(playerID string) []PlayerDTO {
@@ -109,14 +125,14 @@ func getFriendsList(playerID string) []PlayerDTO {
 		SELECT fl.second_player_id AS friend_id, p.username
 		FROM friend_lists fl
 		JOIN players p ON p.id = fl.second_player_id
-		WHERE fl.first_player_id = ?
+		WHERE fl.first_player_id = $1
 
 		UNION
 
 		SELECT fl.first_player_id AS friend_id, p.username
 		FROM friend_lists fl
 		JOIN players p ON p.id = fl.first_player_id
-		WHERE fl.second_player_id = ?
+		WHERE fl.second_player_id = $2
 	`
 
 	rows, err := db.Query(query, playerID, playerID)
@@ -155,7 +171,7 @@ func areFriends(playerID, otherPlayerID string) bool {
 	query := `
 		SELECT 1
 		FROM friend_lists
-		WHERE first_player_id = ? AND second_player_id = ?
+		WHERE first_player_id = $1 AND second_player_id = $2
 	`
 
 	var exists int
@@ -180,7 +196,7 @@ func removeFriend(playerID, friendID string) error { //Falls Chats hinzugefügt 
 
 	query := `
 		DELETE FROM friend_lists
-		WHERE first_player_id = ? AND second_player_id = ?
+		WHERE first_player_id = $1 AND second_player_id = $2
 	`
 
 	result, err := db.Exec(query, firstID, secondID)

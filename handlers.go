@@ -2,8 +2,11 @@ package main
 
 import (
 	"errors"
+	"fmt"
 	"log"
 	"math/rand"
+	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -11,291 +14,178 @@ import (
 )
 
 func joinLobbyHandler(msg JoinLobbyRequest) {
-	lobbiesLock.RLock()
-	lobby, ok := lobbies[msg.LobbyID]
-	lobbiesLock.RUnlock()
-	if !ok {
-		log.Println("joinLobbyHandler: Lobby not found")
-		return
-	}
-
-	activePlayersLock.RLock()
-	player, ok := activePlayers[msg.PlayerID]
-	activePlayersLock.RUnlock()
+	player, ok := getActivePlayer(msg.PlayerID)
 	if !ok {
 		log.Println("joinLobbyHandler: Player not found")
-		disconnectPlayer(msg.PlayerID)
 		return
 	}
 
-	lobby.Lock.Lock()
-	for _, p := range lobby.Players {
-		if p.ID == msg.PlayerID {
-			lobby.Lock.Unlock()
-			return
-		}
-	}
-	lobby.Lock.Unlock()
-
-	// Leave current lobby if in one
-	lobbiesLock.RLock()
-	for _, l := range lobbies {
-		if l.ID == msg.LobbyID {
-			continue
-		}
-		l.Lock.Lock()
-		for i, p := range l.Players {
-			if p.ID == msg.PlayerID {
-				l.Players = append(l.Players[:i], l.Players[i+1:]...)
-				l.Lock.Unlock()
-				lobbiesLock.RUnlock()
-				if len(l.Players) == 0 {
-					lobbiesLock.Lock()
-					delete(lobbies, l.ID)
-					lobbiesLock.Unlock()
-				} else {
-					broadcastLobbyUpdate(l)
-				}
-				broadcastLobbies()
-				goto doneLeaving
-			}
-		}
-		l.Lock.Unlock()
-	}
-	lobbiesLock.RUnlock()
-doneLeaving:
-
-	// Check if player has a valid invite for this lobby
-	hasInvite := false
-	pendingInvitesLock.RLock()
-	for _, lobbyID := range pendingInvites[msg.PlayerID] {
-		if lobbyID == msg.LobbyID {
-			hasInvite = true
-			break
-		}
-	}
-	pendingInvitesLock.RUnlock()
-
-	// Only check password if no valid invite
-	if !hasInvite && lobby.Password != msg.Password {
+	fail := func(message string) {
 		sendResponse(player, LobbyJoinFailedResponse{
 			BaseResponse: newBaseResponse(ResponseJoinLobbyFailed),
-			Message:      "Incorrect password",
+			Message:      message,
 		})
+	}
+
+	lobby, ok := getLobby(msg.LobbyID)
+	if !ok {
+		removeInvite(player.ID, msg.LobbyID)
+		fail("Lobby no longer exists")
 		return
 	}
+	invited := hasInvite(player.ID, lobby.ID)
 
+	// Vor dem Lock, weil der Vergleich absichtlich langsam ist
+	passwordOK := invited || lobby.PasswordHash == "" || verifyPassword(lobby.PasswordHash, msg.Password)
+
+	// Erst alles prüfen und beitreten, danach die alte Lobby verlassen.
+	// Ein fehlgeschlagener Beitritt ändert so nichts an der aktuellen Lobby.
 	lobby.Lock.Lock()
-	// Check lobby capacity
-	if len(lobby.Players)+len(lobby.Bots) >= lobby.MaxPlayers {
-		sendResponse(player, LobbyJoinFailedResponse{
-			BaseResponse: newBaseResponse(ResponseJoinLobbyFailed),
-			Message:      "Lobby is full",
-		})
+	failure := ""
+	switch {
+	case lobby.hasPlayer(player.ID):
 		lobby.Lock.Unlock()
 		return
+	case lobby.Closed:
+		failure = "Lobby no longer exists"
+	case !passwordOK:
+		failure = "Incorrect password"
+	case lobby.isFull():
+		failure = "Lobby is full"
 	}
-
-	// Add player
+	if failure != "" {
+		lobby.Lock.Unlock()
+		fail(failure)
+		return
+	}
 	lobby.Players = append(lobby.Players, player)
-	lobbyResponse := LobbyDTO{
-		ID:         lobby.ID,
-		Name:       lobby.Name,
-		MaxPlayers: lobby.MaxPlayers,
-		IsPrivate:  lobby.IsPrivate,
-		Players:    toPlayerResponses(lobby.Players),
-		Bots:       toBotResponses(lobby.Bots),
-		GameStart:  lobby.GameStart,
-	}
+	lobby.updateBotVotes()
+	previous := setLobbyOfPlayer(player.ID, lobby)
+	lobbyResponse := lobby.toDTO()
+	chatHistory := append([]LobbyChatMessage{}, lobby.ChatHistory...)
 	lobby.Lock.Unlock()
 
-	// Always clean up any pending invite for this lobby
-	pendingInvitesLock.Lock()
-	invites := pendingInvites[msg.PlayerID]
-	for i, lobbyID := range invites {
-		if lobbyID == msg.LobbyID {
-			pendingInvites[msg.PlayerID] = append(invites[:i], invites[i+1:]...)
-			break
-		}
+	removeInvite(player.ID, lobby.ID)
+	if previous != nil {
+		previous.removePlayer(player.ID)
 	}
-	if len(pendingInvites[msg.PlayerID]) == 0 {
-		delete(pendingInvites, msg.PlayerID)
-	}
-	pendingInvitesLock.Unlock()
 
 	sendResponse(player, SuccessfulJoinLobbyResponse{
 		BaseResponse: newBaseResponse(ResponseJoinLobbySuccessful),
 		Lobby:        lobbyResponse,
-		ChatHistory:  lobby.ChatHistory,
+		ChatHistory:  chatHistory,
 	})
 	broadcastLobbyUpdate(lobby)
-	broadcastLobbies()
+	saveLobby(lobby)
+	publishLobby(lobby)
 }
 
 func leaveLobbyHandler(msg LeaveLobbyRequest) {
-	lobbiesLock.RLock()
-	lobby, ok := lobbies[msg.LobbyID]
-	lobbiesLock.RUnlock()
-	if !ok {
-		log.Println("leaveLobbyHandler: Lobby not found")
-		return
-	}
-
-	activePlayersLock.RLock()
-	player, ok := activePlayers[msg.PlayerID]
-	activePlayersLock.RUnlock()
+	player, ok := getActivePlayer(msg.PlayerID)
 	if !ok {
 		log.Println("leaveLobbyHandler: Player not found")
-		disconnectPlayer(player.ID)
 		return
 	}
 
-	lobby.Lock.Lock()
-	for i := len(lobby.GameStart) - 1; i >= 0; i-- {
-		if lobby.GameStart[i].ID == player.ID {
-			lobby.GameStart = append(lobby.GameStart[:i], lobby.GameStart[i+1:]...)
-			break
-		}
+	if lobby, ok := getLobby(msg.LobbyID); ok {
+		lobby.removePlayer(player.ID)
 	}
 
-	for i := len(lobby.Players) - 1; i >= 0; i-- {
-		if lobby.Players[i].ID == player.ID {
-			lobby.Players = append(lobby.Players[:i], lobby.Players[i+1:]...)
-			break
-		}
-	}
-	lobby.Lock.Unlock()
-
-	lobbyDeleted := false
-	if len(lobby.Players) == 0 {
-		lobbiesLock.Lock()
-		delete(lobbies, lobby.ID)
-		lobbiesLock.Unlock()
-		lobbyDeleted = true
-	}
-	if !lobbyDeleted {
-		broadcastLobbyUpdate(lobby)
-	}
-
+	sendLobbyList(player)
 	sendResponse(player, LobbyLeftResponse{
 		BaseResponse: newBaseResponse(ResponseLobbyLeft),
 	})
-	broadcastLobbies()
 }
 
 func createLobbyHandler(msg CreateLobbyRequest) {
-	activePlayersLock.RLock()
-	player, ok := activePlayers[msg.PlayerID]
-	activePlayersLock.RUnlock()
+	player, ok := getActivePlayer(msg.PlayerID)
 	if !ok {
 		log.Println("createLobbyHandler: Player not found")
-		disconnectPlayer(msg.PlayerID)
 		return
 	}
-	lobbyID := uuid.New().String()
+
+	name := strings.TrimSpace(msg.LobbyName)
+	if name == "" {
+		sendErrorToPlayer(player, "Lobby name required")
+		return
+	}
+	if msg.MaxPlayers < minLobbyPlayers || msg.MaxPlayers > maxLobbyPlayers {
+		sendErrorToPlayer(player, fmt.Sprintf("Player count must be between %d and %d", minLobbyPlayers, maxLobbyPlayers))
+		return
+	}
+	passwordHash := ""
+	if msg.IsPrivate {
+		if len(msg.Password) < minLobbyPasswordLength {
+			sendErrorToPlayer(player, fmt.Sprintf("Password must have at least %d characters", minLobbyPasswordLength))
+			return
+		}
+		hash, err := hashPassword(msg.Password)
+		if err != nil {
+			sendErrorToPlayer(player, "Password is too long")
+			return
+		}
+		passwordHash = hash
+	}
 
 	newLobby := &Lobby{
-		ID:         lobbyID,
-		Name:       msg.LobbyName,
-		MaxPlayers: msg.MaxPlayers,
-		IsPrivate:  msg.IsPrivate,
-		Password:   msg.Password,
-		Players:    []*Player{player},
-		GameStart:  []PlayerStarted{},
+		ID:           uuid.New().String(),
+		Name:         name,
+		MaxPlayers:   msg.MaxPlayers,
+		IsPrivate:    msg.IsPrivate,
+		PasswordHash: passwordHash,
+		Players:      []*Player{player},
+		AdminID:      player.ID,
 	}
+	newLobbyResponse := newLobby.toDTO()
 
 	lobbiesLock.Lock()
-	lobbies[lobbyID] = newLobby
+	lobbies[newLobby.ID] = newLobby
 	lobbiesLock.Unlock()
 
-	newLobbyResponse := LobbyDTO{
-		ID:         newLobby.ID,
-		Name:       newLobby.Name,
-		MaxPlayers: newLobby.MaxPlayers,
-		IsPrivate:  newLobby.IsPrivate,
-		Players:    toPlayerResponses(newLobby.Players),
-		GameStart:  newLobby.GameStart,
+	if previous := setLobbyOfPlayer(player.ID, newLobby); previous != nil {
+		previous.removePlayer(player.ID)
 	}
 
-	createLobbyResponse := CreateLobbyResponse{
+	sendResponse(player, CreateLobbyResponse{
 		BaseResponse: newBaseResponse(ResponseLobbyCreated),
 		Lobby:        newLobbyResponse,
-	}
-	sendResponse(player, createLobbyResponse)
-	broadcastLobbies()
+	})
+	saveLobby(newLobby)
+	publishLobby(newLobby)
 }
 
 func startGameHandler(msg StartGame) {
-	lobbiesLock.RLock()
-	lobby, ok := lobbies[msg.LobbyID]
-	lobbiesLock.RUnlock()
-	if !ok {
-		log.Println("StartGameHandler: Lobby not found")
-		return
-	}
-
-	activePlayersLock.RLock()
-	player, ok := activePlayers[msg.PlayerID]
-	activePlayersLock.RUnlock()
-	if !ok {
-		log.Println("StartGameHandler: Player not found")
-		disconnectPlayer(msg.PlayerID)
-		return
-	}
-
-	lobby.Lock.Lock()
-	alreadyStarted := false
-	for _, p := range lobby.GameStart {
-		if p.ID == player.ID {
-			alreadyStarted = true
-			break
-		}
-	}
-	if !alreadyStarted {
-		lobby.GameStart = append(lobby.GameStart, PlayerStarted{ID: player.ID})
-	}
-	lobby.Lock.Unlock()
-
-	broadcastLobbyUpdate(lobby)
+	setReady(msg.PlayerID, msg.LobbyID, true)
 }
 
 func cancelGameHandler(msg CancelGame) {
-	lobbiesLock.RLock()
-	lobby, ok := lobbies[msg.LobbyID]
-	lobbiesLock.RUnlock()
-	if !ok {
-		log.Println("cancelGameHandler: Lobby not found")
-		return
-	}
+	setReady(msg.PlayerID, msg.LobbyID, false)
+}
 
-	activePlayersLock.RLock()
-	player, ok := activePlayers[msg.PlayerID]
-	activePlayersLock.RUnlock()
+func setReady(playerID, lobbyID string, ready bool) {
+	lobby, ok := getLobby(lobbyID)
 	if !ok {
-		log.Println("cancelGameHandler: Player not found")
-		disconnectPlayer(msg.PlayerID)
+		log.Println("setReady: Lobby not found")
 		return
 	}
 
 	lobby.Lock.Lock()
-	for i := len(lobby.GameStart) - 1; i >= 0; i-- {
-		if lobby.GameStart[i].ID == player.ID {
-			lobby.GameStart = append(lobby.GameStart[:i], lobby.GameStart[i+1:]...)
-			break
-		}
+	if !lobby.hasPlayer(playerID) {
+		lobby.Lock.Unlock()
+		log.Println("setReady: Player is not in this lobby")
+		return
 	}
+	lobby.setReady(playerID, ready)
+	lobby.updateBotVotes()
 	lobby.Lock.Unlock()
 
 	broadcastLobbyUpdate(lobby)
 }
 
 func sendFriendRequestHandler(msg AddFriendRequest) {
-	activePlayersLock.RLock()
-	player, playerOK := activePlayers[msg.PlayerID]
-	activePlayersLock.RUnlock()
+	player, playerOK := getActivePlayer(msg.PlayerID)
 	if !playerOK {
 		log.Println("sendFriendRequestHandler: Player not found")
-		disconnectPlayer(msg.PlayerID)
 		return
 	}
 
@@ -312,6 +202,16 @@ func sendFriendRequestHandler(msg AddFriendRequest) {
 
 	if areFriends(msg.PlayerID, friendID) {
 		sendFriendRequestResult(player, false, "You are already friends")
+		return
+	}
+
+	// Hat die andere Person schon angefragt, gilt die Gegenanfrage als Annahme
+	if friendRequestExists(friendID, msg.PlayerID) {
+		acceptFriendRequestHandler(AcceptFriendRequestRequest{
+			FriendID:      friendID,
+			PlayerID:      msg.PlayerID,
+			AcceptRequest: true,
+		})
 		return
 	}
 
@@ -379,7 +279,6 @@ func acceptFriendRequestHandler(msg AcceptFriendRequestRequest) {
 	activePlayersLock.RUnlock()
 	if !playerOk {
 		log.Println("acceptFriendRequestHandler: Player not found")
-		disconnectPlayer(msg.PlayerID)
 		return
 	}
 	pendingFriendRequestsPlayer := getPendingFriendRequests(playerID)
@@ -482,13 +381,7 @@ func sendLobbyChatMessageHandler(msg SendLobbyChatMessageRequest) {
 	}
 
 	lobby.Lock.RLock()
-	inLobby := false
-	for _, p := range lobby.Players {
-		if p.ID == player.ID {
-			inLobby = true
-			break
-		}
-	}
+	inLobby := lobby.hasPlayer(player.ID)
 	lobby.Lock.RUnlock()
 	if !inLobby {
 		sendErrorToPlayer(player, "You are not in this lobby")
@@ -502,7 +395,7 @@ func sendLobbyChatMessageHandler(msg SendLobbyChatMessageRequest) {
 		Content:    msg.Content,
 	}
 	lobby.Lock.Lock()
-	lobby.ChatHistory = append(lobby.ChatHistory, chatMsg)
+	lobby.addChatMessage(chatMsg)
 	lobby.Lock.Unlock()
 
 	// Broadcast to all players in lobby
@@ -515,6 +408,14 @@ func sendLobbyChatMessageHandler(msg SendLobbyChatMessageRequest) {
 	copy(botsCopy, lobby.Bots)
 	lobby.Lock.RUnlock()
 
+	if len(botsCopy) == 0 {
+		return
+	}
+	if _, apiKey := botKeyFor(lobby, player.ID); apiKey == "" {
+		sendResponse(player, BotKeyMissingResponse{BaseResponse: newBaseResponse(ResponseBotKeyMissing)})
+		return
+	}
+
 	rand.Shuffle(len(botsCopy), func(i, j int) {
 		botsCopy[i], botsCopy[j] = botsCopy[j], botsCopy[i]
 	})
@@ -525,7 +426,7 @@ func sendLobbyChatMessageHandler(msg SendLobbyChatMessageRequest) {
 				time.Sleep(2500 * time.Millisecond) // WOW das hat alles so viel besser gemacht unglaublich
 			}
 			select {
-			case bot.MessageQueue <- BotMessage{LobbyID: lobby.ID}:
+			case bot.MessageQueue <- BotMessage{LobbyID: lobby.ID, SenderID: player.ID}:
 			default:
 			}
 		}
@@ -538,16 +439,12 @@ var (
 )
 
 func typingHandler(msg TypingRequest) {
-	lobbiesLock.RLock()
-	lobby, ok := lobbies[msg.LobbyID]
-	lobbiesLock.RUnlock()
+	lobby, ok := getOwnLobby(msg.PlayerID, msg.LobbyID)
 	if !ok {
 		return
 	}
 
-	activePlayersLock.RLock()
-	player, ok := activePlayers[msg.PlayerID]
-	activePlayersLock.RUnlock()
+	player, ok := getActivePlayer(msg.PlayerID)
 	if !ok {
 		return
 	}
@@ -577,59 +474,19 @@ func stopTyping(playerID string, lobby *Lobby) {
 	}
 	typingTimersLock.Unlock()
 
-	activePlayersLock.RLock()
-	player, ok := activePlayers[playerID]
-	activePlayersLock.RUnlock()
-	if !ok {
-		return
-	}
-
-	broadcastTyping(lobby, playerID, player.Name, false)
+	// Auch senden, wenn der Spieler schon weg ist, sonst bleibt die Anzeige stehen
+	broadcastTyping(lobby, playerID, "", false)
 }
 
 func addBotToLobbyHandler(msg AddBotToLobbyRequest) {
-	lobbiesLock.RLock()
-	lobby, ok := lobbies[msg.LobbyID]
-	lobbiesLock.RUnlock()
+	lobby, ok := getOwnLobby(msg.PlayerID, msg.LobbyID)
 	if !ok {
-		log.Println("addBotToLobbyHandler: Lobby not found")
+		log.Println("addBotToLobbyHandler: Lobby not found or player not in it")
 		return
 	}
-
-	lobby.Lock.Lock()
-
-	if len(lobby.Players)+len(lobby.Bots) >= lobby.MaxPlayers {
-		lobby.Lock.Unlock()
-
-		broadcastToLobbyPlayers(lobby, BotCreationFailedResponse{
-			BaseResponse: newBaseResponse(ResponseBotCreationFailed),
-			Message:      "Lobby is full",
-		})
-
-		return
-	}
-
-	if lobby.BotCreating {
-		lobby.Lock.Unlock()
-
-		broadcastToLobbyPlayers(lobby, BotCreationFailedResponse{
-			BaseResponse: newBaseResponse(ResponseBotCreationFailed),
-			Message:      "A bot is already being created",
-		})
-
-		return
-	}
-
-	lobby.BotCreating = true
-	lobby.Lock.Unlock()
-
-	broadcastToLobbyPlayers(lobby, BotCreatingResponse{
-		BaseResponse: newBaseResponse(ResponseBotCreating),
-	})
 
 	botName, archetype := pickBotPersonality(lobby)
-
-	personality := BotPersonality{
+	addBot(lobby, botName, BotPersonality{
 		ArchetypeID: archetype.ID,
 
 		EnergyLevel: rand.Intn(5) + 1,
@@ -641,96 +498,62 @@ func addBotToLobbyHandler(msg AddBotToLobbyRequest) {
 		UsesGamingSlang: rand.Float32() < 0.5,
 		UsesMemes:       rand.Float32() < 0.5,
 		AsksQuestions:   rand.Float32() < 0.5,
-	}
+	})
+}
 
-	bot := &Bot{
-		ID:           uuid.New().String(),
-		Name:         botName,
-		Personality:  personality,
-		MessageQueue: make(chan BotMessage, 1),
-	}
+func addBot(lobby *Lobby, name string, personality BotPersonality) {
+	bot := newBot(name, personality)
 
 	lobby.Lock.Lock()
-
-	if len(lobby.Players)+len(lobby.Bots) >= lobby.MaxPlayers {
-		lobby.BotCreating = false
+	if lobby.Closed || lobby.isFull() {
 		lobby.Lock.Unlock()
-
-		broadcastToLobbyPlayers(lobby, BotCreationFailedResponse{
-			BaseResponse: newBaseResponse(ResponseBotCreationFailed),
-			Message:      "Lobby is full",
-		})
-
+		broadcastBotCreationFailed(lobby, "Lobby is full")
 		return
 	}
-
 	lobby.Bots = append(lobby.Bots, bot)
-	lobby.BotCreating = false
+	lobby.updateBotVotes()
 	lobby.Lock.Unlock()
 
 	go bot.Start(lobby)
 
 	broadcastBotJoined(lobby, bot)
 	broadcastLobbyUpdate(lobby)
-	broadcastLobbies()
+	saveLobby(lobby)
+	publishLobby(lobby)
 
-	log.Printf(
-		"Random bot created: %s (%s)",
-		bot.Name,
-		archetype.DisplayName,
-	)
+	log.Printf("Bot created: %s (%s)", bot.Name, personality.ArchetypeID)
 }
 
 func removeBotFromLobbyHandler(msg RemoveBotFromLobbyRequest) {
-	lobbiesLock.RLock()
-	lobby, ok := lobbies[msg.LobbyID]
-	lobbiesLock.RUnlock()
+	lobby, ok := getOwnLobby(msg.PlayerID, msg.LobbyID)
 	if !ok {
-		log.Println("removeBotFromLobbyHandler: Lobby not found")
+		log.Println("removeBotFromLobbyHandler: Lobby not found or player not in it")
 		return
 	}
 
 	lobby.Lock.Lock()
-	removed := false
-	botName := ""
-	for i := len(lobby.Bots) - 1; i >= 0; i-- {
-		if lobby.Bots[i].ID == msg.BotID {
-			botName = lobby.Bots[i].Name
-			close(lobby.Bots[i].MessageQueue)
-			lobby.Bots = append(lobby.Bots[:i], lobby.Bots[i+1:]...)
-			removed = true
-			break
-		}
-	}
-	lobby.Lock.Unlock()
-
-	if !removed {
+	i := slices.IndexFunc(lobby.Bots, func(b *Bot) bool { return b.ID == msg.BotID })
+	if i < 0 {
+		lobby.Lock.Unlock()
 		log.Println("removeBotFromLobbyHandler: Bot not found")
 		return
 	}
+	bot := lobby.Bots[i]
+	bot.stop()
+	lobby.Bots = slices.Delete(lobby.Bots, i, i+1)
+	lobby.setReady(bot.ID, false)
+	lobby.Lock.Unlock()
 
-	broadcastBotLeft(lobby, msg.BotID, botName)
+	broadcastBotLeft(lobby, bot.ID, bot.Name)
 	broadcastLobbyUpdate(lobby)
-	broadcastLobbies()
+	saveLobby(lobby)
+	publishLobby(lobby)
 }
 
 func declineInviteHandler(msg DeclineInviteRequest) {
-	pendingInvitesLock.Lock()
-	invites := pendingInvites[msg.PlayerID]
-	for i, lobbyID := range invites {
-		if lobbyID == msg.LobbyID {
-			pendingInvites[msg.PlayerID] = append(invites[:i], invites[i+1:]...)
-			break
-		}
-	}
-	if len(pendingInvites[msg.PlayerID]) == 0 {
-		delete(pendingInvites, msg.PlayerID)
-	}
-	pendingInvitesLock.Unlock()
+	removeInvite(msg.PlayerID, msg.LobbyID)
 
-	activePlayersLock.RLock()
-	player, ok := activePlayers[msg.PlayerID]
-	activePlayersLock.RUnlock()
+	player, ok := getActivePlayer(msg.PlayerID)
 	if !ok {
 		return
 	}
@@ -742,167 +565,78 @@ func declineInviteHandler(msg DeclineInviteRequest) {
 }
 
 func inviteToLobbyHandler(msg InviteToLobbyRequest) {
-	lobbiesLock.RLock()
-	lobby, ok := lobbies[msg.LobbyID]
-	lobbiesLock.RUnlock()
-	if !ok {
-		log.Println("inviteToLobbyHandler: Lobby not found")
-		return
-	}
-
-	activePlayersLock.RLock()
-	player, ok := activePlayers[msg.PlayerID]
-	activePlayersLock.RUnlock()
+	player, ok := getActivePlayer(msg.PlayerID)
 	if !ok {
 		log.Println("inviteToLobbyHandler: Player not found")
-		disconnectPlayer(msg.PlayerID)
 		return
 	}
 
-	// Check lobby is not full
-	lobby.Lock.RLock()
-	isFull := len(lobby.Players)+len(lobby.Bots) >= lobby.MaxPlayers
-	lobby.Lock.RUnlock()
-	if isFull {
+	result := func(success bool, message string) {
 		sendResponse(player, InviteSentResponse{
 			BaseResponse: newBaseResponse(ResponseInviteSent),
-			Success:      false,
-			Message:      "Lobby is full",
+			Success:      success,
+			Message:      message,
 		})
-		return
 	}
 
-	// Check invitee exists
-	activePlayersLock.RLock()
-	friend, friendOnline := activePlayers[msg.FriendID]
-	activePlayersLock.RUnlock()
+	// Einladungen umgehen das Lobby-Passwort, deshalb dürfen nur Mitglieder
+	// einladen und nur ihre Freunde.
+	lobby, inLobby := getOwnLobby(player.ID, msg.LobbyID)
+	if !inLobby {
+		result(false, "You are not in this lobby")
+		return
+	}
+	if !areFriends(player.ID, msg.FriendID) {
+		result(false, "You can only invite friends")
+		return
+	}
+	friend, friendOnline := getActivePlayer(msg.FriendID)
 	if !friendOnline {
-		sendResponse(player, InviteSentResponse{
-			BaseResponse: newBaseResponse(ResponseInviteSent),
-			Success:      false,
-			Message:      "Player is not online",
-		})
+		result(false, "Player is not online")
 		return
 	}
 
-	// Check if friend is already in this lobby
 	lobby.Lock.RLock()
-	for _, p := range lobby.Players {
-		if p.ID == msg.FriendID {
-			lobby.Lock.RUnlock()
-			sendResponse(player, InviteSentResponse{
-				BaseResponse: newBaseResponse(ResponseInviteSent),
-				Success:      false,
-				Message:      "Player is already in this lobby",
-			})
-			return
-		}
-	}
+	isFull := lobby.isFull()
+	alreadyInLobby := lobby.hasPlayer(friend.ID)
 	lobby.Lock.RUnlock()
-
-	// Check if invite already pending
-	pendingInvitesLock.RLock()
-	for _, lobbyID := range pendingInvites[msg.FriendID] {
-		if lobbyID == msg.LobbyID {
-			pendingInvitesLock.RUnlock()
-			sendResponse(player, InviteSentResponse{
-				BaseResponse: newBaseResponse(ResponseInviteSent),
-				Success:      false,
-				Message:      "Invite already sent",
-			})
-			return
-		}
+	if alreadyInLobby {
+		result(false, "Player is already in this lobby")
+		return
 	}
-	pendingInvitesLock.RUnlock()
+	if isFull {
+		result(false, "Lobby is full")
+		return
+	}
+	if !addInvite(friend.ID, lobby.ID) {
+		result(false, "Invite already sent")
+		return
+	}
 
-	// Add invite to map
-	pendingInvitesLock.Lock()
-	pendingInvites[msg.FriendID] = append(pendingInvites[msg.FriendID], msg.LobbyID)
-	pendingInvitesLock.Unlock()
-
-	// Tell inviter it worked
-	sendResponse(player, InviteSentResponse{
-		BaseResponse: newBaseResponse(ResponseInviteSent),
-		Success:      true,
-		Message:      "Invite sent",
-	})
-
-	// Tell invitee they got an invite
+	result(true, "Invite sent")
 	sendResponse(friend, InviteReceivedResponse{
 		BaseResponse: newBaseResponse(ResponseInviteReceived),
 		LobbyID:      lobby.ID,
 		LobbyName:    lobby.Name,
-		InviterID:    msg.PlayerID,
+		InviterID:    player.ID,
 		InviterName:  player.Name,
 	})
 }
 
 func createCustomBotHandler(msg CreateCustomBotRequest) {
-	lobbiesLock.RLock()
-	lobby, ok := lobbies[msg.LobbyID]
-	lobbiesLock.RUnlock()
+	lobby, ok := getOwnLobby(msg.PlayerID, msg.LobbyID)
 	if !ok {
-		log.Println("createCustomBotHandler: Lobby not found")
+		log.Println("createCustomBotHandler: Lobby not found or player not in it")
 		return
 	}
 
-	lobby.Lock.Lock()
-
-	if len(lobby.Players)+len(lobby.Bots) >= lobby.MaxPlayers {
-		lobby.Lock.Unlock()
-
-		broadcastToLobbyPlayers(lobby, BotCreationFailedResponse{
-			BaseResponse: newBaseResponse(ResponseBotCreationFailed),
-			Message:      "Lobby is full",
-		})
-
+	if !slices.ContainsFunc(botArchetypes, func(a BotArchetype) bool { return a.ID == msg.ArchetypeID }) {
+		broadcastBotCreationFailed(lobby, "Invalid archetype")
 		return
 	}
 
-	if lobby.BotCreating {
-		lobby.Lock.Unlock()
-
-		broadcastToLobbyPlayers(lobby, BotCreationFailedResponse{
-			BaseResponse: newBaseResponse(ResponseBotCreationFailed),
-			Message:      "A bot is already being created",
-		})
-
-		return
-	}
-
-	lobby.BotCreating = true
-	lobby.Lock.Unlock()
-
-	broadcastToLobbyPlayers(lobby, BotCreatingResponse{
-		BaseResponse: newBaseResponse(ResponseBotCreating),
-	})
-
-	var archetype BotArchetype
-	archetypeFound := false
-
-	for _, a := range botArchetypes {
-		if a.ID == msg.ArchetypeID {
-			archetype = a
-			archetypeFound = true
-			break
-		}
-	}
-
-	if !archetypeFound {
-		lobby.Lock.Lock()
-		lobby.BotCreating = false
-		lobby.Lock.Unlock()
-
-		broadcastToLobbyPlayers(lobby, BotCreationFailedResponse{
-			BaseResponse: newBaseResponse(ResponseBotCreationFailed),
-			Message:      "Invalid archetype",
-		})
-
-		return
-	}
-
-	personality := BotPersonality{
-		ArchetypeID: archetype.ID,
+	addBot(lobby, generateBotName(), BotPersonality{
+		ArchetypeID: msg.ArchetypeID,
 
 		EnergyLevel: msg.EnergyLevel,
 		TiltLevel:   msg.TiltLevel,
@@ -913,65 +647,29 @@ func createCustomBotHandler(msg CreateCustomBotRequest) {
 		UsesGamingSlang: msg.UsesGamingSlang,
 		UsesMemes:       msg.UsesMemes,
 		AsksQuestions:   msg.AsksQuestions,
-	}
-
-	bot := &Bot{
-		ID:           uuid.New().String(),
-		Name:         generateBotName(),
-		Personality:  personality,
-		MessageQueue: make(chan BotMessage, 1),
-	}
-
-	lobby.Lock.Lock()
-
-	if len(lobby.Players)+len(lobby.Bots) >= lobby.MaxPlayers {
-		lobby.BotCreating = false
-		lobby.Lock.Unlock()
-
-		broadcastToLobbyPlayers(lobby, BotCreationFailedResponse{
-			BaseResponse: newBaseResponse(ResponseBotCreationFailed),
-			Message:      "Lobby is full",
-		})
-
-		return
-	}
-
-	lobby.Bots = append(lobby.Bots, bot)
-	lobby.BotCreating = false
-	lobby.Lock.Unlock()
-
-	go bot.Start(lobby)
-
-	broadcastBotJoined(lobby, bot)
-	broadcastLobbyUpdate(lobby)
-	broadcastLobbies()
-
-	log.Printf(
-		"Custom bot created: %s (%s)",
-		bot.Name,
-		archetype.DisplayName,
-	)
+	})
 }
 
 func removeFriendHandler(msg RemoveFriendRequest) {
 	err := removeFriend(msg.PlayerID, msg.FriendID)
-	activePlayersLock.RLock()
-	friend, ok := activePlayers[msg.FriendID]
-	player, ok := activePlayers[msg.PlayerID]
-	activePlayersLock.RUnlock()
+	player, playerOnline := getActivePlayer(msg.PlayerID)
 	if err != nil {
 		log.Printf("removeFriendHandler: %v", err)
-		if ok {
+		if playerOnline {
 			sendErrorToPlayer(player, "Error removing friend")
 		}
 		return
 	}
-	sendResponse(player, FriendRemovedResponse{
-		BaseResponse: newBaseResponse(ResponseFriendRemoved),
-		FriendID:     msg.FriendID,
-	})
-	sendResponse(friend, FriendsListResponse{
-		BaseResponse: newBaseResponse(ResponseFriendsList),
-		FriendsList:  getFriendsWithOnlineStatus(msg.FriendID),
-	})
+	if playerOnline {
+		sendResponse(player, FriendRemovedResponse{
+			BaseResponse: newBaseResponse(ResponseFriendRemoved),
+			FriendID:     msg.FriendID,
+		})
+	}
+	if friend, friendOnline := getActivePlayer(msg.FriendID); friendOnline {
+		sendResponse(friend, FriendsListResponse{
+			BaseResponse: newBaseResponse(ResponseFriendsList),
+			FriendsList:  getFriendsWithOnlineStatus(msg.FriendID),
+		})
+	}
 }

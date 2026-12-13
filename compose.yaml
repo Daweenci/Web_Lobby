@@ -1,0 +1,19 @@
+# Postgres für die Entwicklung: docker compose up -d
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: weblobby
+      POSTGRES_PASSWORD: weblobby
+      POSTGRES_DB: weblobby
+    ports:
+      - "127.0.0.1:5432:5432" # nur vom eigenen Rechner erreichbar
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U weblobby"]
+      interval: 5s
+
+volumes:
+  db-data:

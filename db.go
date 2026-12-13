@@ -1,79 +1,100 @@
 package main
 
 import (
+	"context"
 	"database/sql"
+	_ "embed"
+	"errors"
 	"fmt"
 	"log"
 	"os"
+	"time"
 
-	_ "github.com/mattn/go-sqlite3"
+	"github.com/jackc/pgx/v5/pgconn"
+	_ "github.com/jackc/pgx/v5/stdlib"
 )
+
+//go:embed schema.sql
+var schema string
 
 var db *sql.DB
 
+// So lange wartet der Server beim Start auf die Datenbank
+const dbStartTimeout = 30 * time.Second
+
 func initDB() error {
-	dbPath := "game.db"
+	url := os.Getenv("DATABASE_URL")
+	if url == "" {
+		return errors.New("DATABASE_URL is not set")
+	}
 
 	var err error
-	db, err = sql.Open("sqlite3", dbPath)
+	db, err = sql.Open("pgx", url)
 	if err != nil {
 		return fmt.Errorf("failed to open database: %w", err)
 	}
+	db.SetMaxOpenConns(20)
+	db.SetMaxIdleConns(5)
+	db.SetConnMaxIdleTime(5 * time.Minute)
 
-	// SQLite works best with a single connection
-	db.SetMaxOpenConns(1)
-	db.SetMaxIdleConns(1)
-	db.SetConnMaxLifetime(0)
-
-	if err = db.Ping(); err != nil {
-		return fmt.Errorf("failed to ping database: %w", err)
+	if err := waitForDB(); err != nil {
+		return fmt.Errorf("failed to connect to database: %w", err)
 	}
-
-	var version string
-	if err := db.QueryRow("SELECT sqlite_version()").Scan(&version); err != nil {
-		return fmt.Errorf("failed to get sqlite version: %w", err)
-	}
-
-	log.Println("SQLite version:", version)
-
-	// Recommended SQLite settings for servers
-	if _, err := db.Exec(`PRAGMA journal_mode=WAL;`); err != nil {
-		return fmt.Errorf("failed to enable WAL: %w", err)
-	}
-
-	if _, err := db.Exec(`PRAGMA synchronous=NORMAL;`); err != nil {
-		return fmt.Errorf("failed to set synchronous mode: %w", err)
-	}
-
-	if _, err := db.Exec(`PRAGMA foreign_keys=ON;`); err != nil {
-		return fmt.Errorf("failed to enable foreign keys: %w", err)
-	}
-
-	if _, err := db.Exec(`PRAGMA busy_timeout=5000;`); err != nil {
-		return fmt.Errorf("failed to set busy timeout: %w", err)
-	}
-
-	if err := loadSchema(); err != nil {
-		return err
+	if err := applySchema(); err != nil {
+		return fmt.Errorf("failed to apply schema: %w", err)
 	}
 
 	log.Println("Database connection established successfully")
-
 	return nil
 }
 
-func loadSchema() error {
-	schemaBytes, err := os.ReadFile("schema.sql")
-	if err != nil {
-		return fmt.Errorf("failed to read schema.sql: %w", err)
+func waitForDB() error {
+	ctx, cancel := context.WithTimeout(context.Background(), dbStartTimeout)
+	defer cancel()
+	for {
+		err := db.PingContext(ctx)
+		if err == nil {
+			return nil
+		}
+		// Falsches Passwort oder fehlende Datenbank: Warten hilft nicht
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) && pgErr.Code != "57P03" { // 57P03: fährt gerade hoch
+			return err
+		}
+		log.Printf("Waiting for database: %v", err)
+		select {
+		case <-ctx.Done():
+			return err
+		case <-time.After(time.Second):
+		}
 	}
+}
 
-	_, err = db.Exec(string(schemaBytes))
+func applySchema() error {
+	tx, err := db.Begin()
 	if err != nil {
-		return fmt.Errorf("failed to execute schema: %w", err)
+		return err
 	}
+	defer tx.Rollback()
+	// CREATE TABLE IF NOT EXISTS scheitert, wenn zwei Server es gleichzeitig ausführen
+	if err := lockInTx(tx, "schema"); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(schema); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
 
-	return nil
+// lockInTx lässt Transaktionen mit demselben Namen nacheinander laufen.
+func lockInTx(tx *sql.Tx, name string) error {
+	_, err := tx.Exec(`SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, name)
+	return err
+}
+
+func isUniqueViolation(err error) bool {
+	var pgErr *pgconn.PgError
+	return errors.As(err, &pgErr) && pgErr.Code == "23505"
 }
 
 func closeDB() {

@@ -2,6 +2,7 @@ package main
 
 import (
 	"database/sql"
+	"errors"
 	"fmt"
 	"log"
 	"time"
@@ -16,6 +17,8 @@ type PlayerDB struct {
 	CreatedAt    time.Time
 	LastLogin    *time.Time
 }
+
+var ErrUsernameTaken = errors.New("username already taken")
 
 func hashPassword(password string) (string, error) {
 	hash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
@@ -38,7 +41,7 @@ func createPlayer(username, password string) (string, error) {
 
 	query := `
 	INSERT INTO players (username, password_hash)
-	VALUES (?, ?)
+	VALUES ($1, $2)
 	RETURNING id
 	`
 
@@ -46,6 +49,9 @@ func createPlayer(username, password string) (string, error) {
 
 	err = db.QueryRow(query, username, hashedPassword).Scan(&playerID)
 	if err != nil {
+		if isUniqueViolation(err) {
+			return "", ErrUsernameTaken
+		}
 		return "", fmt.Errorf("failed to create player: %w", err)
 	}
 
@@ -56,7 +62,7 @@ func verifyPlayerCredentials(username, password string) (string, error) {
 	var playerID string
 	var passwordHash string
 
-	query := `SELECT id, password_hash FROM players WHERE username = ?`
+	query := `SELECT id, password_hash FROM players WHERE username = $1`
 
 	err := db.QueryRow(query, username).Scan(&playerID, &passwordHash)
 	if err != nil {
@@ -70,7 +76,7 @@ func verifyPlayerCredentials(username, password string) (string, error) {
 		return "", fmt.Errorf("invalid credentials")
 	}
 
-	_, err = db.Exec(`UPDATE players SET last_login = CURRENT_TIMESTAMP WHERE id = ?`, playerID)
+	_, err = db.Exec(`UPDATE players SET last_login = CURRENT_TIMESTAMP WHERE id = $1`, playerID)
 	if err != nil {
 		log.Printf("Failed to update last login for player %s: %v", playerID, err)
 	}
@@ -84,7 +90,7 @@ func getPlayerByID(playerID string) (*PlayerDB, error) {
 	query := `
 	SELECT id, username, password_hash, created_at, last_login
 	FROM players
-	WHERE id = ?
+	WHERE id = $1
 	`
 
 	err := db.QueryRow(query, playerID).Scan(
@@ -107,7 +113,7 @@ func getPlayerByID(playerID string) (*PlayerDB, error) {
 
 func getPlayerIdByName(username string) (string, bool) {
 	var playerID string
-	query := `SELECT id FROM players WHERE username = ?`
+	query := `SELECT id FROM players WHERE username = $1`
 	err := db.QueryRow(query, username).Scan(&playerID)
 	if err != nil {
 		if err == sql.ErrNoRows {

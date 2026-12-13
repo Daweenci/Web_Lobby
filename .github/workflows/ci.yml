@@ -9,6 +9,18 @@ jobs:
   backend:
     name: Backend (Go)
     runs-on: ubuntu-latest
+    services:
+      db:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: weblobby
+          POSTGRES_PASSWORD: weblobby
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U weblobby"
+          --health-interval 5s
+          --health-retries 10
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
@@ -19,12 +31,8 @@ jobs:
       - name: Statische Analyse
         run: go vet ./...
       - name: Build
-        env:
-          CGO_ENABLED: "1" # go-sqlite3 braucht cgo
         run: go build -v ./...
       - name: Tests
-        env:
-          CGO_ENABLED: "1"
         run: go test ./...
 
   frontend:

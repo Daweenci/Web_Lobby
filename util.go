@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"log"
+	"time"
 
 	"github.com/gorilla/websocket"
 )
@@ -10,89 +11,110 @@ import (
 // Helper function to get lobbies list as DTO
 func getLobbiesList() []LobbyDTO {
 	lobbiesLock.RLock()
-	defer lobbiesLock.RUnlock()
-
-	responseLobbies := make([]LobbyDTO, 0, len(lobbies))
+	lobbiesCopy := make([]*Lobby, 0, len(lobbies))
 	for _, l := range lobbies {
-		responseLobbies = append(responseLobbies, LobbyDTO{
-			ID:         l.ID,
-			Name:       l.Name,
-			MaxPlayers: l.MaxPlayers,
-			IsPrivate:  l.IsPrivate,
-			Players:    toPlayerResponses(l.Players),
-			Bots:       toBotResponses(l.Bots),
-			GameStart:  l.GameStart,
-		})
+		lobbiesCopy = append(lobbiesCopy, l)
+	}
+	lobbiesLock.RUnlock()
+
+	responseLobbies := make([]LobbyDTO, 0, len(lobbiesCopy))
+	for _, l := range lobbiesCopy {
+		l.Lock.RLock()
+		if !l.Closed {
+			responseLobbies = append(responseLobbies, l.toDTO())
+		}
+		l.Lock.RUnlock()
 	}
 	return responseLobbies
 }
 
-// Helper function to convert Player to DTO PlayerResponse
-func toPlayerResponses(players []*Player) []PlayerDTO {
-	res := make([]PlayerDTO, len(players))
-
+func toLobbyPlayers(players []*Player) []LobbyPlayerDTO {
+	res := make([]LobbyPlayerDTO, len(players))
 	for i, p := range players {
-		res[i] = PlayerDTO{
-			ID:   p.ID,
-			Name: p.Name,
+		res[i] = LobbyPlayerDTO{
+			PlayerDTO: PlayerDTO{ID: p.ID, Name: p.Name},
+			Connected: p.connected(),
 		}
 	}
-
 	return res
 }
 
-func disconnectPlayer(playerID string) {
+func newPlayer(id, name, sessionID string, conn *websocket.Conn) *Player {
+	return &Player{
+		ID:        id,
+		Name:      name,
+		SessionID: sessionID,
+		Conn:      conn,
+		Send:      make(chan []byte, 256),
+		done:      make(chan struct{}),
+	}
+}
+
+// close beendet die Verbindung und darf mehrfach aufgerufen werden.
+func (p *Player) close() {
+	p.closeOnce.Do(func() {
+		close(p.done)
+		p.Conn.Close()
+	})
+}
+
+// newDisconnectedPlayer belegt den Platz eines Spielers, der nach einem Neustart
+// des Servers noch nicht wieder verbunden ist.
+func newDisconnectedPlayer(id, name string) *Player {
+	p := &Player{ID: id, Name: name, done: make(chan struct{})}
+	close(p.done)
+	return p
+}
+
+func (p *Player) connected() bool {
+	select {
+	case <-p.done:
+		return false
+	default:
+		return true
+	}
+}
+
+// activatePlayer meldet den Spieler an und trennt eine ältere Verbindung desselben Kontos.
+func activatePlayer(player *Player) {
 	activePlayersLock.Lock()
-	player, ok := activePlayers[playerID]
-	if !ok {
-		activePlayersLock.Unlock()
-		removePlayerFromLobbies(playerID)
+	oldPlayer := activePlayers[player.ID]
+	activePlayers[player.ID] = player
+	activePlayersLock.Unlock()
+
+	if oldPlayer == nil {
 		return
 	}
+	log.Printf("Player %s already connected, disconnecting old connection", player.ID)
+	oldPlayer.Conn.WriteControl(
+		websocket.CloseMessage,
+		websocket.FormatCloseMessage(websocket.ClosePolicyViolation, "Duplicate login"),
+		time.Now().Add(time.Second),
+	)
+	oldPlayer.close()
+}
 
-	delete(activePlayers, playerID)
+// disconnectPlayer meldet den Spieler ab. Liefert false, wenn inzwischen eine
+// neuere Verbindung desselben Kontos aktiv ist. Aus der Lobby fliegt er erst,
+// wenn er sich nicht rechtzeitig zurückmeldet.
+func disconnectPlayer(player *Player) bool {
+	player.close()
+	time.AfterFunc(reconnectGrace, func() { dropFromLobby(player) })
+
+	activePlayersLock.Lock()
+	if activePlayers[player.ID] != player {
+		activePlayersLock.Unlock()
+		return false
+	}
+	delete(activePlayers, player.ID)
 	activePlayersLock.Unlock()
 
 	pendingInvitesLock.Lock()
-	delete(pendingInvites, playerID)
+	delete(pendingInvites, player.ID)
 	pendingInvitesLock.Unlock()
 
-	close(player.Send)
-	player.Conn.Close()
-	removePlayerFromLobbies(playerID)
-}
-
-func removePlayerFromLobbies(playerID string) {
-	lobbiesLock.RLock()
-
-	for _, lobby := range lobbies {
-		lobby.Lock.Lock()
-
-		for i := len(lobby.Players) - 1; i >= 0; i-- {
-			if lobby.Players[i].ID == playerID {
-
-				lobby.Players = append(lobby.Players[:i], lobby.Players[i+1:]...)
-				empty := len(lobby.Players) == 0
-
-				lobby.Lock.Unlock()
-				lobbiesLock.RUnlock()
-
-				if empty {
-					lobbiesLock.Lock()
-					delete(lobbies, lobby.ID)
-					lobbiesLock.Unlock()
-				}
-
-				broadcastLobbyUpdate(lobby)
-				broadcastLobbies()
-				return
-			}
-		}
-
-		lobby.Lock.Unlock()
-	}
-
-	lobbiesLock.RUnlock()
+	markDisconnected(player)
+	return true
 }
 
 func toBotResponses(bots []*Bot) []BotDTO {
@@ -109,26 +131,50 @@ func toBotResponses(bots []*Bot) []BotDTO {
 func (p *Player) writePump() {
 	defer p.Conn.Close()
 
-	for msg := range p.Send {
-		err := p.Conn.WriteMessage(websocket.TextMessage, msg)
-		if err != nil {
-			log.Println("write error:", err)
+	// Ohne Pings fiele eine tote Verbindung (WLAN weg, Laptop zu) lange nicht auf
+	ping := time.NewTicker(pingInterval)
+	defer ping.Stop()
+
+	for {
+		select {
+		case <-ping.C:
+			if err := p.Conn.WriteControl(websocket.PingMessage, nil, time.Now().Add(time.Second)); err != nil {
+				return
+			}
+		case <-p.done:
 			return
+		case msg := <-p.Send:
+			if err := p.Conn.WriteMessage(websocket.TextMessage, msg); err != nil {
+				log.Println("write error:", err)
+				return
+			}
 		}
 	}
 }
 
 func sendResponse(p *Player, r Response) {
-	msg, err := json.Marshal(r)
+	sendToAll([]*Player{p}, r)
+}
 
+func sendToAll(players []*Player, r Response) {
+	msg, err := json.Marshal(r)
 	if err != nil {
 		log.Printf("MessageType:%v. Marshal error: %v", r.GetType(), err)
 		return
 	}
+	for _, p := range players {
+		p.enqueue(msg)
+	}
+}
 
+// enqueue wartet nie. Kommt ein Client nicht hinterher, wird er getrennt: Er
+// verbindet sich neu und bekommt den ganzen Stand, statt mit Lücken weiterzulaufen.
+func (p *Player) enqueue(msg []byte) {
 	select {
+	case <-p.done:
 	case p.Send <- msg:
 	default:
-		log.Printf("Dropping message for %s (send buffer full)", p.ID)
+		log.Printf("Disconnecting %s (send buffer full)", p.ID)
+		p.Conn.Close()
 	}
 }

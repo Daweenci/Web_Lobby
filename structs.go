@@ -12,7 +12,6 @@ const (
 	Online  string = "online"
 	Offline string = "offline"
 
-	RequestAuthentication       MessageType = "authenticate"
 	RequestLogin                MessageType = "login"
 	RequestRegister             MessageType = "register"
 	RequestCreateLobby          MessageType = "create_lobby"
@@ -33,6 +32,8 @@ const (
 	RequestInviteBotFriend      MessageType = "invite_bot_friend" //TODO
 	RequestStartedTyping        MessageType = "started_typing"
 	RequestSendLobbyChatMessage MessageType = "send_lobby_chat_message"
+	RequestSetAPIKey            MessageType = "set_api_key"
+	RequestShareAPIKey          MessageType = "share_api_key"
 
 	ResponseWelcome               MessageType = "welcome"
 	ResponseLoginSuccessful       MessageType = "login_successful"
@@ -41,6 +42,8 @@ const (
 	ResponseRegisterFailed        MessageType = "register_failed"
 	ResponseLobbyCreated          MessageType = "lobby_created"
 	ResponseLobbyList             MessageType = "lobby_list"
+	ResponseLobbyListed           MessageType = "lobby_listed"
+	ResponseLobbyUnlisted         MessageType = "lobby_unlisted"
 	ResponseLobbyUpdated          MessageType = "lobby_updated"
 	ResponseJoinLobbySuccessful   MessageType = "join_lobby_successful"
 	ResponseJoinLobbyFailed       MessageType = "join_lobby_failed"
@@ -64,6 +67,8 @@ const (
 	ResponseFriendsList           MessageType = "friends_list"
 	ResponseError                 MessageType = "error"
 	ResponseFriendRemoved         MessageType = "friend_removed"
+	ResponseAPIKeyStatus          MessageType = "api_key_status"
+	ResponseBotKeyMissing         MessageType = "bot_key_missing"
 )
 
 type BotArchetype struct {
@@ -92,6 +97,9 @@ type Bot struct {
 	ArchetypeID  string
 	Personality  BotPersonality
 	MessageQueue chan BotMessage
+	done         chan struct{} // geschlossen, sobald der Bot entfernt wurde
+	stopOnce     sync.Once
+	voting       bool // stimmt gleich ab, geschützt durch lobby.Lock
 }
 
 type BotDTO struct {
@@ -100,7 +108,8 @@ type BotDTO struct {
 }
 
 type BotMessage struct { //To the bot, not from the bot
-	LobbyID string
+	LobbyID  string
+	SenderID string // Spieler, dessen Nachricht die Antwort ausgelöst hat
 }
 
 type LobbyChatMessage struct {
@@ -111,15 +120,26 @@ type LobbyChatMessage struct {
 }
 
 type Player struct {
-	ID   string
-	Name string
-	Conn *websocket.Conn
-	Send chan []byte
+	ID        string
+	Name      string
+	SessionID string // Login, zu dem die Verbindung gehört
+	Conn      *websocket.Conn
+	Send      chan []byte // wird nie geschlossen, das Ende signalisiert done
+
+	done      chan struct{}
+	closeOnce sync.Once
 }
 
 type PlayerDTO struct {
 	ID   string `json:"id"`
 	Name string `json:"name"`
+}
+
+// LobbyPlayerDTO ist ein Mitglied einer Lobby. Wer die Verbindung verliert,
+// bleibt noch kurz Mitglied, Connected ist dann false.
+type LobbyPlayerDTO struct {
+	PlayerDTO
+	Connected bool `json:"connected"`
 }
 
 type FriendDTO struct {
@@ -232,17 +252,22 @@ type CancelGame struct { //TODO: Why CancelGame not response or request?
 }
 
 type Lobby struct {
-	ID          string
-	Name        string
-	MaxPlayers  int
-	IsPrivate   bool
-	Password    string
-	Players     []*Player
-	Bots        []*Bot
-	GameStart   []PlayerStarted
-	ChatHistory []LobbyChatMessage
-	BotCreating bool
-	Lock        sync.RWMutex
+	ID           string
+	Name         string
+	MaxPlayers   int
+	IsPrivate    bool
+	PasswordHash string // leer bei öffentlichen Lobbys
+	Players      []*Player
+	Bots         []*Bot
+	GameStart    []PlayerStarted
+	ChatHistory  []LobbyChatMessage
+	unsavedChat  []LobbyChatMessage // noch nicht in der Datenbank
+
+	AdminID       string // Ersteller, nach dessen Weggang der nächste Spieler
+	ShareAdminKey bool   // Bots antworten allen auf Kosten des Admins
+
+	Closed bool // Lobby ist leer und wird gelöscht, niemand darf mehr beitreten
+	Lock   sync.RWMutex
 }
 
 type Response interface {
@@ -265,19 +290,27 @@ type WelcomeResponse struct {
 	BaseResponse
 	Player                PlayerDTO   `json:"player"`
 	Message               string      `json:"message"`
-	Lobbies               []LobbyDTO  `json:"lobbies"`
+	Lobbies               []LobbyDTO  `json:"lobbies"` // null, wenn der Spieler in einer Lobby ist
 	PendingFriendRequests []PlayerDTO `json:"pendingFriendRequests"`
 	FriendsList           []FriendDTO `json:"friendsList"`
+	HasAPIKey             bool        `json:"hasApiKey"`
+
+	// Nur gesetzt, wenn der Spieler nach einem Reload oder Abbruch noch in einer Lobby ist
+	Lobby       *LobbyDTO          `json:"lobby,omitempty"`
+	ChatHistory []LobbyChatMessage `json:"chatHistory,omitempty"`
 }
 
 type LobbyDTO struct {
-	ID         string          `json:"id"`
-	Name       string          `json:"name"`
-	MaxPlayers int             `json:"maxPlayers"`
-	IsPrivate  bool            `json:"isPrivate"`
-	Players    []PlayerDTO     `json:"players"`
-	Bots       []BotDTO        `json:"bots"`
-	GameStart  []PlayerStarted `json:"gameStart"`
+	ID         string           `json:"id"`
+	Name       string           `json:"name"`
+	MaxPlayers int              `json:"maxPlayers"`
+	IsPrivate  bool             `json:"isPrivate"`
+	Players    []LobbyPlayerDTO `json:"players"`
+	Bots       []BotDTO         `json:"bots"`
+	GameStart  []PlayerStarted  `json:"gameStart"`
+
+	AdminID       string `json:"adminID"`
+	ShareAdminKey bool   `json:"shareAdminKey"`
 }
 
 type LobbyUpdatedResponse struct {
@@ -290,25 +323,39 @@ type LobbiesUpdateResponse struct {
 	Lobbies []LobbyDTO `json:"lobbies"`
 }
 
+// LobbyListedResponse meldet dem Hauptmenü eine neue oder geänderte Lobby.
+type LobbyListedResponse struct {
+	BaseResponse
+	Lobby LobbyDTO `json:"lobby"`
+}
+
+type LobbyUnlistedResponse struct {
+	BaseResponse
+	LobbyID string `json:"lobbyID"`
+}
+
 type LobbyJoinFailedResponse struct {
 	BaseResponse
 	Message string `json:"message"`
 }
 
 type AddBotToLobbyRequest struct {
-	Type    MessageType `json:"type"`
-	LobbyID string      `json:"lobbyID"`
+	Type     MessageType `json:"type"`
+	LobbyID  string      `json:"lobbyID"`
+	PlayerID string      `json:"playerID"`
 }
 
 type RemoveBotFromLobbyRequest struct {
-	Type    MessageType `json:"type"`
-	LobbyID string      `json:"lobbyID"`
-	BotID   string      `json:"botID"`
+	Type     MessageType `json:"type"`
+	LobbyID  string      `json:"lobbyID"`
+	BotID    string      `json:"botID"`
+	PlayerID string      `json:"playerID"`
 }
 
 type CreateCustomBotRequest struct {
-	Type    MessageType `json:"type"`
-	LobbyID string      `json:"lobbyId"`
+	Type     MessageType `json:"type"`
+	LobbyID  string      `json:"lobbyId"`
+	PlayerID string      `json:"playerID"`
 
 	ArchetypeID string `json:"archetypeId"`
 	EnergyLevel int    `json:"energy"`
@@ -426,6 +473,26 @@ type BotCreatingResponse struct {
 type BotCreationFailedResponse struct {
 	BaseResponse
 	Message string `json:"message"`
+}
+
+type SetAPIKeyRequest struct {
+	Type   MessageType `json:"type"`
+	APIKey string      `json:"apiKey"` // leer = löschen
+}
+
+type ShareAPIKeyRequest struct {
+	Type    MessageType `json:"type"`
+	LobbyID string      `json:"lobbyID"`
+	Enabled bool        `json:"enabled"`
+}
+
+type APIKeyStatusResponse struct {
+	BaseResponse
+	HasAPIKey bool `json:"hasApiKey"`
+}
+
+type BotKeyMissingResponse struct {
+	BaseResponse
 }
 
 type FriendRemovedResponse struct {

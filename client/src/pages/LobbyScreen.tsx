@@ -16,6 +16,7 @@ type LobbyScreenProps = {
   startedTyping: () => void;
   stoppedTyping: () => void;
   createCustomBot: (cfg: CustomBotConfig) => void;
+  shareApiKey: (enabled: boolean) => void;
 };
 
 export function LobbyScreen({
@@ -29,8 +30,9 @@ export function LobbyScreen({
   startedTyping,
   stoppedTyping,
   createCustomBot,
+  shareApiKey,
 }: LobbyScreenProps) {
-  const { lobby, currentPlayer, chatMessages, typingPlayers, botCreating, friendsList } = useStore(
+  const { lobby, currentPlayer, chatMessages, typingPlayers, botCreating, friendsList, hasApiKey } = useStore(
     useShallow((state: Store) => ({
       lobby: state.lobby,
       currentPlayer: state.player,
@@ -38,9 +40,14 @@ export function LobbyScreen({
       typingPlayers: state.typingPlayers,
       botCreating: state.botCreating,
       friendsList: state.friendsList,
+      hasApiKey: state.hasApiKey,
     }))
   );
-  const [gameStarting, setGameStarting] = useState(false);
+  // Der Server kennt den Bereit-Status, ein eigener State würde nach einem Lobby-Wechsel falsch sein
+  const isReady = (id: string) => lobby.gameStart?.some((p) => p.playerID === id) ?? false;
+  const gameStarting = isReady(currentPlayer.id);
+  const isAdmin = lobby.adminID === currentPlayer.id;
+  const adminName = lobby.players?.find((p) => p.id === lobby.adminID)?.name;
   const [showFriends, setShowFriends] = useState(false);
   const [chatInput, setChatInput] = useState('');
   const chatBottomRef = useRef<HTMLDivElement>(null);
@@ -56,10 +63,8 @@ export function LobbyScreen({
   const handleToggleGameStart = () => {
     if (gameStarting) {
       cancelGame();
-      setGameStarting(false);
     } else {
       startGame();
-      setGameStarting(true);
     }
   };
 
@@ -134,6 +139,13 @@ export function LobbyScreen({
                   <span className={player.id === currentPlayer.id ? 'font-semibold' : ''}>
                     {player.name}
                   </span>
+                  {!player.connected && (
+                    <span className="text-xs text-amber-600">reconnecting...</span>
+                  )}
+                  {player.id === lobby.adminID && (
+                    <span className="text-xs text-gray-400">Admin</span>
+                  )}
+                  {isReady(player.id) && <span className="text-xs text-green-600">Ready</span>}
                 </li>
               ))}
               {lobby.bots?.map((bot) => (
@@ -141,6 +153,7 @@ export function LobbyScreen({
                     <div className="flex items-center gap-2">
                         <span className="w-2 h-2 rounded-full bg-purple-400 shrink-0" />
                         <span>{bot.name}</span>
+                        {isReady(bot.id) && <span className="text-xs text-green-600">Ready</span>}
                     </div>
                     <button
                         onClick={() => removeBotFromLobby(bot.id)}
@@ -209,6 +222,30 @@ export function LobbyScreen({
               >
                 + Custom Bot
               </button>
+            </div>
+
+            {/* Whose Gemini key pays for the bots */}
+            <div className="text-xs text-gray-500 flex flex-col gap-1">
+              {isAdmin && (
+                <label className="flex items-center gap-2 text-sm text-gray-700">
+                  <input
+                    type="checkbox"
+                    checked={lobby.shareAdminKey}
+                    disabled={!hasApiKey && !lobby.shareAdminKey}
+                    onChange={(e) => shareApiKey(e.target.checked)}
+                  />
+                  Let everyone use my API key
+                </label>
+              )}
+              {lobby.shareAdminKey ? (
+                <p>Bot replies use {isAdmin ? 'your' : `${adminName}'s`} API key for everyone.</p>
+              ) : hasApiKey ? (
+                <p>Bots answer your messages with your API key.</p>
+              ) : (
+                <p className="text-amber-600">
+                  Bots won't answer you until you add your Gemini API key under Settings in your profile.
+                </p>
+              )}
             </div>
 
             {showCustomBot && (

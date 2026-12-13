@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"log"
 	"net/http"
@@ -23,8 +24,17 @@ var (
 	upgrader = websocket.Upgrader{
 		ReadBufferSize:  1024,
 		WriteBufferSize: 1024,
-		CheckOrigin:     func(r *http.Request) bool { return true },
+		CheckOrigin:     sameOrigin,
 	}
+)
+
+const (
+	// Eigener Close-Code: Sitzung wurde beendet (Logout), der Client muss sich neu anmelden
+	closeSessionEnded = 4001
+	maxMessageSize    = 16 * 1024
+
+	pingInterval = 25 * time.Second
+	pongTimeout  = 60 * time.Second
 )
 
 func sendErrorToPlayer(player *Player, errorMsg string) {
@@ -34,48 +44,52 @@ func sendErrorToPlayer(player *Player, errorMsg string) {
 	})
 }
 
-func sendErrorToConn(conn *websocket.Conn, errorMsg string) {
-	err := conn.WriteJSON(ErrorResponse{
-		BaseResponse: newBaseResponse(ResponseError),
-		Error:        errorMsg,
-	})
-	if err != nil {
-		log.Printf("Failed to send error message to connection %s: %v", conn.RemoteAddr(), err)
-	}
-}
-
 func handleWebSocket(w http.ResponseWriter, r *http.Request) {
 	log.Printf("NEW WEBSOCKET CONNECTION from %s", r.RemoteAddr)
-	// Upgrade to WebSocket immediately (no auth check yet)
+	// Schon der Handshake braucht ein gültiges Access-Token. Ist es abgelaufen,
+	// ruft der Client /auth/refresh auf und verbindet sich erneut.
+	dbPlayer, sessionID, err := authenticateRequest(r)
+	if err != nil {
+		http.Error(w, "Unauthorized", http.StatusUnauthorized)
+		return
+	}
+
 	conn, err := upgrader.Upgrade(w, r, nil)
 	if err != nil {
 		log.Println("Error upgrading connection:", err)
 		return
 	}
+	conn.SetReadLimit(maxMessageSize)
+	extendDeadline := func(string) error { return conn.SetReadDeadline(time.Now().Add(pongTimeout)) }
+	extendDeadline("")
+	conn.SetPongHandler(extendDeadline)
 
-	// Create temporary player for initial connection
-	var player *Player
-	authenticated := false
+	player := newPlayer(dbPlayer.ID, dbPlayer.Username, sessionID, conn)
+	go player.writePump()
+	activatePlayer(player)
 
 	defer func() {
 		conn.Close()
 
-		if player != nil {
-			activePlayersLock.RLock()
-			current, exists := activePlayers[player.ID]
-			activePlayersLock.RUnlock()
-
-			if exists && current.Conn == conn {
-
-				disconnectPlayer(player.ID)
-				broadcastLobbies()
-				pingAllFriendsOnlineStatusHandler(player.ID, false) //isOnline = false
-			}
-
+		if disconnectPlayer(player) {
+			pingAllFriendsOnlineStatusHandler(player.ID, false) //isOnline = false
 		}
 	}()
 
-	// Wait for authentication message
+	welcomePlayer(player, WelcomeResponse{
+		BaseResponse: newBaseResponse(ResponseWelcome),
+		Player: PlayerDTO{
+			ID:   player.ID,
+			Name: player.Name,
+		},
+		Message:               "Welcome back, " + player.Name + "!",
+		PendingFriendRequests: getPendingFriendRequests(player.ID),
+		FriendsList:           getFriendsWithOnlineStatus(player.ID),
+		HasAPIKey:             getAPIKey(player.ID) != "",
+	})
+	log.Printf("Player %s connected and authenticated", player.ID)
+	pingAllFriendsOnlineStatusHandler(player.ID, true) //isOnline = true
+
 	for {
 		_, msgBytes, err := conn.ReadMessage()
 		if err != nil {
@@ -85,90 +99,20 @@ func handleWebSocket(w http.ResponseWriter, r *http.Request) {
 			break
 		}
 
+		// Postgres kann das Zeichen 0 nicht speichern
+		if bytes.Contains(msgBytes, []byte(`\u0000`)) {
+			sendErrorToPlayer(player, "Invalid message format")
+			continue
+		}
+
 		var base struct {
-			Type  MessageType `json:"type"`
-			Token string      `json:"token,omitempty"`
+			Type MessageType `json:"type"`
 		}
 		if err := json.Unmarshal(msgBytes, &base); err != nil {
-			sendErrorToConn(conn, "Invalid message format")
+			sendErrorToPlayer(player, "Invalid message format")
 			continue
 		}
 
-		// If not authenticated yet, only accept authenticate messages
-		if !authenticated {
-			if base.Type != RequestAuthentication || base.Token == "" {
-				sendErrorToConn(conn, "Authentication required")
-				continue
-			}
-
-			// Validate JWT token
-			playerID, err := parseJWT(base.Token)
-			if err != nil {
-				sendErrorToConn(conn, "Invalid or expired token")
-				continue
-			}
-
-			// Get player from database
-			dbPlayer, err := getPlayerByID(playerID)
-			if err != nil {
-				sendErrorToConn(conn, "Player not found")
-				continue
-			}
-
-			// Create authenticated player
-			player = &Player{
-				ID:   dbPlayer.ID,
-				Name: dbPlayer.Username,
-				Conn: conn,
-				Send: make(chan []byte, 256),
-			}
-
-			// Add to active players
-			var oldPlayer *Player
-			activePlayersLock.RLock()
-			if p, exists := activePlayers[player.ID]; exists {
-				oldPlayer = p
-			}
-			activePlayersLock.RUnlock()
-
-			if oldPlayer != nil {
-				log.Printf("Player %s already connected, disconnecting old connection", player.ID)
-
-				oldPlayer.Conn.WriteControl(
-					websocket.CloseMessage,
-					websocket.FormatCloseMessage(1008, "Duplicate login"),
-					time.Now().Add(time.Second),
-				)
-
-				disconnectPlayer(oldPlayer.ID)
-			}
-			activePlayersLock.Lock()
-			activePlayers[player.ID] = player
-			activePlayersLock.Unlock()
-
-			go player.writePump()
-
-			authenticated = true
-
-			// Send welcome message
-			welcomeResponse := WelcomeResponse{
-				BaseResponse: newBaseResponse(ResponseWelcome),
-				Player: PlayerDTO{
-					ID:   player.ID,
-					Name: player.Name,
-				},
-				Message:               "Welcome back, " + player.Name + "!",
-				Lobbies:               getLobbiesList(),
-				PendingFriendRequests: getPendingFriendRequests(player.ID),
-				FriendsList:           getFriendsWithOnlineStatus(player.ID),
-			}
-			sendResponse(player, welcomeResponse)
-			log.Printf("Player %s authenticated successfully", player.ID)
-			pingAllFriendsOnlineStatusHandler(player.ID, true) //isOnline = true
-			continue
-		}
-
-		// Handle authenticated messages
 		switch base.Type {
 		case RequestJoinLobby:
 			var msg JoinLobbyRequest
@@ -259,6 +203,7 @@ func handleWebSocket(w http.ResponseWriter, r *http.Request) {
 				sendErrorToPlayer(player, "Invalid add_bot_to_lobby message")
 				continue
 			}
+			msg.PlayerID = player.ID
 			addBotToLobbyHandler(msg)
 
 		case RequestRemoveBotFromLobby:
@@ -267,6 +212,7 @@ func handleWebSocket(w http.ResponseWriter, r *http.Request) {
 				sendErrorToPlayer(player, "Invalid remove_bot_from_lobby message")
 				continue
 			}
+			msg.PlayerID = player.ID
 			removeBotFromLobbyHandler(msg)
 
 		case RequestInviteToLobby:
@@ -293,6 +239,7 @@ func handleWebSocket(w http.ResponseWriter, r *http.Request) {
 				sendErrorToPlayer(player, "Invalid create_custom_bot message")
 				continue
 			}
+			msg.PlayerID = player.ID
 			createCustomBotHandler(msg)
 
 		case RequestRemoveFriend:
@@ -303,6 +250,22 @@ func handleWebSocket(w http.ResponseWriter, r *http.Request) {
 			}
 			msg.PlayerID = player.ID
 			removeFriendHandler(msg)
+
+		case RequestSetAPIKey:
+			var msg SetAPIKeyRequest
+			if err := json.Unmarshal(msgBytes, &msg); err != nil {
+				sendErrorToPlayer(player, "Invalid set_api_key message")
+				continue
+			}
+			setAPIKeyHandler(player, msg)
+
+		case RequestShareAPIKey:
+			var msg ShareAPIKeyRequest
+			if err := json.Unmarshal(msgBytes, &msg); err != nil {
+				sendErrorToPlayer(player, "Invalid share_api_key message")
+				continue
+			}
+			shareAPIKeyHandler(player, msg)
 
 		default:
 			sendErrorToPlayer(player, "Unknown message type")

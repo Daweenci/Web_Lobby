@@ -13,9 +13,12 @@ export interface Store {
     chatMessages: ChatMessage[];
     typingPlayers: TypingPlayer[];
     botCreating: boolean;
+    hasApiKey: boolean; // den Key selbst kennt nur der Server
 
     setPlayer: (player: Player) => void;
     setBroadcastedLobbies: (lobbies: broadcastedLobby[]) => void;
+    upsertBroadcastedLobby: (lobby: broadcastedLobby) => void;
+    removeBroadcastedLobby: (lobbyID: string) => void;
     setLobby: (lobby: yourLobby) => void;
     setPendingFriendRequests: (requests: friendRequest[]) => void;
     setFriendsList: (friends: Friend[]) => void;
@@ -26,6 +29,7 @@ export interface Store {
 
     enterLobby: (data: { lobby: yourLobby; chatMessages?: ChatMessage[] }) => void;
     resetLobbyState: (page: PageType) => void;
+    resetSession: () => void;
 
     addPendingFriendRequest: (request: friendRequest) => void;
     removePendingFriendRequest: (id: string) => void;
@@ -44,13 +48,14 @@ export interface Store {
     clearTypingPlayers: () => void;
 
     setBotCreating: (creating: boolean) => void;
+    setHasApiKey: (hasApiKey: boolean) => void;
     addBot: (bot: any) => void;
     removeBot: (botID: string) => void;
 
     removeFriend: (friendID: string) => void;
 }
 
-export const useStore = create<Store>((set) => ({
+export const useStore = create<Store>((set, _get, api) => ({
     player: {} as Player,
     broadcastedLobbies: [],
     lobby: {} as yourLobby,
@@ -61,9 +66,23 @@ export const useStore = create<Store>((set) => ({
     chatMessages: [],
     typingPlayers: [],
     botCreating: false,
+    hasApiKey: false,
 
     setPlayer: (player) => set({ player }),
     setBroadcastedLobbies: (lobbies) => set({ broadcastedLobbies: lobbies }),
+
+    upsertBroadcastedLobby: (lobby) =>
+        set((state) => ({
+        broadcastedLobbies: state.broadcastedLobbies.some((l) => l.id === lobby.id)
+            ? state.broadcastedLobbies.map((l) => (l.id === lobby.id ? lobby : l))
+            : [...state.broadcastedLobbies, lobby],
+        })),
+
+    removeBroadcastedLobby: (lobbyID) =>
+        set((state) => ({
+        broadcastedLobbies: state.broadcastedLobbies.filter((l) => l.id !== lobbyID),
+        })),
+
     setLobby: (lobby) => set({ lobby }),
     setPendingFriendRequests: (requests) => set({ pendingFriendRequests: requests }),
     setFriendsList: (friends) => set({ friendsList: friends }),
@@ -96,9 +115,12 @@ export const useStore = create<Store>((set) => ({
             currentPage: page,
         }),
 
+    // Alles zurück auf Anfang, damit der nächste Login keine Daten des vorigen Kontos sieht
+    resetSession: () => set(api.getInitialState(), true),
+
     addPendingFriendRequest: (request) =>
         set((state) => ({
-        pendingFriendRequests: [...state.pendingFriendRequests, request],
+        pendingFriendRequests: [...state.pendingFriendRequests.filter((r) => r.id !== request.id), request],
         })),
 
     removePendingFriendRequest: (id) =>
@@ -108,7 +130,7 @@ export const useStore = create<Store>((set) => ({
 
     addFriend: (friend) =>
         set((state) => ({
-        friendsList: [...state.friendsList, friend],
+        friendsList: [...state.friendsList.filter((f) => f.id !== friend.id), friend],
         })),
 
     updateFriendStatus: (friend) =>
@@ -153,6 +175,7 @@ export const useStore = create<Store>((set) => ({
     clearTypingPlayers: () => set({ typingPlayers: [] }),
 
     setBotCreating: (creating) => set({ botCreating: creating }),
+    setHasApiKey: (hasApiKey) => set({ hasApiKey }),
 
     addBot: (bot) =>
         set((state) => {

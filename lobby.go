@@ -1,0 +1,250 @@
+package main
+
+import (
+	"slices"
+	"sync"
+	"time"
+)
+
+// So lange bleibt der Platz in der Lobby nach einem Verbindungsabbruch frei
+var reconnectGrace = time.Minute
+
+const maxChatHistory = 100
+
+const (
+	minLobbyPlayers        = 2
+	maxLobbyPlayers        = 4
+	minLobbyPasswordLength = 4
+)
+
+func getLobby(lobbyID string) (*Lobby, bool) {
+	lobbiesLock.RLock()
+	defer lobbiesLock.RUnlock()
+	lobby, ok := lobbies[lobbyID]
+	return lobby, ok
+}
+
+// lobbyOfPlayer merkt sich zu jedem Spieler seine Lobby. Geändert wird der Eintrag
+// nur zusammen mit lobby.Players, also unter dem Lock der Lobby.
+var (
+	lobbyOfPlayer     = make(map[string]*Lobby)
+	lobbyOfPlayerLock sync.RWMutex
+)
+
+func getLobbyOfPlayer(playerID string) *Lobby {
+	lobbyOfPlayerLock.RLock()
+	defer lobbyOfPlayerLock.RUnlock()
+	return lobbyOfPlayer[playerID]
+}
+
+// setLobbyOfPlayer liefert die vorige Lobby, die der Spieler noch verlassen muss.
+func setLobbyOfPlayer(playerID string, lobby *Lobby) (previous *Lobby) {
+	lobbyOfPlayerLock.Lock()
+	defer lobbyOfPlayerLock.Unlock()
+	previous = lobbyOfPlayer[playerID]
+	lobbyOfPlayer[playerID] = lobby
+	return previous
+}
+
+// clearLobbyOfPlayer ändert nichts, wenn der Spieler schon in einer anderen Lobby ist.
+func clearLobbyOfPlayer(playerID string, lobby *Lobby) {
+	lobbyOfPlayerLock.Lock()
+	defer lobbyOfPlayerLock.Unlock()
+	if lobbyOfPlayer[playerID] == lobby {
+		delete(lobbyOfPlayer, playerID)
+	}
+}
+
+// addChatMessage erwartet, dass der Aufrufer lobby.Lock hält. Nur die letzten
+// Nachrichten bleiben, sonst wächst eine lange offene Lobby unbegrenzt.
+func (lobby *Lobby) addChatMessage(msg LobbyChatMessage) {
+	lobby.ChatHistory = trimChat(append(lobby.ChatHistory, msg))
+	lobby.unsavedChat = trimChat(append(lobby.unsavedChat, msg))
+	saveLobby(lobby)
+}
+
+func trimChat(chat []LobbyChatMessage) []LobbyChatMessage {
+	if extra := len(chat) - maxChatHistory; extra > 0 {
+		return slices.Delete(chat, 0, extra)
+	}
+	return chat
+}
+
+func getActivePlayer(playerID string) (*Player, bool) {
+	activePlayersLock.RLock()
+	defer activePlayersLock.RUnlock()
+	player, ok := activePlayers[playerID]
+	return player, ok
+}
+
+// getOwnLobby liefert die Lobby nur, wenn der Spieler auch Mitglied ist.
+func getOwnLobby(playerID, lobbyID string) (*Lobby, bool) {
+	lobby, ok := getLobby(lobbyID)
+	if !ok {
+		return nil, false
+	}
+	lobby.Lock.RLock()
+	defer lobby.Lock.RUnlock()
+	return lobby, lobby.hasPlayer(playerID)
+}
+
+// hasPlayer erwartet, dass der Aufrufer lobby.Lock hält.
+func (lobby *Lobby) hasPlayer(playerID string) bool {
+	return slices.ContainsFunc(lobby.Players, func(p *Player) bool { return p.ID == playerID })
+}
+
+// isFull erwartet, dass der Aufrufer lobby.Lock hält.
+func (lobby *Lobby) isFull() bool {
+	return len(lobby.Players)+len(lobby.Bots) >= lobby.MaxPlayers
+}
+
+// toDTO erwartet, dass der Aufrufer lobby.Lock hält. Alle Listen sind Kopien und nie nil.
+func (lobby *Lobby) toDTO() LobbyDTO {
+	return LobbyDTO{
+		ID:         lobby.ID,
+		Name:       lobby.Name,
+		MaxPlayers: lobby.MaxPlayers,
+		IsPrivate:  lobby.IsPrivate,
+		Players:    toLobbyPlayers(lobby.Players),
+		Bots:       toBotResponses(lobby.Bots),
+		GameStart:  append([]PlayerStarted{}, lobby.GameStart...),
+
+		AdminID:       lobby.AdminID,
+		ShareAdminKey: lobby.ShareAdminKey,
+	}
+}
+
+// removePlayer entfernt den Spieler samt Bereit-Status. Eine leere Lobby wird
+// gelöscht und ihre Bots werden gestoppt.
+func (lobby *Lobby) removePlayer(playerID string) {
+	lobby.removeMember(func(p *Player) bool { return p.ID == playerID })
+}
+
+func (lobby *Lobby) removeMember(match func(*Player) bool) {
+	lobby.Lock.Lock()
+	i := slices.IndexFunc(lobby.Players, match)
+	if i < 0 {
+		lobby.Lock.Unlock()
+		return
+	}
+	playerID := lobby.Players[i].ID
+	lobby.Players = slices.Delete(lobby.Players, i, i+1)
+	lobby.setReady(playerID, false)
+	clearLobbyOfPlayer(playerID, lobby)
+	empty := len(lobby.Players) == 0
+	if empty {
+		lobby.Closed = true
+		for _, bot := range lobby.Bots {
+			bot.stop()
+		}
+	} else if lobby.AdminID == playerID {
+		// Der neue Admin muss seinen Key selbst freigeben
+		lobby.AdminID = lobby.Players[0].ID
+		lobby.ShareAdminKey = false
+	}
+	if !empty {
+		lobby.updateBotVotes()
+	}
+	lobby.Lock.Unlock()
+
+	if empty {
+		lobbiesLock.Lock()
+		delete(lobbies, lobby.ID)
+		lobbiesLock.Unlock()
+	} else {
+		broadcastLobbyUpdate(lobby)
+	}
+	saveLobby(lobby)
+	publishLobby(lobby)
+}
+
+// ownSeat liefert die Lobby, in der genau diese Verbindung Mitglied ist. Hat eine
+// neue Verbindung den Platz übernommen, ist das Ergebnis nil.
+func ownSeat(player *Player) *Lobby {
+	lobby := getLobbyOfPlayer(player.ID)
+	if lobby == nil {
+		return nil
+	}
+	lobby.Lock.RLock()
+	defer lobby.Lock.RUnlock()
+	if !slices.Contains(lobby.Players, player) {
+		return nil
+	}
+	return lobby
+}
+
+// markDisconnected zeigt den anderen, dass der Spieler gerade weg ist. Bereit ist
+// er damit nicht mehr.
+func markDisconnected(player *Player) {
+	lobby := ownSeat(player)
+	if lobby == nil {
+		return
+	}
+	lobby.Lock.Lock()
+	lobby.setReady(player.ID, false)
+	lobby.updateBotVotes()
+	lobby.Lock.Unlock()
+	broadcastLobbyUpdate(lobby)
+}
+
+// dropFromLobby entfernt einen Spieler, der nicht zurückgekommen ist.
+func dropFromLobby(player *Player) {
+	if lobby := ownSeat(player); lobby != nil {
+		lobby.removeMember(func(p *Player) bool { return p == player })
+	}
+}
+
+// welcomePlayer setzt die neue Verbindung auf den Platz der alten und verschickt
+// die Begrüßung, entweder mit dem Stand der Lobby oder mit der Lobby-Liste. Das
+// passiert jeweils unter dem Lock, damit dazwischen keine Änderung verloren geht.
+func welcomePlayer(player *Player, welcome WelcomeResponse) {
+	if lobby := getLobbyOfPlayer(player.ID); lobby != nil {
+		lobby.Lock.Lock()
+		i := slices.IndexFunc(lobby.Players, func(p *Player) bool { return p.ID == player.ID })
+		if i >= 0 {
+			lobby.Players[i] = player
+			dto := lobby.toDTO()
+			welcome.Lobby = &dto
+			welcome.ChatHistory = lobby.ChatHistory
+			sendResponse(player, welcome)
+			lobby.Lock.Unlock()
+
+			broadcastLobbyUpdate(lobby)
+			return
+		}
+		lobby.Lock.Unlock()
+	}
+
+	lobbyListLock.Lock()
+	defer lobbyListLock.Unlock()
+	welcome.Lobbies = getLobbiesList()
+	sendResponse(player, welcome)
+}
+
+func hasInvite(playerID, lobbyID string) bool {
+	pendingInvitesLock.RLock()
+	defer pendingInvitesLock.RUnlock()
+	return slices.Contains(pendingInvites[playerID], lobbyID)
+}
+
+// addInvite liefert false, wenn die Einladung bereits besteht.
+func addInvite(playerID, lobbyID string) bool {
+	pendingInvitesLock.Lock()
+	defer pendingInvitesLock.Unlock()
+	if slices.Contains(pendingInvites[playerID], lobbyID) {
+		return false
+	}
+	pendingInvites[playerID] = append(pendingInvites[playerID], lobbyID)
+	return true
+}
+
+func removeInvite(playerID, lobbyID string) {
+	pendingInvitesLock.Lock()
+	defer pendingInvitesLock.Unlock()
+	invites := slices.DeleteFunc(pendingInvites[playerID], func(id string) bool { return id == lobbyID })
+	if len(invites) == 0 {
+		delete(pendingInvites, playerID)
+	} else {
+		pendingInvites[playerID] = invites
+	}
+}

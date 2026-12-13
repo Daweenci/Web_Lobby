@@ -1,6 +1,7 @@
 import { useState, useRef } from "react";
 import profileIcon from "@/assets/user-profile-icon.svg";
 import { useStore } from "@/store";
+import { useClickOutside } from "@/useClickOutside";
 import { useShallow } from "zustand/react/shallow";
 import type { Store } from "@/store";
 
@@ -12,6 +13,7 @@ type Props = {
   onDeclineInvite: (lobbyID: string) => void;
   onJoinLobby: (lobbyID: string) => void;
   onRemoveFriend: (friendID: string) => void;
+  onSetApiKey: (apiKey: string) => void;
 };
 
 export function UserProfile({
@@ -21,24 +23,32 @@ export function UserProfile({
   onDeclineInvite,
   onJoinLobby,
   onRemoveFriend,
+  onSetApiKey,
 }: Props) {
-  const { player, pendingFriendRequests, friendsList, pendingInvites } = useStore(
+  const { player, pendingFriendRequests, friendsList, pendingInvites, hasApiKey } = useStore(
     useShallow((state: Store) => ({
       player: state.player,
       pendingFriendRequests: state.pendingFriendRequests,
       friendsList: state.friendsList,
       pendingInvites: state.pendingInvites,
+      hasApiKey: state.hasApiKey,
     }))
   );
   type View = "menu" | "friends" | "invites" | "settings" | null;
   const [view, setView] = useState<View>(null);
   const [confirmRemoveID, setConfirmRemoveID] = useState<string | null>(null);
   const friendInputRef = useRef<HTMLInputElement>(null);
+  const [apiKeyInput, setApiKeyInput] = useState("");
 
   const toggleDropdown = () => {
     setView(prev => (prev ? null : "menu"));
     setConfirmRemoveID(null);
   };
+
+  const containerRef = useClickOutside<HTMLDivElement>(view !== null, () => {
+    setView(null);
+    setConfirmRemoveID(null);
+  });
 
   const handleRemoveClick = (friendID: string) => {
     setConfirmRemoveID(friendID);
@@ -55,11 +65,18 @@ export function UserProfile({
     setConfirmRemoveID(null);
   };
 
+  const handleSaveApiKey = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!apiKeyInput.trim()) return;
+    onSetApiKey(apiKeyInput.trim());
+    setApiKeyInput("");
+  };
+
   const totalNotifications = pendingFriendRequests.length + pendingInvites.length;
   const confirmRemoveFriend = friendsList.find(f => f.id === confirmRemoveID);
 
   return (
-    <div className="relative">
+    <div ref={containerRef} className="relative">
       <button
         onClick={toggleDropdown}
         className="px-4 py-2 bg-gray-200 rounded hover:bg-gray-300"
@@ -260,14 +277,51 @@ export function UserProfile({
           )}
 
           {view === "settings" && (
-            <div className="p-2">
+            <div className="absolute right-0 mt-2 w-72 bg-white border rounded shadow p-3 flex flex-col gap-2 items-start">
               <button
                 onClick={() => setView("menu")}
-                className="text-sm mb-2 border border-blue-500 text-blue-500 rounded px-3 py-1 hover:bg-blue-500 hover:text-white transition duration-200"
+                className="text-sm border border-blue-500 text-blue-500 rounded px-3 py-1 hover:bg-blue-500 hover:text-white transition duration-200"
               >
                 ← Back
               </button>
-              <div>Settings component here</div>
+
+              <h3 className="text-sm font-semibold text-gray-700">Gemini API key</h3>
+              <p className="text-xs text-gray-500">
+                Bots use your key to answer your messages. It is stored encrypted and never shown again.{" "}
+                <a
+                  href="https://aistudio.google.com/apikey"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="text-blue-500 underline"
+                >
+                  Get a key
+                </a>
+              </p>
+              <form onSubmit={handleSaveApiKey} className="flex gap-2 w-full">
+                <input
+                  type="password"
+                  autoComplete="off"
+                  value={apiKeyInput}
+                  onChange={(e) => setApiKeyInput(e.target.value)}
+                  placeholder={hasApiKey ? "Replace saved key..." : "Paste your key..."}
+                  aria-label="Gemini API key"
+                  className="flex-1 min-w-0 border border-gray-300 rounded px-2 py-1 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                />
+                <button
+                  type="submit"
+                  className="bg-blue-500 text-white px-3 py-1 rounded hover:bg-blue-600 transition duration-200 text-sm"
+                >
+                  Save
+                </button>
+              </form>
+              {hasApiKey && (
+                <div className="flex items-center justify-between w-full text-sm">
+                  <span className="text-green-600">✓ Key saved</span>
+                  <button onClick={() => onSetApiKey("")} className="text-red-500 hover:underline">
+                    Remove
+                  </button>
+                </div>
+              )}
             </div>
           )}
 

@@ -32,9 +32,11 @@ export function App() {
     startedTyping,
     stoppedTyping,
     createCustomBot,
+    setApiKey,
+    shareApiKey,
   } = useWebSocket();
 
-  const handleConnectWebSocket = () => { connect(); };
+  const handleConnectWebSocket = (isNewPlayer = false) => { connect(isNewPlayer); };
   const handleCreateLobby = (name: string, max: number, priv: boolean, pass: string) => createLobby(name, max, priv, pass);
   const handleStartGame = () => startGame(lobby.id);
   const handleCancelGame = () => cancelGame(lobby.id);
@@ -64,6 +66,7 @@ export function App() {
               onDeclineInvite={handleDeclineInvite}
               onJoinLobby={(lobbyID) => joinLobby(lobbyID, '')}
               onRemoveFriend={(friendID) => handleRemoveFriend(friendID)}
+              onSetApiKey={setApiKey}
             />
           </div>
           <PrivateChat />
@@ -93,6 +96,7 @@ export function App() {
                 startedTyping={handleStartedTyping}
                 stoppedTyping={handleStoppedTyping}
                 createCustomBot={handleCreateCustomBot}
+                shareApiKey={(enabled) => shareApiKey(lobby.id, enabled)}
               />
             );
           default:
