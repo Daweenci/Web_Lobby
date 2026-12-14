@@ -339,9 +339,15 @@ export function useWebSocket() {
           else toast(data.hasApiKey ? 'API key saved' : 'API key removed');
           break;
 
-        case MessageTypes.ResponseBotKeyMissing:
-          toast('Bots can\'t answer you yet: add your Gemini API key in the settings', { id: 'bot-key-missing' });
+        case MessageTypes.ResponseBotKeyMissing: {
+          const { lobby, player } = useStore.getState();
+          const admin = lobby?.players.find((p) => p.id === lobby.adminID);
+          const hint = admin && admin.id !== player?.id
+            ? `or ask ${admin.name} to share theirs`
+            : 'then you can also share it with everyone here';
+          toast(`Bots can't answer you yet. Add your Gemini API key in the settings, ${hint}`, { id: 'bot-key-missing' });
           break;
+        }
 
         case MessageTypes.ResponseError:
           toast(data.error || 'An error occurred');

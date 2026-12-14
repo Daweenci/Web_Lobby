@@ -288,7 +288,8 @@ export function LobbyScreen({
               <p>Bots answer your messages with your API key.</p>
             ) : (
               <p className="text-highlight">
-                Bots won't answer you until you add your Gemini API key in the settings.
+                Bots won't answer you yet. Add your Gemini API key in the settings
+                {isAdmin ? ', then you can also share it with everyone here.' : `, or ask ${adminName} to share theirs.`}
               </p>
             )}
           </div>
