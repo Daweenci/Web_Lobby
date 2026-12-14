@@ -29,6 +29,7 @@ type savedLobby struct {
 type savedBot struct {
 	ID          string
 	Name        string
+	Avatar      string
 	Personality BotPersonality
 }
 
@@ -154,10 +155,10 @@ func (lobby *Lobby) toSaved() savedLobby {
 		ShareAdminKey: lobby.ShareAdminKey,
 	}
 	for _, p := range lobby.Players {
-		saved.Players = append(saved.Players, PlayerDTO{ID: p.ID, Name: p.Name})
+		saved.Players = append(saved.Players, p.toDTO())
 	}
 	for _, b := range lobby.Bots {
-		saved.Bots = append(saved.Bots, savedBot{ID: b.ID, Name: b.Name, Personality: b.Personality})
+		saved.Bots = append(saved.Bots, savedBot{ID: b.ID, Name: b.Name, Avatar: b.Avatar, Personality: b.Personality})
 	}
 	return saved
 }
@@ -238,13 +239,16 @@ func restoreLobby(s savedLobby, chat []LobbyChatMessage) {
 		ChatHistory:   chat,
 	}
 	for _, p := range s.Players {
-		lobby.Players = append(lobby.Players, newDisconnectedPlayer(p.ID, p.Name))
+		lobby.Players = append(lobby.Players, newDisconnectedPlayer(p))
 	}
 	for _, b := range s.Bots {
 		bot := newBot(b.Name, b.Personality)
 		bot.ID = b.ID
+		bot.Avatar = b.Avatar
+		if bot.Avatar == "" { // gespeichert, bevor Bots feste Farben hatten
+			bot.Avatar = freeBotAvatar(lobby.Bots)
+		}
 		lobby.Bots = append(lobby.Bots, bot)
-		go bot.Start(lobby)
 	}
 	players := append([]*Player{}, lobby.Players...)
 

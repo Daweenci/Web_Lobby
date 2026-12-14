@@ -2,6 +2,8 @@ package main
 
 import (
 	"sync"
+	"sync/atomic"
+	"time"
 
 	"github.com/gorilla/websocket"
 )
@@ -34,6 +36,15 @@ const (
 	RequestSendLobbyChatMessage MessageType = "send_lobby_chat_message"
 	RequestSetAPIKey            MessageType = "set_api_key"
 	RequestShareAPIKey          MessageType = "share_api_key"
+	RequestSetAvatar            MessageType = "set_avatar"
+	RequestSetTheme             MessageType = "set_theme"
+	RequestUpdateLobby          MessageType = "update_lobby"
+	RequestKickPlayer           MessageType = "kick_player"
+	RequestTransferAdmin        MessageType = "transfer_admin"
+	RequestSendPrivateMessage   MessageType = "send_private_message"
+	RequestOpenPrivateChat      MessageType = "open_private_chat"
+	RequestReadPrivateChat      MessageType = "read_private_chat"
+	RequestPrivateTyping        MessageType = "private_typing"
 
 	ResponseWelcome               MessageType = "welcome"
 	ResponseLoginSuccessful       MessageType = "login_successful"
@@ -69,12 +80,35 @@ const (
 	ResponseFriendRemoved         MessageType = "friend_removed"
 	ResponseAPIKeyStatus          MessageType = "api_key_status"
 	ResponseBotKeyMissing         MessageType = "bot_key_missing"
+	ResponseAvatarChanged         MessageType = "avatar_changed"
+	ResponsePrivateMessage        MessageType = "private_message"
+	ResponsePrivateChat           MessageType = "private_chat"
+	ResponseFriendTyping          MessageType = "friend_typing"
 )
 
+// BotArchetype ist eine Vorlage: ein Charakter und die Werte, die dazu passen.
 type BotArchetype struct {
 	ID          string
 	DisplayName string
-	Description string
+	Summary     string // für den Spieler
+	Description string // für Gemini, nur der Charakter, nichts zu den Werten
+	Defaults    BotPersonality
+}
+
+type BotPresetDTO struct {
+	ID      string `json:"id"`
+	Name    string `json:"name"`
+	Summary string `json:"summary"`
+
+	Energy int `json:"energy"`
+	Tilt   int `json:"tilt"`
+	Chaos  int `json:"chaos"`
+	Humor  int `json:"humor"`
+
+	UsesEmojis      bool `json:"usesEmojis"`
+	UsesGamingSlang bool `json:"usesGamingSlang"`
+	UsesMemes       bool `json:"usesMemes"`
+	AsksQuestions   bool `json:"asksQuestions"`
 }
 
 type BotPersonality struct {
@@ -92,24 +126,20 @@ type BotPersonality struct {
 }
 
 type Bot struct {
-	ID           string
-	Name         string
-	ArchetypeID  string
-	Personality  BotPersonality
-	MessageQueue chan BotMessage
-	done         chan struct{} // geschlossen, sobald der Bot entfernt wurde
-	stopOnce     sync.Once
-	voting       bool // stimmt gleich ab, geschützt durch lobby.Lock
+	ID          string
+	Name        string
+	Avatar      string // aus botAvatars
+	ArchetypeID string
+	Personality BotPersonality
+	done        chan struct{} // geschlossen, sobald der Bot entfernt wurde
+	stopOnce    sync.Once
+	voting      bool // stimmt gleich ab, geschützt durch lobby.Lock
 }
 
 type BotDTO struct {
-	ID   string `json:"id"`
-	Name string `json:"name"`
-}
-
-type BotMessage struct { //To the bot, not from the bot
-	LobbyID  string
-	SenderID string // Spieler, dessen Nachricht die Antwort ausgelöst hat
+	ID     string `json:"id"`
+	Name   string `json:"name"`
+	Avatar string `json:"avatar"`
 }
 
 type LobbyChatMessage struct {
@@ -126,13 +156,15 @@ type Player struct {
 	Conn      *websocket.Conn
 	Send      chan []byte // wird nie geschlossen, das Ende signalisiert done
 
+	avatar    atomic.Value // string, ändert sich während der Verbindung
 	done      chan struct{}
 	closeOnce sync.Once
 }
 
 type PlayerDTO struct {
-	ID   string `json:"id"`
-	Name string `json:"name"`
+	ID     string `json:"id"`
+	Name   string `json:"name"`
+	Avatar string `json:"avatar"`
 }
 
 // LobbyPlayerDTO ist ein Mitglied einer Lobby. Wer die Verbindung verliert,
@@ -143,9 +175,8 @@ type LobbyPlayerDTO struct {
 }
 
 type FriendDTO struct {
-	ID       string `json:"id"`
-	Name     string `json:"name"`
-	IsOnline bool   `json:"isOnline"`
+	PlayerDTO
+	IsOnline bool `json:"isOnline"`
 }
 
 type PlayerStarted struct {
@@ -180,6 +211,67 @@ type CreateLobbyRequest struct {
 	Password   string      `json:"password"`
 	PlayerID   string      `json:"playerID"`
 	PlayerName string      `json:"playerName"`
+}
+
+// UpdateLobbyRequest ändert eine bestehende Lobby. Ein leeres Passwort heißt bei
+// einer schon privaten Lobby, dass das alte bleibt.
+type UpdateLobbyRequest struct {
+	Type       MessageType `json:"type"`
+	LobbyID    string      `json:"lobbyID"`
+	LobbyName  string      `json:"lobbyName"`
+	MaxPlayers int         `json:"maxPlayers"`
+	IsPrivate  bool        `json:"isPrivate"`
+	Password   string      `json:"password"`
+}
+
+// LobbyMemberRequest betrifft einen anderen Spieler in der Lobby (kicken, zum Admin machen).
+type LobbyMemberRequest struct {
+	Type     MessageType `json:"type"`
+	LobbyID  string      `json:"lobbyID"`
+	TargetID string      `json:"targetID"`
+}
+
+type SendPrivateMessageRequest struct {
+	Type     MessageType `json:"type"`
+	FriendID string      `json:"friendID"`
+	Content  string      `json:"content"`
+}
+
+// PrivateChatRequest öffnet einen Chat oder markiert ihn als gelesen.
+type PrivateChatRequest struct {
+	Type     MessageType `json:"type"`
+	FriendID string      `json:"friendID"`
+}
+
+type PrivateTypingRequest struct {
+	Type     MessageType `json:"type"`
+	FriendID string      `json:"friendID"`
+	IsTyping bool        `json:"isTyping"`
+}
+
+type FriendTypingResponse struct {
+	BaseResponse
+	FriendID string `json:"friendID"`
+	IsTyping bool   `json:"isTyping"`
+}
+
+type PrivateMessageDTO struct {
+	ID       int64     `json:"id"`
+	SenderID string    `json:"senderID"`
+	Content  string    `json:"content"`
+	SentAt   time.Time `json:"sentAt"`
+}
+
+type PrivateMessageResponse struct {
+	BaseResponse
+	FriendID string            `json:"friendID"` // der andere im Chat, nicht unbedingt der Absender
+	Message  PrivateMessageDTO `json:"message"`
+}
+
+type PrivateChatResponse struct {
+	BaseResponse
+	FriendID string              `json:"friendID"`
+	Messages []PrivateMessageDTO `json:"messages"`
 }
 
 type LeaveLobbyRequest struct {
@@ -263,6 +355,15 @@ type Lobby struct {
 	ChatHistory  []LobbyChatMessage
 	unsavedChat  []LobbyChatMessage // noch nicht in der Datenbank
 
+	// Für den Regisseur der Bots (bot_chat.go)
+	chatSeq    int           // Nummer der letzten Nachricht seit dem Serverstart
+	wantedSeq  int           // letzte Nachricht, auf die die Bots eingehen sollen
+	plannedSeq int           // letzte Nachricht, die ein Skript berücksichtigt hat
+	lastCall   time.Time     // wann wantedSeq dazukam
+	directing  bool          // der Regisseur läuft
+	interrupt  chan struct{} // unterbricht das laufende Skript
+	planTimes  []time.Time   // Anfragen der letzten Minute, nur für den Regisseur
+
 	AdminID       string // Ersteller, nach dessen Weggang der nächste Spieler
 	ShareAdminKey bool   // Bots antworten allen auf Kosten des Admins
 
@@ -294,6 +395,11 @@ type WelcomeResponse struct {
 	PendingFriendRequests []PlayerDTO `json:"pendingFriendRequests"`
 	FriendsList           []FriendDTO `json:"friendsList"`
 	HasAPIKey             bool        `json:"hasApiKey"`
+	OwnPicture            string      `json:"ownPicture"` // zuletzt hochgeladenes Bild oder ""
+	Theme                 ThemeDTO    `json:"theme"`
+
+	UnreadMessages map[string]int `json:"unreadMessages"` // je Freund
+	BotPresets     []BotPresetDTO `json:"botPresets"`
 
 	// Nur gesetzt, wenn der Spieler nach einem Reload oder Abbruch noch in einer Lobby ist
 	Lobby       *LobbyDTO          `json:"lobby,omitempty"`
@@ -336,7 +442,8 @@ type LobbyUnlistedResponse struct {
 
 type LobbyJoinFailedResponse struct {
 	BaseResponse
-	Message string `json:"message"`
+	Message       string `json:"message"`
+	WrongPassword bool   `json:"wrongPassword"`
 }
 
 type AddBotToLobbyRequest struct {
@@ -382,6 +489,7 @@ type CreateLobbyResponse struct {
 
 type LobbyLeftResponse struct {
 	BaseResponse
+	Message string `json:"message,omitempty"` // nur, wenn man nicht selbst gegangen ist
 }
 
 type FriendRequestSentResponse struct {
@@ -488,7 +596,30 @@ type ShareAPIKeyRequest struct {
 
 type APIKeyStatusResponse struct {
 	BaseResponse
-	HasAPIKey bool `json:"hasApiKey"`
+	HasAPIKey bool   `json:"hasApiKey"`
+	Error     string `json:"error,omitempty"` // der neue Key wurde abgelehnt, gespeichert bleibt der alte
+}
+
+// ThemeDTO sind die Farben, mit denen ein Spieler die Seite sieht.
+type ThemeDTO struct {
+	Name   string `json:"name"`
+	Accent string `json:"accent"` // z. B. #f2a93b
+}
+
+type SetThemeRequest struct {
+	Type  MessageType `json:"type"`
+	Theme ThemeDTO    `json:"theme"`
+}
+
+type SetAvatarRequest struct {
+	Type   MessageType `json:"type"`
+	Avatar string      `json:"avatar"`
+}
+
+type AvatarChangedResponse struct {
+	BaseResponse
+	PlayerID string `json:"playerID"`
+	Avatar   string `json:"avatar"`
 }
 
 type BotKeyMissingResponse struct {

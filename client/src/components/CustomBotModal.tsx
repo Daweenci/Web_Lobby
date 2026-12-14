@@ -1,178 +1,112 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
+import { Angry, Dices, Laugh, Zap, type LucideIcon } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
+import { Hint } from '@/components/ui/hint';
+import { Label } from '@/components/ui/label';
+import { Modal } from '@/components/ui/modal';
+import { useStore } from '@/store';
+import type { BotPreset, CustomBotConfig } from '@/structs';
 
-const ARCHETYPES = [
-  { id: 'chill',     label: 'Chill' },
-  { id: 'tryhard',  label: 'Tryhard' },
-  { id: 'dad_gamer',label: 'Dad Gamer' },
-  { id: 'meme_lord', label: 'Meme Lord' },
-  { id: 'quiet',    label: 'Quiet' },
-  { id: 'coach',    label: 'Coach' },
-  { id: 'tilted',   label: 'Tilted' },
-  { id: 'newbie',   label: 'Newbie' },
+type LevelKey = 'energy' | 'tilt' | 'chaos' | 'humor';
+type TraitKey = 'usesEmojis' | 'usesGamingSlang' | 'usesMemes' | 'asksQuestions';
+
+const LEVELS: { key: LevelKey; label: string; icon: LucideIcon; hint: string }[] = [
+  { key: 'energy', label: 'Energy', icon: Zap, hint: 'How lively the bot is. 1: calm, short messages. 5: always hyped and a bit more talkative.' },
+  { key: 'tilt', label: 'Tilt', icon: Angry, hint: 'How easily the bot gets annoyed. 1: almost never. 5: complains all the time.' },
+  { key: 'chaos', label: 'Chaos', icon: Dices, hint: 'How unpredictable the bot is. 1: stays on topic. 5: derails every conversation.' },
+  { key: 'humor', label: 'Humor', icon: Laugh, hint: 'How often the bot jokes. 1: rarely. 5: constantly.' },
 ];
 
-export type CustomBotConfig = {
-  archetypeId: string;
-  energy: number;
-  tilt: number;
-  chaos: number;
-  humor: number;
-  usesEmojis: boolean;
-  usesGamingSlang: boolean;
-  usesMemes: boolean;
-  asksQuestions: boolean;
-};
+const TRAITS: { key: TraitKey; label: string; hint: string }[] = [
+  { key: 'usesEmojis', label: 'Uses emojis', hint: 'Adds an emoji now and then.' },
+  { key: 'usesGamingSlang', label: 'Gaming slang', hint: 'Talks like a gamer: gg, nerf, carry...' },
+  { key: 'usesMemes', label: 'Memes', hint: 'Drops memes and internet jokes.' },
+  { key: 'asksQuestions', label: 'Asks questions', hint: 'Asks back to keep the chat going.' },
+];
 
-type Props = {
+const toConfig = ({ id, energy, tilt, chaos, humor, usesEmojis, usesGamingSlang, usesMemes, asksQuestions }: BotPreset): CustomBotConfig =>
+  ({ archetypeId: id, energy, tilt, chaos, humor, usesEmojis, usesGamingSlang, usesMemes, asksQuestions });
+
+type CustomBotModalProps = {
   onClose: () => void;
   onCreate: (config: CustomBotConfig) => void;
 };
 
-function Slider({
-  label,
-  value,
-  onChange,
-}: {
-  label: string;
-  value: number;
-  onChange: (v: number) => void;
-}) {
-  return (
-    <div className="flex flex-col gap-1">
-      <div className="flex justify-between text-xs text-gray-500">
-        <span>{label}</span>
-        <span className="font-mono font-semibold text-gray-700 w-4 text-right">{value}</span>
-      </div>
-      <input
-        type="range"
-        min={1}
-        max={5}
-        step={1}
-        value={value}
-        onChange={(e) => onChange(Number(e.target.value))}
-        className="w-full accent-purple-500 cursor-pointer h-1.5"
-      />
-      <div className="flex justify-between text-[10px] text-gray-300 px-0.5">
-        <span>1</span><span>2</span><span>3</span><span>4</span><span>5</span>
-      </div>
-    </div>
-  );
-}
+export function CustomBotModal({ onClose, onCreate }: CustomBotModalProps) {
+  const presets = useStore((state) => state.botPresets);
+  const [config, setConfig] = useState<CustomBotConfig>(() => toConfig(presets[0]));
+  const id = useId();
 
-function Checkbox({
-  label,
-  value,
-  onChange,
-}: {
-  label: string;
-  value: boolean;
-  onChange: (v: boolean) => void;
-}) {
-  return (
-    <label className="flex items-center gap-2 text-sm text-gray-700 cursor-pointer select-none">
-      <input
-        type="checkbox"
-        checked={value}
-        onChange={(e) => onChange(e.target.checked)}
-        className="accent-purple-500 w-4 h-4 cursor-pointer"
-      />
-      {label}
-    </label>
-  );
-}
-
-export function CustomBotModal({ onClose, onCreate }: Props) {
-  const [config, setConfig] = useState<CustomBotConfig>({
-    archetypeId: 'chill',
-    energy: 3,
-    tilt: 2,
-    chaos: 2,
-    humor: 3,
-    usesEmojis: false,
-    usesGamingSlang: false,
-    usesMemes: false,
-    asksQuestions: false,
-  });
-
-  const set = <K extends keyof CustomBotConfig>(key: K, val: CustomBotConfig[K]) =>
-    setConfig((prev) => ({ ...prev, [key]: val }));
+  const preset = presets.find((p) => p.id === config.archetypeId) ?? presets[0];
+  const presetConfig = toConfig(preset);
+  const changed = [...LEVELS, ...TRAITS].some(({ key }) => config[key] !== presetConfig[key]);
 
   return (
-    <div
-      className="fixed inset-0 bg-black/40 flex items-center justify-center z-50"
-      onClick={onClose}
-    >
-      <div
-        className="bg-white rounded-2xl shadow-2xl w-full max-w-sm mx-4 p-5 flex flex-col gap-4"
-        onClick={(e) => e.stopPropagation()}
-      >
-        {/* Header */}
-        <div className="flex items-center justify-between">
-          <h2 className="text-base font-bold text-gray-800">Create Custom Bot</h2>
-          <button
-            onClick={onClose}
-            className="text-gray-400 hover:text-gray-600 text-xl leading-none"
-          >
-            ✕
-          </button>
-        </div>
-
-        {/* Archetype dropdown */}
-        <div className="flex flex-col gap-1.5">
-          <label className="text-xs font-medium text-gray-500 uppercase tracking-wide">
-            Archetype
-          </label>
-          <select
-            value={config.archetypeId}
-            onChange={(e) => set('archetypeId', e.target.value)}
-            className="w-full border border-gray-200 rounded-xl px-3 py-2 text-sm text-gray-700 focus:outline-none focus:ring-2 focus:ring-purple-400 bg-white"
-          >
-            {ARCHETYPES.map((a) => (
-              <option key={a.id} value={a.id}>
-                {a.label}
-              </option>
-            ))}
-          </select>
-        </div>
-
-        {/* Sliders */}
-        <div className="flex flex-col gap-3">
-          <label className="text-xs font-medium text-gray-500 uppercase tracking-wide">
-            Personality
-          </label>
-          <Slider label="⚡ Energy"  value={config.energy} onChange={(v) => set('energy', v)} />
-          <Slider label="😤 Tilt"   value={config.tilt}   onChange={(v) => set('tilt', v)} />
-          <Slider label="🎲 Chaos"  value={config.chaos}  onChange={(v) => set('chaos', v)} />
-          <Slider label="😂 Humor"  value={config.humor}  onChange={(v) => set('humor', v)} />
-        </div>
-
-        {/* Checkboxes */}
+    <Modal title="Create custom bot" onClose={onClose}>
+      <div className="flex flex-col gap-5">
         <div className="flex flex-col gap-2">
-          <label className="text-xs font-medium text-gray-500 uppercase tracking-wide">
-            Traits
-          </label>
-          <Checkbox label="Uses emojis"      value={config.usesEmojis}      onChange={(v) => set('usesEmojis', v)} />
-          <Checkbox label="Gaming slang"     value={config.usesGamingSlang} onChange={(v) => set('usesGamingSlang', v)} />
-          <Checkbox label="Memes"            value={config.usesMemes}        onChange={(v) => set('usesMemes', v)} />
-          <Checkbox label="Asks questions"   value={config.asksQuestions}    onChange={(v) => set('asksQuestions', v)} />
+          <div className="flex items-center justify-between">
+            <Label htmlFor={`${id}-preset`}>Preset</Label>
+            {changed && (
+              <button onClick={() => setConfig(presetConfig)} className="text-sm leading-none text-highlight hover:underline">
+                Reset to {preset.name}
+              </button>
+            )}
+          </div>
+          <select
+            id={`${id}-preset`}
+            value={config.archetypeId}
+            onChange={(e) => setConfig(toConfig(presets.find((p) => p.id === e.target.value)!))}
+            className="h-9 w-full rounded-md bg-input px-2.5 text-sm outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+          >
+            {presets.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+          </select>
+          <p className="text-sm text-muted-foreground">{preset.summary}</p>
         </div>
 
-        {/* Actions */}
-        <div className="flex gap-2 pt-1">
-          <button
-            onClick={onClose}
-            className="flex-1 border border-gray-200 text-gray-600 rounded-xl py-2 text-sm hover:bg-gray-50 transition"
-          >
-            Cancel
-          </button>
-          <button
-            onClick={() => { onCreate(config); onClose(); }}
-            className="flex-1 bg-purple-500 hover:bg-purple-600 text-white rounded-xl py-2 text-sm font-medium transition"
-          >
-            Create Bot
-          </button>
+        <div className="flex flex-col gap-3">
+          {LEVELS.map(({ key, label, icon: Icon, hint }) => (
+            <Hint key={key} id={`${id}-${key}`} text={hint}>
+              <label className="grid grid-cols-[1.25rem_4rem_1fr_1rem] items-center gap-2 text-sm">
+                <Icon className="size-4 text-muted-foreground" />
+                {label}
+                <input
+                  type="range"
+                  min={1}
+                  max={5}
+                  step={1}
+                  value={config[key]}
+                  aria-describedby={`${id}-${key}`}
+                  onChange={(e) => setConfig({ ...config, [key]: Number(e.target.value) })}
+                  className="w-full cursor-pointer accent-primary"
+                />
+                <span className="text-right font-semibold tabular-nums">{config[key]}</span>
+              </label>
+            </Hint>
+          ))}
+        </div>
+
+        <div className="grid grid-cols-2 gap-3">
+          {TRAITS.map(({ key, label, hint }) => (
+            <Hint key={key} id={`${id}-${key}`} text={hint}>
+              <Label className="cursor-pointer">
+                <Checkbox
+                  checked={config[key]}
+                  aria-describedby={`${id}-${key}`}
+                  onCheckedChange={(checked) => setConfig({ ...config, [key]: checked === true })}
+                />
+                {label}
+              </Label>
+            </Hint>
+          ))}
+        </div>
+
+        <div className="flex justify-end gap-2">
+          <Button variant="soft" onClick={onClose}>Cancel</Button>
+          <Button onClick={() => { onCreate(config); onClose(); }}>Create bot</Button>
         </div>
       </div>
-    </div>
+    </Modal>
   );
 }

@@ -1,6 +1,12 @@
 import { create } from 'zustand';
-import type { Bot, broadcastedLobby, ChatMessage, Friend, friendRequest, LobbyInvite, PageType, Player, TypingPlayer, yourLobby } from './structs';
+import { resolveAvatar } from './avatars';
+import type { Bot, BotPreset, broadcastedLobby, ChatMessage, Friend, friendRequest, LobbyInvite, PageType, Player, PrivateMessage, TypingPlayer, yourLobby } from './structs';
 import { Page } from './structs';
+
+// Fehler, die erst der Server feststellt und die unter dem Feld stehen
+export type FormErrors = { friendName: string; joinPassword: string; apiKey: string };
+
+const MAX_PRIVATE_MESSAGES = 100; // wie auf dem Server
 
 export interface Store {
     player: Player;
@@ -14,6 +20,14 @@ export interface Store {
     typingPlayers: TypingPlayer[];
     botCreating: boolean;
     hasApiKey: boolean; // den Key selbst kennt nur der Server
+    ownPicture: string; // zuletzt hochgeladenes Bild oder ''
+    memberAvatars: Record<string, string>; // alle, die in dieser Lobby waren, für den Chat
+
+    typingFriends: string[]; // IDs, für die privaten Chats
+    privateChats: Record<string, PrivateMessage[]>; // je Freund, nur geladene
+    unreadMessages: Record<string, number>; // je Freund
+    botPresets: BotPreset[];
+    formErrors: FormErrors;
 
     setPlayer: (player: Player) => void;
     setBroadcastedLobbies: (lobbies: broadcastedLobby[]) => void;
@@ -49,13 +63,29 @@ export interface Store {
 
     setBotCreating: (creating: boolean) => void;
     setHasApiKey: (hasApiKey: boolean) => void;
+    setOwnPicture: (ownPicture: string) => void;
+    changeAvatar: (playerID: string, avatar: string) => void;
     addBot: (bot: Bot) => void;
     removeBot: (botID: string) => void;
 
     removeFriend: (friendID: string) => void;
+
+    setFriendTyping: (friendID: string, isTyping: boolean) => void;
+    resetPrivateChats: (unreadMessages: Record<string, number>) => void;
+    setPrivateChat: (friendID: string, messages: PrivateMessage[]) => void;
+    addPrivateMessage: (friendID: string, message: PrivateMessage) => void;
+    markChatRead: (friendID: string) => void;
+    setBotPresets: (presets: BotPreset[]) => void;
+    setFormError: (field: keyof FormErrors, message: string) => void;
 }
 
-export const useStore = create<Store>((set, _get, api) => ({
+const withMembers = (known: Record<string, string>, lobby: yourLobby) => ({
+    ...known,
+    ...Object.fromEntries((lobby.players ?? []).map((p) => [p.id, resolveAvatar(p.id, p.avatar)])),
+    ...Object.fromEntries((lobby.bots ?? []).map((b) => [b.id, b.avatar])),
+});
+
+export const useStore = create<Store>((set, get, api) => ({
     player: {} as Player,
     broadcastedLobbies: [],
     lobby: {} as yourLobby,
@@ -67,6 +97,13 @@ export const useStore = create<Store>((set, _get, api) => ({
     typingPlayers: [],
     botCreating: false,
     hasApiKey: false,
+    ownPicture: '',
+    memberAvatars: {},
+    typingFriends: [],
+    privateChats: {},
+    unreadMessages: {},
+    botPresets: [],
+    formErrors: { friendName: '', joinPassword: '', apiKey: '' },
 
     setPlayer: (player) => set({ player }),
     setBroadcastedLobbies: (lobbies) => set({ broadcastedLobbies: lobbies }),
@@ -83,9 +120,18 @@ export const useStore = create<Store>((set, _get, api) => ({
         broadcastedLobbies: state.broadcastedLobbies.filter((l) => l.id !== lobbyID),
         })),
 
-    setLobby: (lobby) => set({ lobby }),
+    setLobby: (lobby) => set((state) => ({ lobby, memberAvatars: withMembers(state.memberAvatars, lobby) })),
     setPendingFriendRequests: (requests) => set({ pendingFriendRequests: requests }),
-    setFriendsList: (friends) => set({ friendsList: friends }),
+    // Mit einer Freundschaft endet auch der Chat
+    setFriendsList: (friends) =>
+        set((state) => {
+        const isFriend = ([id]: [string, unknown]) => friends.some((f) => f.id === id);
+        return {
+            friendsList: friends,
+            privateChats: Object.fromEntries(Object.entries(state.privateChats).filter(isFriend)),
+            unreadMessages: Object.fromEntries(Object.entries(state.unreadMessages).filter(isFriend)),
+        };
+        }),
     setPage: (page) => set({ currentPage: page }),
     setPendingInvites: (invites) => set({ pendingInvites: invites }),
     setChatMessages: (messages) => set({ chatMessages: messages }),
@@ -100,6 +146,7 @@ export const useStore = create<Store>((set, _get, api) => ({
         }) =>
         set({
             lobby,
+            memberAvatars: withMembers({}, lobby),
             chatMessages: chatMessages ?? [],
             typingPlayers: [],
             botCreating: false,
@@ -136,7 +183,7 @@ export const useStore = create<Store>((set, _get, api) => ({
     updateFriendStatus: (friend) =>
         set((state) => ({
         friendsList: state.friendsList.map((f) =>
-            f.id === friend.id ? { ...f, isOnline: friend.isOnline } : f
+            f.id === friend.id ? friend : f
         ),
         })),
 
@@ -176,6 +223,14 @@ export const useStore = create<Store>((set, _get, api) => ({
 
     setBotCreating: (creating) => set({ botCreating: creating }),
     setHasApiKey: (hasApiKey) => set({ hasApiKey }),
+    setOwnPicture: (ownPicture) => set({ ownPicture }),
+
+    // Die Lobby schickt der Server in so einem Fall selbst neu
+    changeAvatar: (playerID, avatar) =>
+        set((state) => ({
+        player: state.player.id === playerID ? { ...state.player, avatar } : state.player,
+        friendsList: state.friendsList.map((f) => (f.id === playerID ? { ...f, avatar } : f)),
+        })),
 
     addBot: (bot) =>
         set((state) => {
@@ -200,11 +255,40 @@ export const useStore = create<Store>((set, _get, api) => ({
         }),
 
     removeFriend: (friendID) =>
+        get().setFriendsList(get().friendsList.filter((f) => f.id !== friendID)),
+
+    setFriendTyping: (friendID, isTyping) =>
         set((state) => {
-            const friendExists = state.friendsList.some((f) => f.id === friendID);
-            if (!friendExists) return state;
-            return {
-                friendsList: state.friendsList.filter((f) => f.id !== friendID),
-            };
+        if (state.typingFriends.includes(friendID) === isTyping) return state;
+        const others = state.typingFriends.filter((id) => id !== friendID);
+        return { typingFriends: isTyping ? [...others, friendID] : others };
         }),
+
+    resetPrivateChats: (unreadMessages) => set({ privateChats: {}, unreadMessages }),
+
+    setPrivateChat: (friendID, messages) =>
+        set((state) => ({ privateChats: { ...state.privateChats, [friendID]: messages } })),
+
+    addPrivateMessage: (friendID, message) =>
+        set((state) => {
+        const chat = state.privateChats[friendID];
+        // Beim Laden kann dieselbe Nachricht schon im Verlauf stehen
+        if (chat?.some((m) => m.id === message.id)) return state;
+        return {
+            privateChats: chat
+                ? { ...state.privateChats, [friendID]: [...chat, message].slice(-MAX_PRIVATE_MESSAGES) }
+                : state.privateChats,
+            unreadMessages: message.senderID === friendID
+                ? { ...state.unreadMessages, [friendID]: (state.unreadMessages[friendID] ?? 0) + 1 }
+                : state.unreadMessages,
+        };
+        }),
+
+    markChatRead: (friendID) =>
+        set((state) => ({ unreadMessages: { ...state.unreadMessages, [friendID]: 0 } })),
+
+    setBotPresets: (botPresets) => set({ botPresets }),
+
+    setFormError: (field, message) =>
+        set((state) => ({ formErrors: { ...state.formErrors, [field]: message } })),
 }));

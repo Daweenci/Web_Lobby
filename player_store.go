@@ -14,6 +14,7 @@ type PlayerDB struct {
 	ID           string
 	Username     string
 	PasswordHash string
+	Avatar       string
 	CreatedAt    time.Time
 	LastLogin    *time.Time
 }
@@ -88,7 +89,7 @@ func getPlayerByID(playerID string) (*PlayerDB, error) {
 	var player PlayerDB
 
 	query := `
-	SELECT id, username, password_hash, created_at, last_login
+	SELECT id, username, password_hash, avatar, created_at, last_login
 	FROM players
 	WHERE id = $1
 	`
@@ -97,6 +98,7 @@ func getPlayerByID(playerID string) (*PlayerDB, error) {
 		&player.ID,
 		&player.Username,
 		&player.PasswordHash,
+		&player.Avatar,
 		&player.CreatedAt,
 		&player.LastLogin,
 	)

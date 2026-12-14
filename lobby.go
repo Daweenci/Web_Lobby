@@ -9,12 +9,17 @@ import (
 // So lange bleibt der Platz in der Lobby nach einem Verbindungsabbruch frei
 var reconnectGrace = time.Minute
 
-const maxChatHistory = 100
+// Die Bots kennen den ganzen Chat, die Spieler bekommen beim Beitreten nur das Ende.
+// maxChatHistory ist eine Variable, damit die Tests nicht so viel schreiben müssen
+var maxChatHistory = 5000
+
+const maxShownChat = 100
 
 const (
 	minLobbyPlayers        = 2
 	maxLobbyPlayers        = 4
 	minLobbyPasswordLength = 4
+	maxLobbyNameLength     = 40
 )
 
 func getLobby(lobbyID string) (*Lobby, bool) {
@@ -55,11 +60,23 @@ func clearLobbyOfPlayer(playerID string, lobby *Lobby) {
 	}
 }
 
+func (lobby *Lobby) memberNames() []string {
+	var names []string
+	for _, p := range lobby.Players {
+		names = append(names, p.Name)
+	}
+	for _, b := range lobby.Bots {
+		names = append(names, b.Name)
+	}
+	return names
+}
+
 // addChatMessage erwartet, dass der Aufrufer lobby.Lock hält. Nur die letzten
 // Nachrichten bleiben, sonst wächst eine lange offene Lobby unbegrenzt.
 func (lobby *Lobby) addChatMessage(msg LobbyChatMessage) {
 	lobby.ChatHistory = trimChat(append(lobby.ChatHistory, msg))
 	lobby.unsavedChat = trimChat(append(lobby.unsavedChat, msg))
+	lobby.chatSeq++
 	saveLobby(lobby)
 }
 
@@ -68,6 +85,11 @@ func trimChat(chat []LobbyChatMessage) []LobbyChatMessage {
 		return slices.Delete(chat, 0, extra)
 	}
 	return chat
+}
+
+// shownChat erwartet, dass der Aufrufer lobby.Lock hält.
+func (lobby *Lobby) shownChat() []LobbyChatMessage {
+	return append([]LobbyChatMessage{}, lobby.ChatHistory[max(0, len(lobby.ChatHistory)-maxShownChat):]...)
 }
 
 func getActivePlayer(playerID string) (*Player, bool) {
@@ -115,17 +137,18 @@ func (lobby *Lobby) toDTO() LobbyDTO {
 }
 
 // removePlayer entfernt den Spieler samt Bereit-Status. Eine leere Lobby wird
-// gelöscht und ihre Bots werden gestoppt.
+// gelöscht und ihre Bots werden gestoppt. removeMember liefert false, wenn
+// niemand passt.
 func (lobby *Lobby) removePlayer(playerID string) {
 	lobby.removeMember(func(p *Player) bool { return p.ID == playerID })
 }
 
-func (lobby *Lobby) removeMember(match func(*Player) bool) {
+func (lobby *Lobby) removeMember(match func(*Player) bool) bool {
 	lobby.Lock.Lock()
 	i := slices.IndexFunc(lobby.Players, match)
 	if i < 0 {
 		lobby.Lock.Unlock()
-		return
+		return false
 	}
 	playerID := lobby.Players[i].ID
 	lobby.Players = slices.Delete(lobby.Players, i, i+1)
@@ -138,9 +161,7 @@ func (lobby *Lobby) removeMember(match func(*Player) bool) {
 			bot.stop()
 		}
 	} else if lobby.AdminID == playerID {
-		// Der neue Admin muss seinen Key selbst freigeben
-		lobby.AdminID = lobby.Players[0].ID
-		lobby.ShareAdminKey = false
+		lobby.setAdmin(lobby.Players[0].ID)
 	}
 	if !empty {
 		lobby.updateBotVotes()
@@ -156,6 +177,16 @@ func (lobby *Lobby) removeMember(match func(*Player) bool) {
 	}
 	saveLobby(lobby)
 	publishLobby(lobby)
+	return true
+}
+
+// setAdmin erwartet, dass der Aufrufer lobby.Lock hält.
+func (lobby *Lobby) setAdmin(playerID string) {
+	if lobby.AdminID == playerID {
+		return
+	}
+	lobby.AdminID = playerID
+	lobby.ShareAdminKey = false // der neue Admin muss seinen Key selbst freigeben
 }
 
 // ownSeat liefert die Lobby, in der genau diese Verbindung Mitglied ist. Hat eine
@@ -205,7 +236,7 @@ func welcomePlayer(player *Player, welcome WelcomeResponse) {
 			lobby.Players[i] = player
 			dto := lobby.toDTO()
 			welcome.Lobby = &dto
-			welcome.ChatHistory = lobby.ChatHistory
+			welcome.ChatHistory = lobby.shownChat()
 			sendResponse(player, welcome)
 			lobby.Lock.Unlock()
 

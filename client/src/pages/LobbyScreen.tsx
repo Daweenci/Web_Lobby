@@ -1,15 +1,25 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
-import type { CustomBotConfig, Friend } from '@/structs';
-import inviteIcon from "@/assets/invite.svg";
+import {
+  Bot, Check, Crown, DoorOpen, LoaderCircle, Lock, MessageCircle, Play, SendHorizontal, Settings, SlidersHorizontal, X,
+} from 'lucide-react';
+import type { ChatMessage, CustomBotConfig, LobbyPlayer, LobbySettings } from '@/structs';
+import { resolveAvatar } from '@/avatars';
+import { Avatar } from '@/components/Avatar';
+import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { cn } from '@/lib/utils';
 import { useStore, type Store } from '@/store';
 import { useShallow } from 'zustand/react/shallow';
 import { CustomBotModal } from '@/components/CustomBotModal';
+import { LobbyForm } from '@/components/LobbyForm';
+import { Modal } from '@/components/ui/modal';
 
 type LobbyScreenProps = {
   startGame: () => void;
   cancelGame: () => void;
   leaveLobby: () => void;
-  inviteToLobby: (friendID: string) => void;
   addBotToLobby: () => void;
   removeBotFromLobby: (botID: string) => void;
   sendLobbyChatMessage: (content: string) => void;
@@ -17,13 +27,15 @@ type LobbyScreenProps = {
   stoppedTyping: () => void;
   createCustomBot: (cfg: CustomBotConfig) => void;
   shareApiKey: (enabled: boolean) => void;
+  updateLobby: (settings: LobbySettings) => boolean;
+  kickPlayer: (playerID: string) => void;
+  transferAdmin: (playerID: string) => void;
 };
 
 export function LobbyScreen({
   startGame,
   cancelGame,
   leaveLobby,
-  inviteToLobby,
   addBotToLobby,
   removeBotFromLobby,
   sendLobbyChatMessage,
@@ -31,15 +43,18 @@ export function LobbyScreen({
   stoppedTyping,
   createCustomBot,
   shareApiKey,
+  updateLobby,
+  kickPlayer,
+  transferAdmin,
 }: LobbyScreenProps) {
-  const { lobby, currentPlayer, chatMessages, typingPlayers, botCreating, friendsList, hasApiKey } = useStore(
+  const { lobby, currentPlayer, chatMessages, typingPlayers, botCreating, memberAvatars, hasApiKey } = useStore(
     useShallow((state: Store) => ({
       lobby: state.lobby,
       currentPlayer: state.player,
       chatMessages: state.chatMessages,
       typingPlayers: state.typingPlayers,
       botCreating: state.botCreating,
-      friendsList: state.friendsList,
+      memberAvatars: state.memberAvatars,
       hasApiKey: state.hasApiKey,
     }))
   );
@@ -48,12 +63,14 @@ export function LobbyScreen({
   const gameStarting = isReady(currentPlayer.id);
   const isAdmin = lobby.adminID === currentPlayer.id;
   const adminName = lobby.players?.find((p) => p.id === lobby.adminID)?.name;
-  const [showFriends, setShowFriends] = useState(false);
+  // Auch für Mitglieder, die schon gegangen sind. Nach einem Reload sind die nicht mehr bekannt
+  const senderAvatar = (msg: ChatMessage) => memberAvatars[msg.senderID] ?? null;
   const [chatInput, setChatInput] = useState('');
   const chatBottomRef = useRef<HTMLDivElement>(null);
   const typingTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const isTypingRef = useRef(false);
-  const [showCustomBot, setShowCustomBot] = useState(false)
+  const [showCustomBot, setShowCustomBot] = useState(false);
+  const [showSettings, setShowSettings] = useState(false);
 
   // Scroll to bottom when new messages arrive, not sure wether to keep
   useEffect(() => {
@@ -120,186 +137,55 @@ export function LobbyScreen({
         : 'Several people are typing...';
 
   return (
-    <div className="flex items-center justify-center min-h-screen p-4">
-      <div className="flex gap-6 w-full max-w-5xl">
-
-        {/* Left panel — lobby info */}
-        <div className="flex flex-col gap-4 w-64 shrink-0">
-          <div className="border-2 border-gray-300 rounded-2xl p-4 flex flex-col gap-3">
-            <h2 className="text-xl font-bold">{lobby.name}</h2>
-            <p className="text-sm text-gray-500">
-              {totalOccupied}/{lobby.maxPlayers} players
-            </p>
-
-            {/* Player + bot list */}
-            <ul className="flex flex-col gap-1">
-              {lobby.players?.map((player) => (
-                <li key={player.id} className="flex items-center gap-2 text-sm">
-                  <span className="w-2 h-2 rounded-full bg-green-500 shrink-0" />
-                  <span className={player.id === currentPlayer.id ? 'font-semibold' : ''}>
-                    {player.name}
-                  </span>
-                  {!player.connected && (
-                    <span className="text-xs text-amber-600">reconnecting...</span>
-                  )}
-                  {player.id === lobby.adminID && (
-                    <span className="text-xs text-gray-400">Admin</span>
-                  )}
-                  {isReady(player.id) && <span className="text-xs text-green-600">Ready</span>}
-                </li>
-              ))}
-              {lobby.bots?.map((bot) => (
-                <li key={bot.id} className="flex items-center justify-between text-sm">
-                    <div className="flex items-center gap-2">
-                        <span className="w-2 h-2 rounded-full bg-purple-400 shrink-0" />
-                        <span>{bot.name}</span>
-                        {isReady(bot.id) && <span className="text-xs text-green-600">Ready</span>}
-                    </div>
-                    <button
-                        onClick={() => removeBotFromLobby(bot.id)}
-                        className="text-gray-400 hover:text-red-500 transition text-xs ml-2"
-                        title="Remove bot"
-                    >
-                        ✕
-                    </button>
-                </li>
-            ))}
-            {botCreating && (
-                <li className="flex items-center gap-2 text-sm text-purple-400">
-                    <svg className="w-4 h-4 animate-spin shrink-0" viewBox="0 0 24 24" fill="none">
-                        <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
-                        <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8z" />
-                    </svg>
-                    <span>Adding bot...</span>
-                </li>
-            )}
-            </ul>
-
-            {lobby.password && (
-              <p className="text-xs text-gray-400">
-                Password: <span className="font-mono">{lobby.password}</span>
-              </p>
-            )}
-          </div>
-
-          {/* Actions */}
-          <div className="flex flex-col gap-2">
-            {/* Invite friends */}
-            <div className="relative">
-              <button
-                onClick={() => setShowFriends(prev => !prev)}
-                className="w-full flex items-center justify-center gap-2 border-2 border-gray-300 rounded-xl px-3 py-2 hover:bg-gray-100 transition text-sm"
-              >
-                <span>Invite</span>
-                <img src={inviteIcon} alt="Invite" className="w-5 h-5" />
-              </button>
-              {showFriends && (
-                <div className="absolute left-0 top-full mt-1 w-full bg-white border border-gray-200 rounded-xl shadow-lg z-10 overflow-hidden">
-                  <FriendsList
-                    friendsList={friendsList}
-                    onInvite={(friendID) => {
-                      inviteToLobby(friendID);
-                      setShowFriends(false);
-                    }}
-                  />
-                </div>
-              )}
-            </div>
-
-            {/* Add bot */}
-            <div className="flex gap-2">
-              <button
-                onClick={addBotToLobby}
-                disabled={botCreating}
-                className="flex-1 border-2 border-purple-300 text-purple-600 rounded-xl px-3 py-2 hover:bg-purple-50 transition text-sm disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                + Random Bot
-              </button>
-              <button
-                onClick={() => setShowCustomBot(true)}
-                disabled={botCreating}
-                className="flex-1 border-2 border-purple-400 bg-purple-50 text-purple-700 rounded-xl px-3 py-2 hover:bg-purple-100 transition text-sm disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                + Custom Bot
-              </button>
-            </div>
-
-            {/* Whose Gemini key pays for the bots */}
-            <div className="text-xs text-gray-500 flex flex-col gap-1">
-              {isAdmin && (
-                <label className="flex items-center gap-2 text-sm text-gray-700">
-                  <input
-                    type="checkbox"
-                    checked={lobby.shareAdminKey}
-                    disabled={!hasApiKey && !lobby.shareAdminKey}
-                    onChange={(e) => shareApiKey(e.target.checked)}
-                  />
-                  Let everyone use my API key
-                </label>
-              )}
-              {lobby.shareAdminKey ? (
-                <p>Bot replies use {isAdmin ? 'your' : `${adminName}'s`} API key for everyone.</p>
-              ) : hasApiKey ? (
-                <p>Bots answer your messages with your API key.</p>
-              ) : (
-                <p className="text-amber-600">
-                  Bots won't answer you until you add your Gemini API key under Settings in your profile.
-                </p>
-              )}
-            </div>
-
-            {showCustomBot && (
-              <CustomBotModal
-                onClose={() => setShowCustomBot(false)}
-                onCreate={createCustomBot}
-              />
-            )}
-
-            {/* Start / Cancel */}
-            <button
-              onClick={handleToggleGameStart}
-              className={`w-full rounded-xl px-3 py-2 text-white text-sm transition ${
-                gameStarting
-                  ? 'bg-orange-500 hover:bg-orange-600'
-                  : 'bg-blue-500 hover:bg-blue-600'
-              }`}
-            >
-              {gameStarting ? 'Cancel Start' : 'Start Game'} ({lobby.gameStart?.length ?? 0}/{lobby.maxPlayers})
-            </button>
-
-            {/* Leave */}
-            <button
-              onClick={leaveLobby}
-              className="w-full bg-red-500 text-white rounded-xl px-3 py-2 hover:bg-red-600 transition text-sm"
-            >
-              Leave Lobby
-            </button>
-          </div>
+    <>
+      <header className="flex min-h-14 shrink-0 flex-wrap items-center gap-x-4 gap-y-2 border-b px-4 py-2 md:px-6">
+        <div className="min-w-0 flex-1">
+          <h1 className="flex items-center gap-2 text-lg font-bold">
+            <span className="truncate">{lobby.name}</span>
+            {lobby.isPrivate && <Lock className="size-4 shrink-0 text-highlight" aria-label="Private" />}
+          </h1>
         </div>
+        {isAdmin && (
+          <Button variant="ghost" onClick={() => setShowSettings(true)} aria-label="Lobby settings" title="Lobby settings">
+            <Settings /> <span className="max-sm:hidden">Lobby settings</span>
+          </Button>
+        )}
+        <Button variant="ghost" onClick={leaveLobby}><DoorOpen /> Leave</Button>
+        <Button variant={gameStarting ? 'soft' : 'default'} onClick={handleToggleGameStart}>
+          {gameStarting ? <X /> : <Play />}
+          {gameStarting ? 'Cancel start' : 'Start game'} ({lobby.gameStart?.length ?? 0}/{lobby.maxPlayers})
+        </Button>
+      </header>
 
-        {/* Right panel — chat */}
-        <div className="flex flex-col flex-1 border-2 border-gray-300 rounded-2xl overflow-hidden">
-          {/* Message list */}
-          <div className="flex-1 overflow-y-auto p-4 flex flex-col gap-2 min-h-0 max-h-[600px]">
+      <div className="flex min-h-0 flex-1 flex-col-reverse lg:flex-row">
+        {/* Chat */}
+        <section className="flex min-h-0 min-w-0 flex-1 flex-col">
+          <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-4 pt-4 md:px-6">
             {chatMessages.length === 0 && (
-              <p className="text-sm text-gray-400 text-center mt-4">No messages yet. Say hi!</p>
+              <div className="m-auto flex flex-col items-center gap-2 text-center text-muted-foreground">
+                <MessageCircle className="size-10" strokeWidth={1.5} />
+                <p>No messages yet. Say hi!</p>
+              </div>
             )}
             {chatMessages.map((msg, index) => {
-              const isOwn = msg.senderID === currentPlayer.id;
+              // Mehrere Nachrichten hintereinander stehen unter einem Namen
+              const continued = index > 0 && chatMessages[index - 1].senderID === msg.senderID;
+              const own = msg.senderID === currentPlayer.id;
               return (
-                <div
-                  key={index}
-                  className={`flex flex-col ${isOwn ? 'items-end' : 'items-start'}`}
-                >
-                  <span className="text-xs text-gray-400 mb-0.5 px-1">{msg.senderName}</span>
-                  <div
-                    className={`px-3 py-2 rounded-2xl text-sm max-w-xs break-words ${
-                      isOwn
-                        ? 'bg-blue-500 text-white rounded-br-sm'
-                        : 'bg-gray-100 text-gray-800 rounded-bl-sm'
-                    }`}
-                  >
-                    {msg.content}
+                <div key={index} className={cn('flex gap-3.5', index > 0 && (continued ? 'mt-0.5' : 'mt-4'))}>
+                  {continued ? (
+                    <span className="w-10 shrink-0" />
+                  ) : (
+                    <Avatar avatar={senderAvatar(msg)} name={msg.senderName} className="size-10" />
+                  )}
+                  <div className="min-w-0 flex-1">
+                    {!continued && (
+                      <p className="flex items-center gap-1.5 leading-snug">
+                        <span className={cn('truncate font-semibold', own && 'text-highlight')}>{msg.senderName}</span>
+                        {msg.isBot && <BotTag />}
+                      </p>
+                    )}
+                    <p className="leading-snug break-words text-foreground/90">{msg.content}</p>
                   </div>
                 </div>
               );
@@ -307,73 +193,204 @@ export function LobbyScreen({
             <div ref={chatBottomRef} />
           </div>
 
-          {/* Typing indicator */}
-          <div className="px-4 h-5 flex items-center">
-            {typingText && (
-              <span className="text-xs text-gray-400 italic">{typingText}</span>
+          <div className="shrink-0 px-4 pt-2 pb-4 md:px-6">
+            <p className="h-5 truncate text-xs text-muted-foreground">{typingText}</p>
+            <div className="flex gap-2">
+              <Input
+                type="text"
+                value={chatInput}
+                onChange={handleChatInput}
+                onKeyDown={handleChatKeyDown}
+                placeholder={`Message ${lobby.name}`}
+                aria-label="Message"
+                className="h-11"
+              />
+              <Button size="icon" className="size-11" onClick={handleSendMessage} aria-label="Send">
+                <SendHorizontal className="size-5" />
+              </Button>
+            </div>
+          </div>
+        </section>
+
+        {/* Mitspieler */}
+        <aside className="flex max-h-[45%] shrink-0 flex-col gap-5 overflow-y-auto bg-sidebar p-3 lg:max-h-none lg:w-72">
+          <div>
+            <h2 className="mb-1.5 px-2 text-sm font-semibold text-muted-foreground">
+              Players ({totalOccupied}/{lobby.maxPlayers})
+            </h2>
+            <ul className="flex flex-col gap-0.5">
+              {lobby.players?.map((player) => (
+                <PlayerRow
+                  key={player.id}
+                  player={player}
+                  isAdmin={player.id === lobby.adminID}
+                  ready={isReady(player.id)}
+                  canManage={isAdmin && player.id !== currentPlayer.id}
+                  onMakeAdmin={() => transferAdmin(player.id)}
+                  onKick={() => kickPlayer(player.id)}
+                />
+              ))}
+              {lobby.bots?.map((bot) => (
+                <li key={bot.id} className="flex items-center gap-3 rounded-md px-2 py-1.5">
+                  <Avatar avatar={bot.avatar} name={bot.name} />
+                  <div className="min-w-0 flex-1 leading-tight">
+                    <p className="truncate font-medium">{bot.name}</p>
+                    <MemberStatus ready={isReady(bot.id)} prefix="Bot · " />
+                  </div>
+                  <button
+                    onClick={() => removeBotFromLobby(bot.id)}
+                    className={cn(rowButton, 'hover:text-destructive')}
+                    title="Remove bot"
+                    aria-label={`Remove ${bot.name}`}
+                  >
+                    <X className="size-4" />
+                  </button>
+                </li>
+              ))}
+              {Array.from({ length: Math.max(0, lobby.maxPlayers - totalOccupied) }, (_, i) => (
+                <li key={`free-${i}`} className="flex items-center gap-3 px-2 py-1.5 text-muted-foreground">
+                  <span className="flex size-9 shrink-0 items-center justify-center rounded-full border-2 border-dashed border-muted-foreground/40">
+                    {botCreating && i === 0 && <LoaderCircle className="size-5 animate-spin" />}
+                  </span>
+                  {botCreating && i === 0 ? 'Adding bot...' : 'Free seat'}
+                </li>
+              ))}
+            </ul>
+          </div>
+
+          {totalOccupied < lobby.maxPlayers && (
+            <div className="flex gap-2 px-2">
+              <Button size="sm" variant="secondary" className="flex-1" disabled={botCreating} onClick={addBotToLobby}>
+                <Bot /> Random bot
+              </Button>
+              <Button size="sm" variant="secondary" className="flex-1" disabled={botCreating} onClick={() => setShowCustomBot(true)}>
+                <SlidersHorizontal /> Custom bot
+              </Button>
+            </div>
+          )}
+
+          {/* Wessen Gemini-Key die Bots bezahlt */}
+          <div className="flex flex-col gap-2 px-2 text-sm text-muted-foreground">
+            {isAdmin && (
+              <Label className="cursor-pointer leading-snug text-foreground">
+                <Checkbox
+                  checked={lobby.shareAdminKey}
+                  disabled={!hasApiKey && !lobby.shareAdminKey}
+                title={hasApiKey ? undefined : 'Add your Gemini API key in the settings first'}
+                  onCheckedChange={(checked) => shareApiKey(checked === true)}
+                />
+                Let everyone use my API key
+              </Label>
+            )}
+            {lobby.shareAdminKey ? (
+              <p>Bot replies use {isAdmin ? 'your' : `${adminName}'s`} API key for everyone.</p>
+            ) : hasApiKey ? (
+              <p>Bots answer your messages with your API key.</p>
+            ) : (
+              <p className="text-highlight">
+                Bots won't answer you until you add your Gemini API key in the settings.
+              </p>
             )}
           </div>
-
-          {/* Input */}
-          <div className="flex gap-2 p-3 border-t border-gray-200">
-            <input
-              type="text"
-              value={chatInput}
-              onChange={handleChatInput}
-              onKeyDown={handleChatKeyDown}
-              placeholder="Type a message..."
-              className="flex-1 border border-gray-300 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-400"
-            />
-            <button
-              onClick={handleSendMessage}
-              className="bg-blue-500 hover:bg-blue-600 text-white px-4 py-2 rounded-xl text-sm transition"
-            >
-              Send
-            </button>
-          </div>
-        </div>
-
+        </aside>
       </div>
-    </div>
+
+      {showCustomBot && (
+        <CustomBotModal onClose={() => setShowCustomBot(false)} onCreate={createCustomBot} />
+      )}
+      {showSettings && isAdmin && (
+        <Modal title="Lobby settings" onClose={() => setShowSettings(false)}>
+          <LobbyForm
+            initial={lobby}
+            occupiedSeats={totalOccupied}
+            hasPassword={lobby.isPrivate}
+            submitLabel="Save"
+            onCancel={() => setShowSettings(false)}
+            onSubmit={(settings) => { if (updateLobby(settings)) setShowSettings(false); }}
+          />
+        </Modal>
+      )}
+    </>
   );
 }
 
-function FriendsList({
-  friendsList,
-  onInvite,
-}: {
-  friendsList: Friend[];
-  onInvite: (friendID: string) => void;
-}) {
-  const onlineFriends = friendsList.filter(f => f.isOnline);
+const BotTag = () => (
+  <span className="shrink-0 rounded bg-accent px-1.5 py-0.5 text-[11px] leading-none font-semibold text-muted-foreground">Bot</span>
+);
 
-  if (onlineFriends.length === 0) {
+const rowButton = 'rounded-md p-1 text-muted-foreground transition hover:bg-accent';
+
+function MemberStatus({ ready, prefix = '' }: { ready: boolean; prefix?: string }) {
+  return (
+    <p className="flex items-center text-xs whitespace-pre text-muted-foreground">
+      {prefix}
+      {ready ? (
+        <span className="flex items-center gap-1 font-semibold text-online"><Check className="size-3.5" strokeWidth={3} /> Ready</span>
+      ) : 'Not ready'}
+    </p>
+  );
+}
+
+type PlayerRowProps = {
+  player: LobbyPlayer;
+  isAdmin: boolean;
+  ready: boolean;
+  canManage: boolean; // der eigene Spieler ist Admin und das ist jemand anderes
+  onMakeAdmin: () => void;
+  onKick: () => void;
+};
+
+function PlayerRow({ player, isAdmin, ready, canManage, onMakeAdmin, onKick }: PlayerRowProps) {
+  const [confirm, setConfirm] = useState<'admin' | 'kick' | null>(null);
+
+  if (canManage && confirm) {
     return (
-      <div className="px-3 py-2 text-sm text-gray-500">
-        No friends online
-      </div>
+      <li className="flex flex-col gap-2 rounded-md bg-card p-2.5 text-sm">
+        <span className="break-words">
+          {confirm === 'kick' ? `Kick ${player.name}?` : `Make ${player.name} the admin? You lose the role.`}
+        </span>
+        <div className="flex gap-2">
+          {confirm === 'kick' ? (
+            <Button size="sm" variant="destructive" className="flex-1" onClick={onKick}>Kick</Button>
+          ) : (
+            <Button size="sm" className="flex-1" onClick={() => { onMakeAdmin(); setConfirm(null); }}>Make admin</Button>
+          )}
+          <Button size="sm" variant="soft" className="flex-1" onClick={() => setConfirm(null)}>Cancel</Button>
+        </div>
+      </li>
     );
   }
 
   return (
-    <ul className="max-h-60 overflow-y-auto divide-y divide-gray-100 m-0 p-0 list-none">
-      {onlineFriends.map(friend => (
-        <li
-          key={friend.id}
-          className="flex items-center justify-between px-3 py-2 text-sm hover:bg-gray-50 transition-colors"
-        >
-          <div className="flex items-center gap-2">
-            <span className="w-2 h-2 rounded-full bg-green-500" />
-            <span className="text-gray-800">{friend.name}</span>
-          </div>
+    <li className="flex items-center gap-3 rounded-md px-2 py-1.5">
+      <Avatar avatar={resolveAvatar(player.id, player.avatar)} name={player.name} online={player.connected} />
+      <div className="min-w-0 flex-1 leading-tight">
+        <p className="flex items-center gap-1.5">
+          <span className="truncate font-medium">{player.name}</span>
+          {isAdmin && <Crown className="size-4 shrink-0 text-highlight" aria-label="Admin" />}
+        </p>
+        {player.connected ? <MemberStatus ready={ready} /> : <p className="text-xs text-highlight">Reconnecting...</p>}
+      </div>
+      {canManage && (
+        <div className="flex">
           <button
-            onClick={() => onInvite(friend.id)}
-            className="text-xs bg-blue-500 hover:bg-blue-600 text-white px-2 py-1 rounded-lg transition"
+            onClick={() => setConfirm('admin')}
+            className={cn(rowButton, 'hover:text-highlight')}
+            title="Make admin"
+            aria-label={`Make ${player.name} admin`}
           >
-            Invite
+            <Crown className="size-4" />
           </button>
-        </li>
-      ))}
-    </ul>
+          <button
+            onClick={() => setConfirm('kick')}
+            className={cn(rowButton, 'hover:text-destructive')}
+            title="Kick player"
+            aria-label={`Kick ${player.name}`}
+          >
+            <X className="size-4" />
+          </button>
+        </div>
+      )}
+    </li>
   );
 }

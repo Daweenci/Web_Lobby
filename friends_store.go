@@ -26,7 +26,7 @@ func createFriendRequest(playerID, friendID string) error {
 
 func getPendingFriendRequests(playerID string) []PlayerDTO {
 	query := `
-		SELECT fr.sender_id, p.username
+		SELECT fr.sender_id, p.username, p.avatar
 		FROM friend_requests fr
 		JOIN players p ON fr.sender_id = p.id
 		WHERE fr.receiver_id = $1 AND fr.status = 'pending'
@@ -43,7 +43,7 @@ func getPendingFriendRequests(playerID string) []PlayerDTO {
 
 	for rows.Next() {
 		var fr PlayerDTO
-		err := rows.Scan(&fr.ID, &fr.Name)
+		err := rows.Scan(&fr.ID, &fr.Name, &fr.Avatar)
 		if err != nil {
 			log.Printf("Error scanning friend request: %v", err)
 			continue
@@ -122,14 +122,14 @@ func handleFriendRequest(senderID, receiverID string, acceptRequest bool) error 
 
 func getFriendsList(playerID string) []PlayerDTO {
 	query := `
-		SELECT fl.second_player_id AS friend_id, p.username
+		SELECT fl.second_player_id AS friend_id, p.username, p.avatar
 		FROM friend_lists fl
 		JOIN players p ON p.id = fl.second_player_id
 		WHERE fl.first_player_id = $1
 
 		UNION
 
-		SELECT fl.first_player_id AS friend_id, p.username
+		SELECT fl.first_player_id AS friend_id, p.username, p.avatar
 		FROM friend_lists fl
 		JOIN players p ON p.id = fl.first_player_id
 		WHERE fl.second_player_id = $2
@@ -146,7 +146,7 @@ func getFriendsList(playerID string) []PlayerDTO {
 
 	for rows.Next() {
 		var p PlayerDTO
-		err := rows.Scan(&p.ID, &p.Name)
+		err := rows.Scan(&p.ID, &p.Name, &p.Avatar)
 		if err != nil {
 			log.Printf("Error scanning friend: %v", err)
 			continue
@@ -187,28 +187,34 @@ func areFriends(playerID, otherPlayerID string) bool {
 	return true
 }
 
-func removeFriend(playerID, friendID string) error { //Falls Chats hinzugefügt werden, muss hier auch die Chat-Beziehung gelöscht werden
-	firstID := playerID
-	secondID := friendID
-	if firstID > secondID {
-		firstID, secondID = secondID, firstID
-	}
+// removeFriend löscht auch den gemeinsamen Chat.
+func removeFriend(playerID, friendID string) error {
+	firstID, secondID := friendPair(playerID, friendID)
 
-	query := `
-		DELETE FROM friend_lists
-		WHERE first_player_id = $1 AND second_player_id = $2
-	`
-
-	result, err := db.Exec(query, firstID, secondID)
+	tx, err := db.Begin()
 	if err != nil {
-		log.Printf("Error removing friend: %v", err)
 		return err
 	}
+	defer tx.Rollback()
 
-	rowsAffected, _ := result.RowsAffected()
-	if rowsAffected == 0 {
+	// FOR UPDATE hält gleichzeitig ankommende Nachrichten auf, bis alles gelöscht ist
+	var exists int
+	err = tx.QueryRow(
+		`SELECT 1 FROM friend_lists WHERE first_player_id = $1 AND second_player_id = $2 FOR UPDATE`,
+		firstID, secondID,
+	).Scan(&exists)
+	if errors.Is(err, sql.ErrNoRows) {
 		return errors.New("friendship not found")
 	}
-
-	return nil
+	if err != nil {
+		return err
+	}
+	for _, table := range []string{"messages", "friend_lists"} {
+		if _, err := tx.Exec(
+			`DELETE FROM `+table+` WHERE first_player_id = $1 AND second_player_id = $2`, firstID, secondID,
+		); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
 }

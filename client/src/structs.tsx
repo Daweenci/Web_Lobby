@@ -1,11 +1,13 @@
 export type Player = {
   name: string;
   id: string;
+  avatar: string; // siehe avatars.ts, leer solange nichts gewählt ist
 };
 
 export type Bot = {
   id: string;
   name: string;
+  avatar: string;
 };
 
 export type CustomBotConfig = {
@@ -20,11 +22,28 @@ export type CustomBotConfig = {
   asksQuestions: boolean;
 };
 
-export type Friend = {
+// Vorlage für eigene Bots, kommt vom Server
+export type BotPreset = Omit<CustomBotConfig, 'archetypeId'> & {
   id: string;
   name: string;
-  isOnline: boolean;
+  summary: string;
 };
+
+export type LobbySettings = {
+  name: string;
+  maxPlayers: number;
+  isPrivate: boolean;
+  password: string;
+};
+
+export type PrivateMessage = {
+  id: number;
+  senderID: string;
+  content: string;
+  sentAt: string;
+};
+
+export type Friend = Player & { isOnline: boolean };
 
 // connected ist false, solange der Platz nach einem Verbindungsabbruch frei gehalten wird
 export type LobbyPlayer = Player & { connected: boolean };
@@ -34,7 +53,6 @@ export type yourLobby = {
   name: string;
   maxPlayers: number;
   isPrivate: boolean;
-  password: string;
   players: LobbyPlayer[];
   bots: Bot[];
   gameStart: PlayersStarted[];
@@ -50,12 +68,10 @@ export type broadcastedLobby = {
   players: Player[];
   bots: Bot[];
   gameStart: PlayersStarted[];
+  adminID: string;
 };
 
-export type friendRequest = {
-  id: string;
-  name: string;
-};
+export type friendRequest = Player;
 
 export type LobbyInvite = {
   lobbyID: string;
@@ -97,6 +113,15 @@ export const MessageTypes = {
   RequestSendLobbyChatMessage: "send_lobby_chat_message",
   RequestSetAPIKey: "set_api_key",
   RequestShareAPIKey: "share_api_key",
+  RequestSetAvatar: "set_avatar",
+  RequestSetTheme: "set_theme",
+  RequestUpdateLobby: "update_lobby",
+  RequestKickPlayer: "kick_player",
+  RequestTransferAdmin: "transfer_admin",
+  RequestSendPrivateMessage: "send_private_message",
+  RequestOpenPrivateChat: "open_private_chat",
+  RequestReadPrivateChat: "read_private_chat",
+  RequestPrivateTyping: "private_typing",
 
   // Responses (sent from server)
   ResponseWelcome: "welcome",
@@ -131,6 +156,10 @@ export const MessageTypes = {
   ResponseFriendRemoved: "friend_removed",
   ResponseAPIKeyStatus: "api_key_status",
   ResponseBotKeyMissing: "bot_key_missing",
+  ResponseAvatarChanged: "avatar_changed",
+  ResponsePrivateMessage: "private_message",
+  ResponsePrivateChat: "private_chat",
+  ResponseFriendTyping: "friend_typing",
 } as const;
 
 // Jede Nachricht hat einen bekannten Typ, die übrigen Felder hängen von ihm ab

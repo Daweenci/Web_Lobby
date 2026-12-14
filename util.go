@@ -32,22 +32,28 @@ func toLobbyPlayers(players []*Player) []LobbyPlayerDTO {
 	res := make([]LobbyPlayerDTO, len(players))
 	for i, p := range players {
 		res[i] = LobbyPlayerDTO{
-			PlayerDTO: PlayerDTO{ID: p.ID, Name: p.Name},
+			PlayerDTO: p.toDTO(),
 			Connected: p.connected(),
 		}
 	}
 	return res
 }
 
-func newPlayer(id, name, sessionID string, conn *websocket.Conn) *Player {
-	return &Player{
-		ID:        id,
-		Name:      name,
+func (p *Player) toDTO() PlayerDTO {
+	return PlayerDTO{ID: p.ID, Name: p.Name, Avatar: p.avatar.Load().(string)}
+}
+
+func newPlayer(dbPlayer *PlayerDB, sessionID string, conn *websocket.Conn) *Player {
+	p := &Player{
+		ID:        dbPlayer.ID,
+		Name:      dbPlayer.Username,
 		SessionID: sessionID,
 		Conn:      conn,
 		Send:      make(chan []byte, 256),
 		done:      make(chan struct{}),
 	}
+	p.avatar.Store(dbPlayer.Avatar)
+	return p
 }
 
 // close beendet die Verbindung und darf mehrfach aufgerufen werden.
@@ -60,8 +66,9 @@ func (p *Player) close() {
 
 // newDisconnectedPlayer belegt den Platz eines Spielers, der nach einem Neustart
 // des Servers noch nicht wieder verbunden ist.
-func newDisconnectedPlayer(id, name string) *Player {
-	p := &Player{ID: id, Name: name, done: make(chan struct{})}
+func newDisconnectedPlayer(saved PlayerDTO) *Player {
+	p := &Player{ID: saved.ID, Name: saved.Name, done: make(chan struct{})}
+	p.avatar.Store(saved.Avatar)
 	close(p.done)
 	return p
 }
@@ -120,10 +127,7 @@ func disconnectPlayer(player *Player) bool {
 func toBotResponses(bots []*Bot) []BotDTO {
 	botDTOs := make([]BotDTO, len(bots))
 	for i, b := range bots {
-		botDTOs[i] = BotDTO{
-			ID:   b.ID,
-			Name: b.Name,
-		}
+		botDTOs[i] = b.toDTO()
 	}
 	return botDTOs
 }

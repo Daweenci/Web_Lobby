@@ -40,6 +40,9 @@ func runTests(m *testing.M) int {
 	go saveLobbiesLoop()
 
 	reconnectGrace = time.Second
+	maxChatHistory = 120
+	lookDelay = func(int) time.Duration { return time.Second }
+	planGap = 0
 	botVoteDelay = func() time.Duration { return 100 * time.Millisecond }
 	testServer = httptest.NewServer(newMux())
 	defer testServer.Close()

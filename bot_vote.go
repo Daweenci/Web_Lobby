@@ -46,7 +46,7 @@ func (lobby *Lobby) updateBotVotes() {
 // vote entscheidet erst nach der Wartezeit, weil sich die Spieler bis dahin
 // umentschieden haben können.
 func (bot *Bot) vote(lobby *Lobby) {
-	if !bot.sleep(botVoteDelay()) {
+	if !bot.wait(botVoteDelay(), nil) {
 		return
 	}
 

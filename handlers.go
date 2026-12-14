@@ -2,9 +2,7 @@ package main
 
 import (
 	"errors"
-	"fmt"
 	"log"
-	"math/rand"
 	"slices"
 	"strings"
 	"sync"
@@ -20,10 +18,12 @@ func joinLobbyHandler(msg JoinLobbyRequest) {
 		return
 	}
 
+	const wrongPassword = "Incorrect password"
 	fail := func(message string) {
 		sendResponse(player, LobbyJoinFailedResponse{
-			BaseResponse: newBaseResponse(ResponseJoinLobbyFailed),
-			Message:      message,
+			BaseResponse:  newBaseResponse(ResponseJoinLobbyFailed),
+			Message:       message,
+			WrongPassword: message == wrongPassword,
 		})
 	}
 
@@ -36,7 +36,10 @@ func joinLobbyHandler(msg JoinLobbyRequest) {
 	invited := hasInvite(player.ID, lobby.ID)
 
 	// Vor dem Lock, weil der Vergleich absichtlich langsam ist
-	passwordOK := invited || lobby.PasswordHash == "" || verifyPassword(lobby.PasswordHash, msg.Password)
+	lobby.Lock.RLock()
+	passwordHash := lobby.PasswordHash
+	lobby.Lock.RUnlock()
+	passwordOK := passwordHash == "" || invited || verifyPassword(passwordHash, msg.Password)
 
 	// Erst alles prüfen und beitreten, danach die alte Lobby verlassen.
 	// Ein fehlgeschlagener Beitritt ändert so nichts an der aktuellen Lobby.
@@ -48,8 +51,8 @@ func joinLobbyHandler(msg JoinLobbyRequest) {
 		return
 	case lobby.Closed:
 		failure = "Lobby no longer exists"
-	case !passwordOK:
-		failure = "Incorrect password"
+	case !passwordOK, !invited && lobby.PasswordHash != passwordHash: // gerade geändert
+		failure = wrongPassword
 	case lobby.isFull():
 		failure = "Lobby is full"
 	}
@@ -62,7 +65,7 @@ func joinLobbyHandler(msg JoinLobbyRequest) {
 	lobby.updateBotVotes()
 	previous := setLobbyOfPlayer(player.ID, lobby)
 	lobbyResponse := lobby.toDTO()
-	chatHistory := append([]LobbyChatMessage{}, lobby.ChatHistory...)
+	chatHistory := lobby.shownChat()
 	lobby.Lock.Unlock()
 
 	removeInvite(player.ID, lobby.ID)
@@ -105,20 +108,12 @@ func createLobbyHandler(msg CreateLobbyRequest) {
 	}
 
 	name := strings.TrimSpace(msg.LobbyName)
-	if name == "" {
-		sendErrorToPlayer(player, "Lobby name required")
-		return
-	}
-	if msg.MaxPlayers < minLobbyPlayers || msg.MaxPlayers > maxLobbyPlayers {
-		sendErrorToPlayer(player, fmt.Sprintf("Player count must be between %d and %d", minLobbyPlayers, maxLobbyPlayers))
+	if failure := checkLobbySettings(name, msg.MaxPlayers, msg.IsPrivate, msg.Password); failure != "" {
+		sendErrorToPlayer(player, failure)
 		return
 	}
 	passwordHash := ""
 	if msg.IsPrivate {
-		if len(msg.Password) < minLobbyPasswordLength {
-			sendErrorToPlayer(player, fmt.Sprintf("Password must have at least %d characters", minLobbyPasswordLength))
-			return
-		}
 		hash, err := hashPassword(msg.Password)
 		if err != nil {
 			sendErrorToPlayer(player, "Password is too long")
@@ -239,10 +234,7 @@ func sendFriendRequestHandler(msg AddFriendRequest) {
 
 	sendResponse(friend, FriendRequestReceivedResponse{
 		BaseResponse: newBaseResponse(ResponseFriendRequestReceived),
-		Player: PlayerDTO{
-			ID:   player.ID,
-			Name: player.Name,
-		},
+		Player:       player.toDTO(),
 	})
 }
 
@@ -307,19 +299,9 @@ func acceptFriendRequestHandler(msg AcceptFriendRequestRequest) {
 	sendResponse(friend, pendingFriendRequestsResponseFriend)
 
 	if acceptRequest && friendOk {
-		playerInfo, err := getPlayerByID(playerID)
-		if err != nil {
-			log.Printf("acceptFriendRequestHandler: Error getting player info: %v", err)
-			return
-		}
-		playerName := playerInfo.Username
 		friendRequestAcceptedResponse := FriendRequestAcceptedResponse{
 			BaseResponse: newBaseResponse(ResponseFriendRequestAccepted),
-			Friend: FriendDTO{
-				ID:       player.ID,
-				Name:     playerName,
-				IsOnline: true,
-			},
+			Friend:       FriendDTO{PlayerDTO: player.toDTO(), IsOnline: true},
 		}
 		sendResponse(friend, friendRequestAcceptedResponse)
 	}
@@ -334,7 +316,7 @@ func pingAllFriendsOnlineStatusHandler(playerID string, isOnline bool) {
 	friendsList := getFriendsWithOnlineStatus(playerID)
 	friendCameOnline := FriendOnlineStatusResponse{
 		BaseResponse: newBaseResponse(ResponseFriendOnlineStatus),
-		Friend:       FriendDTO{ID: player.ID, Name: player.Username, IsOnline: isOnline},
+		Friend:       FriendDTO{PlayerDTO: PlayerDTO{ID: player.ID, Name: player.Username, Avatar: player.Avatar}, IsOnline: isOnline},
 	}
 
 	for _, friend := range friendsList {
@@ -354,11 +336,7 @@ func getFriendsWithOnlineStatus(playerID string) []FriendDTO {
 		activePlayersLock.RLock()
 		_, isOnline := activePlayers[f.ID]
 		activePlayersLock.RUnlock()
-		friendsListWithOnlineStatus[i] = FriendDTO{
-			ID:       f.ID,
-			Name:     f.Name,
-			IsOnline: isOnline,
-		}
+		friendsListWithOnlineStatus[i] = FriendDTO{PlayerDTO: f, IsOnline: isOnline}
 	}
 	return friendsListWithOnlineStatus
 }
@@ -396,6 +374,7 @@ func sendLobbyChatMessageHandler(msg SendLobbyChatMessageRequest) {
 	}
 	lobby.Lock.Lock()
 	lobby.addChatMessage(chatMsg)
+	hasBots := len(lobby.Bots) > 0
 	lobby.Lock.Unlock()
 
 	// Broadcast to all players in lobby
@@ -403,34 +382,14 @@ func sendLobbyChatMessageHandler(msg SendLobbyChatMessageRequest) {
 
 	stopTyping(player.ID, lobby)
 
-	lobby.Lock.RLock()
-	botsCopy := make([]*Bot, len(lobby.Bots))
-	copy(botsCopy, lobby.Bots)
-	lobby.Lock.RUnlock()
-
-	if len(botsCopy) == 0 {
+	if !hasBots {
 		return
 	}
 	if _, apiKey := botKeyFor(lobby, player.ID); apiKey == "" {
 		sendResponse(player, BotKeyMissingResponse{BaseResponse: newBaseResponse(ResponseBotKeyMissing)})
 		return
 	}
-
-	rand.Shuffle(len(botsCopy), func(i, j int) {
-		botsCopy[i], botsCopy[j] = botsCopy[j], botsCopy[i]
-	})
-
-	go func() {
-		for i, bot := range botsCopy {
-			if i > 0 {
-				time.Sleep(2500 * time.Millisecond) // WOW das hat alles so viel besser gemacht unglaublich
-			}
-			select {
-			case bot.MessageQueue <- BotMessage{LobbyID: lobby.ID, SenderID: player.ID}:
-			default:
-			}
-		}
-	}()
+	callBots(lobby)
 }
 
 var (
@@ -466,6 +425,14 @@ func typingHandler(msg TypingRequest) {
 	typingTimersLock.Unlock()
 }
 
+func isAnyoneTyping(lobby *Lobby) bool {
+	lobby.Lock.RLock()
+	defer lobby.Lock.RUnlock()
+	typingTimersLock.Lock()
+	defer typingTimersLock.Unlock()
+	return slices.ContainsFunc(lobby.Players, func(p *Player) bool { return typingTimers[p.ID] != nil })
+}
+
 func stopTyping(playerID string, lobby *Lobby) {
 	typingTimersLock.Lock()
 	if timer, exists := typingTimers[playerID]; exists {
@@ -485,36 +452,21 @@ func addBotToLobbyHandler(msg AddBotToLobbyRequest) {
 		return
 	}
 
-	botName, archetype := pickBotPersonality(lobby)
-	addBot(lobby, botName, BotPersonality{
-		ArchetypeID: archetype.ID,
-
-		EnergyLevel: rand.Intn(5) + 1,
-		TiltLevel:   rand.Intn(5) + 1,
-		ChaosLevel:  rand.Intn(5) + 1,
-		HumorLevel:  rand.Intn(5) + 1,
-
-		UsesEmojis:      rand.Float32() < 0.5,
-		UsesGamingSlang: rand.Float32() < 0.5,
-		UsesMemes:       rand.Float32() < 0.5,
-		AsksQuestions:   rand.Float32() < 0.5,
-	})
+	addBot(lobby, pickArchetype(lobby).vary())
 }
 
-func addBot(lobby *Lobby, name string, personality BotPersonality) {
-	bot := newBot(name, personality)
-
+func addBot(lobby *Lobby, personality BotPersonality) {
 	lobby.Lock.Lock()
 	if lobby.Closed || lobby.isFull() {
 		lobby.Lock.Unlock()
 		broadcastBotCreationFailed(lobby, "Lobby is full")
 		return
 	}
+	bot := newBot(generateBotName(lobby.memberNames()), personality)
+	bot.Avatar = freeBotAvatar(lobby.Bots)
 	lobby.Bots = append(lobby.Bots, bot)
 	lobby.updateBotVotes()
 	lobby.Lock.Unlock()
-
-	go bot.Start(lobby)
 
 	broadcastBotJoined(lobby, bot)
 	broadcastLobbyUpdate(lobby)
@@ -597,6 +549,7 @@ func inviteToLobbyHandler(msg InviteToLobbyRequest) {
 	}
 
 	lobby.Lock.RLock()
+	lobbyName := lobby.Name
 	isFull := lobby.isFull()
 	alreadyInLobby := lobby.hasPlayer(friend.ID)
 	lobby.Lock.RUnlock()
@@ -617,7 +570,7 @@ func inviteToLobbyHandler(msg InviteToLobbyRequest) {
 	sendResponse(friend, InviteReceivedResponse{
 		BaseResponse: newBaseResponse(ResponseInviteReceived),
 		LobbyID:      lobby.ID,
-		LobbyName:    lobby.Name,
+		LobbyName:    lobbyName,
 		InviterID:    player.ID,
 		InviterName:  player.Name,
 	})
@@ -635,7 +588,7 @@ func createCustomBotHandler(msg CreateCustomBotRequest) {
 		return
 	}
 
-	addBot(lobby, generateBotName(), BotPersonality{
+	addBot(lobby, BotPersonality{
 		ArchetypeID: msg.ArchetypeID,
 
 		EnergyLevel: msg.EnergyLevel,

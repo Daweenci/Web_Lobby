@@ -1,8 +1,10 @@
-import { useRef, useEffect } from 'react';
-import type { ClientMessage, Player, LobbyInvite } from './structs';
+import { useCallback, useRef, useEffect } from 'react';
+import type { ClientMessage, CustomBotConfig, LobbySettings, Player, LobbyInvite } from './structs';
 import { MessageTypes, Page } from './structs';
 import { toast } from 'sonner';
 import { useStore } from './store';
+import { refreshSession } from './session';
+import { applyTheme, type Theme } from './theme';
 
 // Close-Codes des Servers
 const CLOSE_DUPLICATE_LOGIN = 1008;
@@ -15,27 +17,24 @@ const MAX_RECONNECT_DELAY = 10_000;
 // Browser schickt sie beim Handshake und bei /auth/* selbst mit.
 const wsUrl = `${window.location.protocol === 'https:' ? 'wss' : 'ws'}://${window.location.host}/ws`;
 
-type RefreshResult = 'ok' | 'expired' | 'unreachable';
+// Wer tippt, meldet sich alle zwei Sekunden. Bleibt das aus, verschwindet die Anzeige
+const TYPING_TIMEOUT = 5000;
+const typingTimeouts = new Map<string, ReturnType<typeof setTimeout>>();
 
-// Tauscht das Refresh-Token gegen neue Cookies
-async function refreshSession(): Promise<RefreshResult> {
-  try {
-    const response = await fetch('/auth/refresh', { method: 'POST' });
-    if (response.ok) return 'ok';
-    return response.status === 401 ? 'expired' : 'unreachable';
-  } catch {
-    return 'unreachable';
-  }
+function showFriendTyping(friendID: string, isTyping: boolean) {
+  const { setFriendTyping } = useStore.getState();
+  clearTimeout(typingTimeouts.get(friendID));
+  if (isTyping) typingTimeouts.set(friendID, setTimeout(() => setFriendTyping(friendID, false), TYPING_TIMEOUT));
+  setFriendTyping(friendID, isTyping);
 }
 
 export function useWebSocket() {
 
   const ws = useRef<WebSocket | null>(null);
   const reconnectTimer = useRef<number | undefined>(undefined);
+  const themeTimer = useRef<number | undefined>(undefined);
   const reconnectAttempts = useRef(0);
   const isNewPlayer = useRef(false); // gerade registriert, für die Begrüßung
-  const joinLobbyRef = useRef<(lobbyID: string, password: string) => void>(() => {});
-  const declineInviteRef = useRef<(lobbyID: string) => void>(() => {});
 
   const getPlayersLeft = (prev: Player[] = [], next: Player[] = []) => {
     return prev.filter(
@@ -130,7 +129,19 @@ export function useWebSocket() {
           if (data.lobbies) useStore.getState().setBroadcastedLobbies(data.lobbies);
           if (data.pendingFriendRequests) useStore.getState().setPendingFriendRequests(data.pendingFriendRequests);
           if (data.friendsList) useStore.getState().setFriendsList(data.friendsList);
+          useStore.getState().resetPrivateChats(data.unreadMessages);
+          useStore.getState().setBotPresets(data.botPresets);
           useStore.getState().setHasApiKey(data.hasApiKey);
+          useStore.getState().setOwnPicture(data.ownPicture);
+          applyTheme(data.theme);
+          break;
+
+        case MessageTypes.ResponseAvatarChanged:
+          useStore.getState().changeAvatar(data.playerID, data.avatar);
+          // Ein Pfad ist immer das zuletzt hochgeladene Bild
+          if (data.playerID === useStore.getState().player.id && data.avatar.startsWith('/')) {
+            useStore.getState().setOwnPicture(data.avatar);
+          }
           break;
 
         case MessageTypes.ResponseLobbyList:
@@ -158,7 +169,8 @@ export function useWebSocket() {
           break;
 
         case MessageTypes.ResponseJoinLobbyFailed:
-          toast(data.message || 'Failed to join lobby');
+          if (data.wrongPassword) useStore.getState().setFormError('joinPassword', data.message);
+          else toast(data.message || 'Failed to join lobby');
           break;
 
         case MessageTypes.ResponseLobbyUpdated: {
@@ -188,12 +200,18 @@ export function useWebSocket() {
             toast(`${p.name} joined the lobby`);
           });
 
+          if (newLobby.adminID !== prevLobby.adminID) {
+            const admin = newLobby.players.find((p: Player) => p.id === newLobby.adminID);
+            toast(newLobby.adminID === store.player.id ? 'You are now the lobby admin' : `${admin?.name} is now the lobby admin`);
+          }
+
           store.setLobby(newLobby);
           break;
         }
 
         case MessageTypes.ResponseLobbyLeft:
           useStore.getState().resetLobbyState(Page.MainMenu);
+          if (data.message) toast(data.message);
           break;
 
         case MessageTypes.ResponsePendingFriendRequests: {
@@ -208,46 +226,31 @@ export function useWebSocket() {
           useStore.getState().setFriendsList(data.friendsList);
           break;
 
+        case MessageTypes.ResponsePrivateChat:
+          useStore.getState().setPrivateChat(data.friendID, data.messages);
+          break;
+
+        case MessageTypes.ResponsePrivateMessage:
+          useStore.getState().addPrivateMessage(data.friendID, data.message);
+          if (data.message.senderID === data.friendID) showFriendTyping(data.friendID, false);
+          break;
+
+        case MessageTypes.ResponseFriendTyping:
+          showFriendTyping(data.friendID, data.isTyping);
+          break;
+
         case MessageTypes.ResponseFriendRequestSent:
-          toast(data.message);
+          if (data.success) toast(data.message);
+          else useStore.getState().setFormError('friendName', data.message);
           break;
 
         case MessageTypes.ResponseFriendRequestReceived: {
-          const request = { id: data.player.id, name: data.player.name };
-          useStore.getState().addPendingFriendRequest(request);
+          useStore.getState().addPendingFriendRequest(data.player);
 
-          const toastID = `friend-request-${data.player.id}`;
-
-          toast.custom( //TODO: extract to its own file
-            () => (
-              <div className="flex flex-col gap-2 bg-white border border-gray-200 rounded-xl shadow-lg px-4 py-3 min-w-[280px]">
-                <p className="text-sm text-gray-800">
-                  <strong>{data.player.name}</strong> sent you a friend request
-                </p>
-                <div className="flex gap-2">
-                  <button
-                    onClick={() => {
-                      acceptFriendRequest(data.player.id, true);
-                      toast.dismiss(toastID);
-                    }}
-                    className="flex-1 bg-green-500 hover:bg-green-600 text-white text-sm font-medium px-3 py-1.5 rounded-lg transition"
-                  >
-                    Accept
-                  </button>
-                  <button
-                    onClick={() => {
-                      acceptFriendRequest(data.player.id, false);
-                      toast.dismiss(toastID);
-                    }}
-                    className="flex-1 bg-gray-100 hover:bg-gray-200 text-gray-700 text-sm font-medium px-3 py-1.5 rounded-lg transition"
-                  >
-                    Decline
-                  </button>
-                </div>
-              </div>
-            ),
-            { id: toastID, duration: Infinity }
-          );
+          // Beantwortet wird in der Seitenleiste
+          toast(<span><strong>{data.player.name}</strong> sent you a friend request</span>, {
+            id: `friend-request-${data.player.id}`,
+          });
           break;
         }
 
@@ -270,38 +273,9 @@ export function useWebSocket() {
           };
           useStore.getState().addInvite(invite);
 
-          const toastID = `invite-${data.lobbyID}`;
-
-          toast.custom( //TODO: extract to its own file
-            () => (
-              <div className="flex flex-col gap-2 bg-white border border-gray-200 rounded-xl shadow-lg px-4 py-3 min-w-[280px]">
-                <p className="text-sm text-gray-800">
-                  <strong>{data.inviterName}</strong> invited you to <strong>{data.lobbyName}</strong>
-                </p>
-                <div className="flex gap-2">
-                  <button
-                    onClick={() => {
-                      joinLobbyRef.current(data.lobbyID, '');
-                      toast.dismiss(toastID);
-                    }}
-                    className="flex-1 bg-blue-500 hover:bg-blue-600 text-white text-sm font-medium px-3 py-1.5 rounded-lg transition"
-                  >
-                    Join
-                  </button>
-                  <button
-                    onClick={() => {
-                      declineInviteRef.current(data.lobbyID);
-                      toast.dismiss(toastID);
-                    }}
-                    className="flex-1 bg-gray-100 hover:bg-gray-200 text-gray-700 text-sm font-medium px-3 py-1.5 rounded-lg transition"
-                  >
-                    Decline
-                  </button>
-                </div>
-              </div>
-            ),
-            { id: toastID, duration: 4000 }
-          );
+          toast(<span><strong>{data.inviterName}</strong> invited you to <strong>{data.lobbyName}</strong></span>, {
+            id: `invite-${data.lobbyID}`,
+          });
           break;
         }
 
@@ -361,11 +335,12 @@ export function useWebSocket() {
 
         case MessageTypes.ResponseAPIKeyStatus:
           useStore.getState().setHasApiKey(data.hasApiKey);
-          toast(data.hasApiKey ? 'API key saved' : 'API key removed');
+          if (data.error) useStore.getState().setFormError('apiKey', data.error);
+          else toast(data.hasApiKey ? 'API key saved' : 'API key removed');
           break;
 
         case MessageTypes.ResponseBotKeyMissing:
-          toast('Bots can\'t answer you yet: add your Gemini API key under Settings', { id: 'bot-key-missing' });
+          toast('Bots can\'t answer you yet: add your Gemini API key in the settings', { id: 'bot-key-missing' });
           break;
 
         case MessageTypes.ResponseError:
@@ -409,17 +384,43 @@ export function useWebSocket() {
     };
   };
 
-  const sendMessage = (msg: ClientMessage) => {
+  const sendMessage = useCallback((msg: ClientMessage) => {
     if (ws.current && ws.current.readyState === WebSocket.OPEN) {
       ws.current.send(JSON.stringify(msg));
-    } else {
-      console.error('WebSocket is not connected');
-      toast('Not connected, please wait a moment');
+      return true;
     }
-  };
+    console.error('WebSocket is not connected');
+    toast('Not connected, please wait a moment');
+    return false;
+  }, []);
 
-  const createLobby = (lobbyName: string, maxPlayers: number, isPrivate: boolean, password: string) =>
-    sendMessage({ type: MessageTypes.RequestCreateLobby, lobbyName, maxPlayers, isPrivate, password });
+  const createLobby = ({ name, ...settings }: LobbySettings) =>
+    sendMessage({ type: MessageTypes.RequestCreateLobby, lobbyName: name, ...settings });
+
+  const updateLobby = (lobbyID: string, { name, ...settings }: LobbySettings) =>
+    sendMessage({ type: MessageTypes.RequestUpdateLobby, lobbyID, lobbyName: name, ...settings });
+
+  const kickPlayer = (lobbyID: string, targetID: string) =>
+    sendMessage({ type: MessageTypes.RequestKickPlayer, lobbyID, targetID });
+
+  const transferAdmin = (lobbyID: string, targetID: string) =>
+    sendMessage({ type: MessageTypes.RequestTransferAdmin, lobbyID, targetID });
+
+  const sendPrivateMessage = (friendID: string, content: string) =>
+    sendMessage({ type: MessageTypes.RequestSendPrivateMessage, friendID, content });
+
+  const openPrivateChat = useCallback((friendID: string) => {
+    sendMessage({ type: MessageTypes.RequestOpenPrivateChat, friendID });
+  }, [sendMessage]);
+
+  const sendPrivateTyping = useCallback((friendID: string, isTyping: boolean) => {
+    sendMessage({ type: MessageTypes.RequestPrivateTyping, friendID, isTyping });
+  }, [sendMessage]);
+
+  const readPrivateChat = useCallback((friendID: string) => {
+    useStore.getState().markChatRead(friendID);
+    sendMessage({ type: MessageTypes.RequestReadPrivateChat, friendID });
+  }, [sendMessage]);
 
   const joinLobby = (lobbyID: string, password: string) =>
     sendMessage({ type: MessageTypes.RequestJoinLobby, lobbyID, password });
@@ -466,37 +467,23 @@ export function useWebSocket() {
   const setApiKey = (apiKey: string) =>
     sendMessage({ type: MessageTypes.RequestSetAPIKey, apiKey });
 
+  const setAvatar = (avatar: string) =>
+    sendMessage({ type: MessageTypes.RequestSetAvatar, avatar });
+
+  // Beim Ziehen im Farbwähler ändert sich die Farbe dauernd, gespeichert wird erst die letzte
+  const setTheme = (theme: Theme) => {
+    applyTheme(theme);
+    window.clearTimeout(themeTimer.current);
+    themeTimer.current = window.setTimeout(
+      () => sendMessage({ type: MessageTypes.RequestSetTheme, theme }), 300,
+    );
+  };
+
   const shareApiKey = (lobbyID: string, enabled: boolean) =>
     sendMessage({ type: MessageTypes.RequestShareAPIKey, lobbyID, enabled });
 
-  const createCustomBot = (
-    lobbyID: string,
-    archetypeId: string,
-    energy: number,
-    tilt: number,
-    chaos: number,
-    humor: number,
-    usesEmojis: boolean,
-    usesGamingSlang: boolean,
-    usesMemes: boolean,
-    asksQuestions: boolean,
-  ) =>
-    sendMessage({
-      type: MessageTypes.RequestCreateCustomBot,
-      lobbyId: lobbyID,
-      archetypeId,
-      energy,
-      tilt,
-      chaos,
-      humor,
-      usesEmojis,
-      usesGamingSlang,
-      usesMemes,
-      asksQuestions,
-    });
-  // Keep refs in sync so toast buttons always call the latest version
-  joinLobbyRef.current = joinLobby;
-  declineInviteRef.current = declineInvite;
+  const createCustomBot = (lobbyID: string, config: CustomBotConfig) =>
+    sendMessage({ type: MessageTypes.RequestCreateCustomBot, lobbyId: lobbyID, ...config });
 
   const logout = async () => {
     // Nur der Server kann die Cookies löschen und die Sitzung beenden
@@ -506,6 +493,7 @@ export function useWebSocket() {
       return;
     }
     window.clearTimeout(reconnectTimer.current);
+    window.clearTimeout(themeTimer.current);
     if (ws.current) {
       ws.current.onopen = null;
       ws.current.onmessage = null;
@@ -560,6 +548,15 @@ export function useWebSocket() {
     stoppedTyping,
     createCustomBot,
     setApiKey,
+    setAvatar,
+    setTheme,
     shareApiKey,
+    updateLobby,
+    kickPlayer,
+    transferAdmin,
+    sendPrivateMessage,
+    openPrivateChat,
+    readPrivateChat,
+    sendPrivateTyping,
   };
 }

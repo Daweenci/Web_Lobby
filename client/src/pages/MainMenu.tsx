@@ -1,104 +1,126 @@
 // MainMenu.tsx
 import { Button } from '@/components/ui/button';
 import { useState } from 'react';
+import { Dices, Lock, Plus, Users } from 'lucide-react';
 import { CreateLobbyModal } from './CreateLobbyModal';
 import { JoinPasswordModal } from './JoinPasswordModal';
 import { toast } from 'sonner';
+import { resolveAvatar } from '@/avatars';
+import { Avatar } from '@/components/Avatar';
+import { cn } from '@/lib/utils';
 import { useStore } from '@/store';
+import type { broadcastedLobby, LobbySettings } from '@/structs';
 
 type MainMenuProps = {
-  createLobby: (name: string, maxPlayers: number, isPrivate: boolean, password: string) => void;
+  createLobby: (settings: LobbySettings) => void;
   joinLobby: (id: string, joinPassword: string) => void;
 };
 
-export function MainMenu({
-  createLobby,
-  joinLobby,
-}: MainMenuProps) {
+const occupiedSeats = (lobby: broadcastedLobby) => (lobby.players?.length ?? 0) + (lobby.bots?.length ?? 0);
+
+export function MainMenu({ createLobby, joinLobby }: MainMenuProps) {
   const lobbies = useStore((state) => (state.broadcastedLobbies));
   const [showCreateModal, setShowCreateModal] = useState(false);
-  const [showJoinModal, setShowJoinModal] = useState(false);
-  const [selectedLobbyId, setSelectedLobbyId] = useState('');
+  const [selectedLobbyId, setSelectedLobbyId] = useState<string | null>(null);
 
-  const handleJoinLobby = (lobbyID: string, password: string) => {
-    joinLobby(lobbyID, password);
-  };
-
-  const handleCreateLobby = (name: string, maxPlayers: number, isPrivate: boolean, password: string) => {
-    createLobby(name, maxPlayers, isPrivate, password);
-  };
-
-  const joinLobbyAccess = (id: string) => {
-    for (const lobby of lobbies) {
-      if (lobby.id === id) {
-        const totalOccupied = (lobby.players?.length ?? 0) + (lobby.bots?.length ?? 0);
-        if (totalOccupied >= lobby.maxPlayers) {
-          toast('This lobby is full!');
-          return;
-        }
-        if (lobby.isPrivate) {
-          setSelectedLobbyId(lobby.id);
-          setShowJoinModal(true);
-        } else {
-          joinLobby(id, '');
-        }
-        break;
-      }
-    }
+  const handleSelect = (lobby: broadcastedLobby) => {
+    if (occupiedSeats(lobby) >= lobby.maxPlayers) toast('This lobby is full!');
+    else if (lobby.isPrivate) setSelectedLobbyId(lobby.id);
+    else joinLobby(lobby.id, '');
   };
 
   return (
-    <div>
-      <div className="relative px-6 py-4">
-        <h1 className="text-4xl font-bold text-center">Main Menu</h1>
+    <>
+      <header className="flex h-14 shrink-0 items-center justify-between gap-4 border-b px-4 md:px-6">
+        <h1 className="text-lg font-bold">Lobbies</h1>
+        <Button onClick={() => setShowCreateModal(true)}><Plus /> Create lobby</Button>
+      </header>
+
+      <div className="flex-1 overflow-y-auto p-4 md:p-6">
+        {lobbies.length === 0 ? (
+          <div className="flex h-full flex-col items-center justify-center gap-3 text-center">
+            <Dices className="size-14 text-muted-foreground" strokeWidth={1.5} />
+            <p className="text-xl font-bold">Nobody is playing yet</p>
+            <p className="text-muted-foreground">Open a lobby, then invite friends or fill the seats with bots.</p>
+          </div>
+        ) : (
+          <div className="grid grid-cols-[repeat(auto-fill,minmax(min(19rem,100%),1fr))] gap-4">
+            {lobbies.map((lobby) => (
+              <LobbyCard key={lobby.id} lobby={lobby} onSelect={() => handleSelect(lobby)} />
+            ))}
+          </div>
+        )}
       </div>
 
-      <div id="existingLobbies" className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-6 gap-4 px-6">
-        {lobbies?.map((lobby) => {
-          const totalOccupied = (lobby.players?.length ?? 0) + (lobby.bots?.length ?? 0);
-          return (
-            <div
-              key={lobby.id}
-              onClick={() => joinLobbyAccess(lobby.id)}
-              className="p-4 border rounded shadow bg-white hover:shadow-md transition cursor-pointer"
-            >
-              <h3 className="text-lg font-semibold mb-2">{lobby.name}</h3>
-              <p>Players <strong>({totalOccupied}/{lobby.maxPlayers})</strong>:</p>
-              <ul className="list-disc pl-5 mb-2">
-                {lobby.players?.map((player, index) => (
-                  <li key={index}>{player.name}</li>
-                ))}
-                {lobby.bots?.map((bot, index) => (
-                  <li key={'bot-' + index}>{bot.name}</li>
-                ))}
-              </ul>
-              <p>{lobby.isPrivate ? '🔒 Private' : '🌐 Public'}</p>
-            </div>
+      {showCreateModal && (
+        <CreateLobbyModal onClose={() => setShowCreateModal(false)} onCreateLobby={createLobby} />
+      )}
+      {selectedLobbyId && (
+        <JoinPasswordModal
+          onClose={() => setSelectedLobbyId(null)}
+          onJoinLobby={(password) => joinLobby(selectedLobbyId, password)}
+        />
+      )}
+    </>
+  );
+}
+
+function LobbyCard({ lobby, onSelect }: { lobby: broadcastedLobby; onSelect: () => void }) {
+  const occupied = occupiedSeats(lobby);
+  const isFull = occupied >= lobby.maxPlayers;
+  const host = lobby.players?.find((p) => p.id === lobby.adminID)?.name;
+  const members = [
+    ...(lobby.players ?? []).map((p) => ({ ...p, avatar: resolveAvatar(p.id, p.avatar) })),
+    ...(lobby.bots ?? []),
+  ];
+
+  return (
+    <button
+      onClick={onSelect}
+      className="group flex flex-col overflow-hidden rounded-xl border bg-card text-left outline-none transition hover:border-primary/60 focus-visible:ring-2 focus-visible:ring-ring"
+    >
+      <span className="flex w-full items-start gap-3 px-4 pt-3.5 pb-3">
+        <span className="min-w-0 flex-1 leading-snug">
+          <span className="flex items-center gap-1.5 text-base font-bold">
+            <span className="truncate">{lobby.name}</span>
+            {lobby.isPrivate && <Lock className="size-3.5 shrink-0 text-highlight" aria-label="Private" />}
+          </span>
+          {host && <span className="block truncate text-sm text-muted-foreground">Hosted by {host}</span>}
+        </span>
+        <span className="flex shrink-0 items-center gap-1.5 text-sm font-semibold tabular-nums text-muted-foreground">
+          <Users className="size-4" /> {occupied}/{lobby.maxPlayers}
+        </span>
+      </span>
+
+      <span className="grid w-full grow grid-cols-2 gap-1.5 px-4">
+        {Array.from({ length: lobby.maxPlayers }, (_, i) => {
+          const member = members[i];
+          return member ? (
+            <span key={member.id} className="flex min-w-0 items-center gap-2 rounded-md bg-accent px-2 py-1.5">
+              <Avatar avatar={member.avatar} name={member.name} className="size-7" />
+              <span className="truncate text-sm font-medium">{member.name}</span>
+            </span>
+          ) : (
+            <span key={i} className="flex items-center gap-2 rounded-md border border-dashed px-2 py-1.5 text-sm text-muted-foreground">
+              <span className="flex size-7 shrink-0 items-center justify-center"><Plus className="size-4" /></span>
+              Free
+            </span>
           );
         })}
-      </div>
+      </span>
 
-      <CreateLobbyModal
-        isOpen={showCreateModal}
-        onClose={() => setShowCreateModal(false)}
-        onCreateLobby={handleCreateLobby}
-      />
-
-      <JoinPasswordModal
-        isOpen={showJoinModal}
-        onClose={() => {
-          setShowJoinModal(false);
-          setSelectedLobbyId('');
-        }}
-        onJoinLobby={(password) => handleJoinLobby(selectedLobbyId, password)}
-      />
-
-      <Button
-        className="mb-4 text-xl p-6 fixed bottom-10 right-16 z-1"
-        onClick={() => setShowCreateModal(true)}
-      >
-        Create Lobby
-      </Button>
-    </div>
+      <span className="w-full p-4 pt-3">
+        <span
+          className={cn(
+            'flex h-9 w-full items-center justify-center rounded-md text-sm font-semibold transition',
+            isFull
+              ? 'text-muted-foreground'
+              : 'bg-primary/15 text-soft-foreground group-hover:bg-primary group-hover:text-primary-foreground',
+          )}
+        >
+          {isFull ? 'Full' : lobby.isPrivate ? 'Join with password' : 'Join'}
+        </span>
+      </span>
+    </button>
   );
 }

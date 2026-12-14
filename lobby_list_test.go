@@ -71,7 +71,7 @@ func TestChatHistoryIsLimited(t *testing.T) {
 	}
 	_, welcome := a.reconnect()
 	history := welcome["chatHistory"].([]any)
-	if len(history) != maxChatHistory || history[0].(map[string]any)["content"] != "5" {
+	if len(history) != maxShownChat || history[0].(map[string]any)["content"] != fmt.Sprint(maxChatHistory+5-maxShownChat) {
 		t.Errorf("%d messages, first one %v", len(history), history[0])
 	}
 }

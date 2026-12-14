@@ -11,7 +11,7 @@ export default defineConfig({
   // Server den Origin-Header mit dem Host vergleicht.
   server: {
     proxy: Object.fromEntries(
-      ['/login', '/register', '/auth', '/ws'].map((path) => [
+      ['/login', '/register', '/auth', '/pictures', '/ws'].map((path) => [
         path,
         { target: 'http://localhost:4000', changeOrigin: false, ws: path === '/ws' },
       ]),

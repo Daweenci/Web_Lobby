@@ -1,52 +1,34 @@
-// JoinPasswordModal.tsx
 import { Button } from '@/components/ui/button';
-import { Label } from '@/components/ui/label';
-import React, { useState, useEffect } from 'react';
+import { TextField } from '@/components/ui/field';
+import { Modal } from '@/components/ui/modal';
+import { useCheckedInput } from '@/useCheckedInput';
 
 type JoinPasswordModalProps = {
-  isOpen: boolean;
   onClose: () => void;
   onJoinLobby: (password: string) => void;
 };
 
-export function JoinPasswordModal({ isOpen, onClose, onJoinLobby }: JoinPasswordModalProps) {
-  const [password, setPassword] = useState('');
-
-  // Reset password when modal closes
-  useEffect(() => {
-    if (!isOpen) {
-      setPassword('');
-    }
-  }, [isOpen]);
-
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    onJoinLobby(password);
-  };
-
-  if (!isOpen) return null;
+export function JoinPasswordModal({ onClose, onJoinLobby }: JoinPasswordModalProps) {
+  const { value, error, onChange, submit } = useCheckedInput('joinPassword');
 
   return (
-    <div className="fixed inset-0 flex items-center justify-center bg-white/80 z-10">
-      <div className="flex flex-col p-6 border rounded shadow-lg bg-white">
-        <form onSubmit={handleSubmit} className="flex flex-col gap-2">
-          <div>
-            <Label>Password:</Label>
-            <input
-              type="text"
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder="Enter password"
-              value={password}
-              className="border p-2 w-full"
-              autoFocus
-            />
-          </div>
-          <div className="flex justify-between gap-2 py-2">
-            <Button type="button" onClick={onClose}>Cancel</Button>
-            <Button type="submit">Join</Button>
-          </div>
-        </form>
-      </div>
-    </div>
+    <Modal title="This lobby is private" onClose={onClose}>
+      <form onSubmit={(e) => { e.preventDefault(); submit(onJoinLobby); }} className="flex flex-col gap-4">
+        <TextField
+          type="text"
+          autoComplete="off"
+          value={value}
+          error={error}
+          onChange={onChange}
+          placeholder="Lobby password"
+          aria-label="Lobby password"
+          autoFocus
+        />
+        <div className="flex justify-end gap-2">
+          <Button type="button" variant="soft" onClick={onClose}>Cancel</Button>
+          <Button type="submit">Join</Button>
+        </div>
+      </form>
+    </Modal>
   );
 }

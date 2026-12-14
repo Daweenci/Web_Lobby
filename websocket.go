@@ -64,7 +64,7 @@ func handleWebSocket(w http.ResponseWriter, r *http.Request) {
 	extendDeadline("")
 	conn.SetPongHandler(extendDeadline)
 
-	player := newPlayer(dbPlayer.ID, dbPlayer.Username, sessionID, conn)
+	player := newPlayer(dbPlayer, sessionID, conn)
 	go player.writePump()
 	activatePlayer(player)
 
@@ -77,15 +77,16 @@ func handleWebSocket(w http.ResponseWriter, r *http.Request) {
 	}()
 
 	welcomePlayer(player, WelcomeResponse{
-		BaseResponse: newBaseResponse(ResponseWelcome),
-		Player: PlayerDTO{
-			ID:   player.ID,
-			Name: player.Name,
-		},
+		BaseResponse:          newBaseResponse(ResponseWelcome),
+		Player:                player.toDTO(),
 		Message:               "Welcome back, " + player.Name + "!",
 		PendingFriendRequests: getPendingFriendRequests(player.ID),
 		FriendsList:           getFriendsWithOnlineStatus(player.ID),
 		HasAPIKey:             getAPIKey(player.ID) != "",
+		OwnPicture:            getOwnPicture(player.ID),
+		Theme:                 getTheme(player.ID),
+		UnreadMessages:        getUnreadCounts(player.ID),
+		BotPresets:            botPresets(),
 	})
 	log.Printf("Player %s connected and authenticated", player.ID)
 	pingAllFriendsOnlineStatusHandler(player.ID, true) //isOnline = true
@@ -259,6 +260,22 @@ func handleWebSocket(w http.ResponseWriter, r *http.Request) {
 			}
 			setAPIKeyHandler(player, msg)
 
+		case RequestSetAvatar:
+			var msg SetAvatarRequest
+			if err := json.Unmarshal(msgBytes, &msg); err != nil {
+				sendErrorToPlayer(player, "Invalid set_avatar message")
+				continue
+			}
+			setAvatarHandler(player, msg)
+
+		case RequestSetTheme:
+			var msg SetThemeRequest
+			if err := json.Unmarshal(msgBytes, &msg); err != nil {
+				sendErrorToPlayer(player, "Invalid set_theme message")
+				continue
+			}
+			setThemeHandler(player, msg)
+
 		case RequestShareAPIKey:
 			var msg ShareAPIKeyRequest
 			if err := json.Unmarshal(msgBytes, &msg); err != nil {
@@ -266,6 +283,62 @@ func handleWebSocket(w http.ResponseWriter, r *http.Request) {
 				continue
 			}
 			shareAPIKeyHandler(player, msg)
+
+		case RequestUpdateLobby:
+			var msg UpdateLobbyRequest
+			if err := json.Unmarshal(msgBytes, &msg); err != nil {
+				sendErrorToPlayer(player, "Invalid message format")
+				continue
+			}
+			updateLobbyHandler(player, msg)
+
+		case RequestKickPlayer:
+			var msg LobbyMemberRequest
+			if err := json.Unmarshal(msgBytes, &msg); err != nil {
+				sendErrorToPlayer(player, "Invalid message format")
+				continue
+			}
+			kickPlayerHandler(player, msg)
+
+		case RequestTransferAdmin:
+			var msg LobbyMemberRequest
+			if err := json.Unmarshal(msgBytes, &msg); err != nil {
+				sendErrorToPlayer(player, "Invalid message format")
+				continue
+			}
+			transferAdminHandler(player, msg)
+
+		case RequestSendPrivateMessage:
+			var msg SendPrivateMessageRequest
+			if err := json.Unmarshal(msgBytes, &msg); err != nil {
+				sendErrorToPlayer(player, "Invalid message format")
+				continue
+			}
+			sendPrivateMessageHandler(player, msg)
+
+		case RequestOpenPrivateChat:
+			var msg PrivateChatRequest
+			if err := json.Unmarshal(msgBytes, &msg); err != nil {
+				sendErrorToPlayer(player, "Invalid message format")
+				continue
+			}
+			openPrivateChatHandler(player, msg)
+
+		case RequestReadPrivateChat:
+			var msg PrivateChatRequest
+			if err := json.Unmarshal(msgBytes, &msg); err != nil {
+				sendErrorToPlayer(player, "Invalid message format")
+				continue
+			}
+			readPrivateChatHandler(player, msg)
+
+		case RequestPrivateTyping:
+			var msg PrivateTypingRequest
+			if err := json.Unmarshal(msgBytes, &msg); err != nil {
+				sendErrorToPlayer(player, "Invalid message format")
+				continue
+			}
+			privateTypingHandler(player, msg)
 
 		default:
 			sendErrorToPlayer(player, "Unknown message type")

@@ -11,6 +11,20 @@ CREATE TABLE IF NOT EXISTS players (
     last_login TIMESTAMPTZ
 );
 
+ALTER TABLE players ADD COLUMN IF NOT EXISTS avatar TEXT NOT NULL DEFAULT '';
+ALTER TABLE players ADD COLUMN IF NOT EXISTS theme TEXT NOT NULL DEFAULT '';
+ALTER TABLE players ADD COLUMN IF NOT EXISTS accent_color TEXT NOT NULL DEFAULT '';
+
+
+-- Höchstens ein hochgeladenes Bild pro Spieler
+CREATE TABLE IF NOT EXISTS player_pictures (
+    player_id TEXT PRIMARY KEY,
+    id TEXT UNIQUE NOT NULL,
+    image BYTEA NOT NULL,
+
+    FOREIGN KEY (player_id) REFERENCES players(id)
+);
+
 
 CREATE TABLE IF NOT EXISTS friend_requests (
     sender_id TEXT NOT NULL,
@@ -67,6 +81,11 @@ CREATE TABLE IF NOT EXISTS messages (
 );
 
 CREATE INDEX IF NOT EXISTS idx_messages_chat ON messages(first_player_id, second_player_id, created_at);
+
+-- Vom Empfänger gelesen. Für die Zahl der ungelesenen Nachrichten beim Anmelden
+ALTER TABLE messages ADD COLUMN IF NOT EXISTS is_read BOOLEAN NOT NULL DEFAULT false;
+CREATE INDEX IF NOT EXISTS idx_messages_unread_first ON messages(first_player_id) WHERE NOT is_read;
+CREATE INDEX IF NOT EXISTS idx_messages_unread_second ON messages(second_player_id) WHERE NOT is_read;
 
 
 CREATE TABLE IF NOT EXISTS bot_friends (

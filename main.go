@@ -20,6 +20,8 @@ func newMux() *http.ServeMux {
 	mux.HandleFunc("POST /register", requireSameOrigin(handleRegister))
 	mux.HandleFunc("POST /auth/refresh", requireSameOrigin(handleRefresh))
 	mux.HandleFunc("POST /auth/logout", requireSameOrigin(handleLogout))
+	mux.HandleFunc("POST /pictures", requireSameOrigin(handleUploadPicture))
+	mux.HandleFunc("GET /pictures/{id}", servePicture)
 	mux.HandleFunc("GET /ws", handleWebSocket)
 	mux.HandleFunc("GET /", serveClient)
 	return mux

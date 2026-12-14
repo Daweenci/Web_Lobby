@@ -5,11 +5,14 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 )
 
 var geminiCalls = make(chan string, 100) // Keys, mit denen Antworten erzeugt wurden
+
+var busyLeft atomic.Int32 // so oft ist Gemini für "key-busy" noch überlastet
 
 // fakeGemini kennt nur Keys, die mit "key-" beginnen. "key-empty" hat kein Guthaben.
 func fakeGemini(w http.ResponseWriter, r *http.Request) {
@@ -22,9 +25,12 @@ func fakeGemini(w http.ResponseWriter, r *http.Request) {
 	case generate && key == "key-empty":
 		w.WriteHeader(http.StatusTooManyRequests)
 		fmt.Fprint(w, `{"error":{"message":"quota exceeded"}}`)
+	case generate && key == "key-busy" && busyLeft.Add(-1) >= 0:
+		w.WriteHeader(http.StatusServiceUnavailable)
+		fmt.Fprint(w, `{"error":{"message":"high demand"}}`)
 	case generate:
 		geminiCalls <- key
-		fmt.Fprint(w, `{"candidates":[{"content":{"parts":[{"text":"ok"}]}}]}`)
+		fmt.Fprint(w, fakeScript(r, key))
 	default:
 		fmt.Fprint(w, `{"models":[]}`)
 	}
@@ -84,7 +90,7 @@ func (c *client) expectNoKey(lobbyID string) {
 func TestAPIKeyIsCheckedAndEncrypted(t *testing.T) {
 	a := newUser(t)
 	a.send("set_api_key", message{"apiKey": "falsch"})
-	if msg := a.expect("error")["error"].(string); !strings.Contains(msg, "rejected") {
+	if msg := a.expect("api_key_status")["error"].(string); !strings.Contains(msg, "rejected") {
 		t.Errorf("got %q", msg)
 	}
 	if getAPIKey(a.id) != "" {
@@ -113,7 +119,7 @@ func TestAPIKeyIsCheckedAndEncrypted(t *testing.T) {
 		t.Errorf("got key %q after replacing it", got)
 	}
 	a.send("set_api_key", message{"apiKey": "falsch"})
-	a.expect("error")
+	a.expect("api_key_status")
 	if got := getAPIKey(a.id); got != "key-neu" {
 		t.Errorf("rejected key replaced the working one, got %q", got)
 	}

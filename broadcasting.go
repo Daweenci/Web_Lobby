@@ -95,7 +95,7 @@ func broadcastTyping(lobby *Lobby, playerID string, playerName string, isTyping 
 func broadcastBotJoined(lobby *Lobby, bot *Bot) {
 	broadcastToLobbyPlayers(lobby, BotJoinedResponse{
 		BaseResponse: newBaseResponse(ResponseBotJoined),
-		Bot:          BotDTO{ID: bot.ID, Name: bot.Name},
+		Bot:          bot.toDTO(),
 	})
 }
 

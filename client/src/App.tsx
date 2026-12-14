@@ -1,3 +1,5 @@
+import { useEffect, useState, type CSSProperties } from 'react';
+import { Menu } from 'lucide-react';
 import { MainMenu } from './pages/MainMenu';
 import { LobbyScreen } from './pages/LobbyScreen';
 import { Page } from './structs';
@@ -6,13 +8,32 @@ import { Toaster } from 'sonner';
 import { Auth } from './pages/Auth';
 import { useStore } from './store';
 import type { CustomBotConfig } from './structs';
-import { UserProfile } from '@/components/UserProfile';
+import { Sidebar } from '@/components/Sidebar';
+import { ProfileModal } from '@/components/ProfileModal';
+import { SettingsModal } from '@/components/SettingsModal';
 import { PrivateChat } from '@/components/PrivateChat';
+import { CountBadge } from '@/components/CountBadge';
+
+// So breit wie die Mitspieler-Spalte, damit Meldungen nie das Chatfeld verdecken
+const TOAST_STYLE = {
+  '--width': '16rem',
+  '--normal-bg': 'var(--popover)',
+  '--normal-text': 'var(--foreground)',
+  '--normal-border': 'var(--border)',
+  fontFamily: 'inherit',
+} as CSSProperties;
 
 export function App() {
 
   const lobby = useStore((state) => (state.lobby));
   const currentPage = useStore((state) => (state.currentPage));
+  const notifications = useStore((state) =>
+    state.pendingFriendRequests.length + state.pendingInvites.length
+    + Object.values(state.unreadMessages).reduce((sum, count) => sum + count, 0));
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [openModal, setOpenModal] = useState<'profile' | 'settings' | null>(null);
+  const [chatFriendID, setChatFriendID] = useState<string | null>(null);
+  const chatFriend = useStore((state) => state.friendsList.find((f) => f.id === chatFriendID));
   const {
     connect,
     createLobby,
@@ -33,63 +54,73 @@ export function App() {
     stoppedTyping,
     createCustomBot,
     setApiKey,
+    setAvatar,
+    setTheme,
     shareApiKey,
+    updateLobby,
+    kickPlayer,
+    transferAdmin,
+    sendPrivateMessage,
+    openPrivateChat,
+    readPrivateChat,
+    sendPrivateTyping,
   } = useWebSocket();
 
   const handleConnectWebSocket = (isNewPlayer = false) => { connect(isNewPlayer); };
-  const handleCreateLobby = (name: string, max: number, priv: boolean, pass: string) => createLobby(name, max, priv, pass);
   const handleStartGame = () => startGame(lobby.id);
   const handleCancelGame = () => cancelGame(lobby.id);
   const handleLeaveLobby = () => leaveLobby(lobby.id);
-  const handleJoinLobby = (lobbyID: string, lobbyPassword: string) => joinLobby(lobbyID, lobbyPassword);
-  const handleRemoveFriend = (friendID: string) => removeFriend(friendID);
-  const handleInviteToLobby = (friendID: string) => inviteToLobby(lobby.id, friendID);
-  const handleDeclineInvite = (lobbyID: string) => declineInvite(lobbyID);
   const handleAddBotToLobby = () => addBotToLobby(lobby.id);
   const handleRemoveBotFromLobby = (botID: string) => removeBotFromLobby(lobby.id, botID);
   const handleSendLobbyChatMessage = (content: string) => sendLobbyChatMessage(lobby.id, content);
   const handleStartedTyping = () => startedTyping(lobby.id);
   const handleStoppedTyping = () => stoppedTyping(lobby.id);
-  const handleCreateCustomBot = (cfg: CustomBotConfig) =>
-  createCustomBot(lobby.id, cfg.archetypeId, cfg.energy, cfg.tilt, cfg.chaos, cfg.humor,
-    cfg.usesEmojis, cfg.usesGamingSlang, cfg.usesMemes, cfg.asksQuestions);
+  const handleCreateCustomBot = (config: CustomBotConfig) => createCustomBot(lobby.id, config);
+
+  // Wer den Platz wechselt, will das Menü auf dem Handy nicht mehr sehen. Und nach
+  // dem Logout darf der Nächste nichts davon offen vorfinden
+  useEffect(() => {
+    setMenuOpen(false);
+    if (currentPage !== Page.Auth) return;
+    setOpenModal(null);
+    setChatFriendID(null);
+  }, [currentPage]);
+
   return (
     <>
-      <Toaster />
-      {currentPage !== Page.Auth && (
-        <>
-          <div className="absolute top-4 right-6 z-50">
-            <UserProfile
-              onLogout={logout}
-              onAddFriend={addFriend}
-              onAcceptFriendRequest={acceptFriendRequest}
-              onDeclineInvite={handleDeclineInvite}
-              onJoinLobby={(lobbyID) => joinLobby(lobbyID, '')}
-              onRemoveFriend={(friendID) => handleRemoveFriend(friendID)}
-              onSetApiKey={setApiKey}
-            />
-          </div>
-          <PrivateChat />
-      </>
-      )}
-      {(() => {
-        switch (currentPage) {
-          case Page.Auth:
-            return <Auth connectWebSocket={handleConnectWebSocket} />;
-          case Page.MainMenu:
-            return (
-              <MainMenu
-                createLobby={handleCreateLobby}
-                joinLobby={handleJoinLobby}
-              />
-            );
-          case Page.InLobby:
-            return (
+      <Toaster style={TOAST_STYLE} mobileOffset={{ bottom: 80 }} />
+      {currentPage === Page.Auth ? (
+        <Auth connectWebSocket={handleConnectWebSocket} />
+      ) : (
+        <div className="flex h-dvh">
+          <Sidebar
+            open={menuOpen}
+            onClose={() => setMenuOpen(false)}
+            activeFriendID={chatFriendID}
+            onOpenChat={(friendID) => { setChatFriendID(friendID); setMenuOpen(false); }}
+            onOpenProfile={() => { setOpenModal('profile'); setMenuOpen(false); }}
+            onOpenSettings={() => { setOpenModal('settings'); setMenuOpen(false); }}
+            onLogout={logout}
+            onAddFriend={addFriend}
+            onAcceptFriendRequest={acceptFriendRequest}
+            onRemoveFriend={removeFriend}
+            onInviteToLobby={(friendID) => inviteToLobby(lobby.id, friendID)}
+            onJoinLobby={(lobbyID) => joinLobby(lobbyID, '')}
+            onDeclineInvite={declineInvite}
+          />
+          <main className="flex min-w-0 flex-1 flex-col">
+            <button
+              onClick={() => setMenuOpen(true)}
+              className="flex h-12 shrink-0 items-center gap-3 bg-sidebar px-4 font-bold md:hidden"
+            >
+              <Menu className="size-5" /> Web Lobby
+              <CountBadge count={notifications} label="notifications" />
+            </button>
+            {currentPage === Page.InLobby ? (
               <LobbyScreen
                 startGame={handleStartGame}
                 cancelGame={handleCancelGame}
                 leaveLobby={handleLeaveLobby}
-                inviteToLobby={handleInviteToLobby}
                 addBotToLobby={handleAddBotToLobby}
                 removeBotFromLobby={handleRemoveBotFromLobby}
                 sendLobbyChatMessage={handleSendLobbyChatMessage}
@@ -97,12 +128,37 @@ export function App() {
                 stoppedTyping={handleStoppedTyping}
                 createCustomBot={handleCreateCustomBot}
                 shareApiKey={(enabled) => shareApiKey(lobby.id, enabled)}
+                updateLobby={(settings) => updateLobby(lobby.id, settings)}
+                kickPlayer={(playerID) => kickPlayer(lobby.id, playerID)}
+                transferAdmin={(playerID) => transferAdmin(lobby.id, playerID)}
               />
-            );
-          default:
-            return null;
-        }
-      })()}
+            ) : (
+              <MainMenu createLobby={createLobby} joinLobby={joinLobby} />
+            )}
+          </main>
+          {chatFriend && (
+            <PrivateChat
+              key={chatFriend.id}
+              friend={chatFriend}
+              onClose={() => setChatFriendID(null)}
+              onLoad={openPrivateChat}
+              onRead={readPrivateChat}
+              onSend={sendPrivateMessage}
+              onTyping={sendPrivateTyping}
+            />
+          )}
+          {openModal === 'profile' && (
+            <ProfileModal onClose={() => setOpenModal(null)} onSetAvatar={setAvatar} />
+          )}
+          {openModal === 'settings' && (
+            <SettingsModal
+              onClose={() => setOpenModal(null)}
+              onSetTheme={setTheme}
+              onSetApiKey={setApiKey}
+            />
+          )}
+        </div>
+      )}
     </>
   );
 }
