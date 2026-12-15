@@ -1,0 +1,262 @@
+package main
+
+import (
+	"log"
+	"math/rand"
+	"slices"
+	"time"
+
+	"github.com/Daweenci/Web_Lobby/game"
+)
+
+// Hier treffen sich Lobby und Spiel: Die Regeln stehen im Paket game, das weder
+// Lobby noch Verbindungen kennt. Ein Spiel gehört zu seiner Lobby und wird wie sie
+// von lobby.Lock geschützt. Es lebt nur im Speicher, nach einem Neustart des
+// Servers sind die Spieler wieder in der Lobby.
+
+const gameTitle = "Rush Home" // Arbeitstitel
+
+// Variablen für die Tests
+var (
+	minMatchPlayers = game.MinSeats
+	matchConfig     = game.DefaultConfig
+	startDelay      = 3 * time.Second // so lange müssen alle bereit bleiben
+)
+
+type match struct {
+	game    *game.Game
+	players []MatchPlayerDTO  // in der Reihenfolge der Plätze
+	wake    chan struct{}     // der nächste Termin hat sich geändert
+	emoted  map[int]time.Time // letztes Emote je Platz
+}
+
+// canStart erwartet, dass der Aufrufer lobby.Lock hält. Alle in der Lobby müssen
+// bereit sein, freie Plätze stören nicht.
+func (lobby *Lobby) canStart() bool {
+	return lobby.match == nil && !lobby.Closed && len(lobby.Players)+len(lobby.Bots) >= minMatchPlayers &&
+		lobby.allPlayersReady() &&
+		!slices.ContainsFunc(lobby.Bots, func(b *Bot) bool { return !lobby.isReady(b.ID) })
+}
+
+// updateCountdown erwartet, dass der Aufrufer lobby.Lock hält. Der Countdown läuft,
+// solange alle bereit sind, und bricht ab, sobald es einer nicht mehr ist.
+func (lobby *Lobby) updateCountdown() {
+	if !lobby.canStart() {
+		if lobby.startTimer != nil {
+			lobby.startTimer.Stop()
+			lobby.startTimer = nil
+		}
+		return
+	}
+	if lobby.startTimer != nil {
+		return
+	}
+	lobby.startAt = time.Now().Add(startDelay)
+	var timer *time.Timer
+	timer = time.AfterFunc(startDelay, func() {
+		lobby.Lock.Lock()
+		defer lobby.Lock.Unlock()
+		if lobby.startTimer != timer {
+			return // im letzten Moment abgebrochen
+		}
+		lobby.startTimer = nil
+		if lobby.canStart() {
+			lobby.startMatch()
+		}
+	})
+	lobby.startTimer = timer
+}
+
+// startMatch erwartet, dass der Aufrufer lobby.Lock hält.
+func (lobby *Lobby) startMatch() {
+	m := &match{wake: make(chan struct{}, 1)}
+	var seats []game.Seat
+	for _, p := range lobby.Players {
+		seats = append(seats, game.Seat{ID: p.ID, Style: game.Style{Speed: 0.5, Temper: 0.5, Mistake: 0.3}})
+		m.players = append(m.players, MatchPlayerDTO{PlayerDTO: p.toDTO()})
+	}
+	for _, b := range lobby.Bots {
+		seats = append(seats, game.Seat{ID: b.ID, Auto: true, Style: b.Personality.gameStyle()})
+		m.players = append(m.players, MatchPlayerDTO{PlayerDTO: PlayerDTO{ID: b.ID, Name: b.Name, Avatar: b.Avatar}, IsBot: true})
+	}
+	// Wer wo sitzt, soll nicht davon abhängen, wer zuerst in der Lobby war
+	rand.Shuffle(len(seats), func(i, j int) {
+		seats[i], seats[j] = seats[j], seats[i]
+		m.players[i], m.players[j] = m.players[j], m.players[i]
+	})
+	m.game = game.New(matchConfig, seats, rand.New(rand.NewSource(rand.Int63())), time.Now())
+	lobby.match = m
+	for _, p := range lobby.Players {
+		lobby.sendMatch(p)
+	}
+	go lobby.runMatch(m)
+}
+
+// gameStyle macht aus den Reglern eines Bots (1 bis 5) seine Spielweise.
+func (p BotPersonality) gameStyle() game.Style {
+	share := func(level int) float64 { return float64(min(max(level, 1), 5)-1) / 4 }
+	return game.Style{Speed: share(p.EnergyLevel), Temper: share(p.TiltLevel), Mistake: share(p.ChaosLevel)}
+}
+
+// runMatch lässt die Zeit im Spiel laufen, bis es vorbei ist oder abgebrochen wird.
+func (lobby *Lobby) runMatch(m *match) {
+	broadcastLobbyUpdate(lobby)
+	publishLobby(lobby)
+	for {
+		lobby.Lock.Lock()
+		if lobby.match != m {
+			lobby.Lock.Unlock()
+			break
+		}
+		m.game.Advance(time.Now())
+		lobby.broadcastMatch(nil)
+		if m.game.Over() {
+			lobby.endMatch()
+			lobby.Lock.Unlock()
+			break
+		}
+		next, _ := m.game.NextEvent()
+		lobby.Lock.Unlock()
+
+		select {
+		case <-m.wake:
+		case <-time.After(time.Until(next)):
+		}
+	}
+	broadcastLobbyUpdate(lobby)
+	publishLobby(lobby)
+}
+
+// Alle folgenden Methoden von Lobby erwarten, dass der Aufrufer lobby.Lock hält.
+
+// endMatch räumt auf. Für die nächste Runde müssen alle wieder bereit sein.
+func (lobby *Lobby) endMatch() {
+	if lobby.match == nil {
+		return
+	}
+	lobby.match.poke()
+	lobby.match = nil
+	lobby.GameStart = nil
+}
+
+func (m *match) poke() {
+	select {
+	case m.wake <- struct{}{}:
+	default:
+	}
+}
+
+// setAutoplay: Ist ein Spieler weg, spielt der Computer für ihn weiter.
+func (lobby *Lobby) setAutoplay(playerID string, auto bool) {
+	m := lobby.match
+	if m == nil {
+		return
+	}
+	seat := m.game.SeatOf(playerID)
+	if seat < 0 {
+		return
+	}
+	m.game.Advance(time.Now())
+	m.game.SetAuto(seat, auto)
+	lobby.broadcastMatch([]game.Event{})
+	m.poke()
+}
+
+// sendMatch schickt einem Spieler den ganzen Stand samt Mitspielern, zum Beispiel
+// nach einem Neuladen.
+func (lobby *Lobby) sendMatch(player *Player) {
+	m := lobby.match
+	if m == nil {
+		return
+	}
+	m.game.Advance(time.Now())
+	lobby.broadcastMatch(nil)
+	sendResponse(player, GameUpdateResponse{
+		BaseResponse: newBaseResponse(ResponseGameUpdate),
+		State:        m.game.View(m.game.SeatOf(player.ID)),
+		Events:       []game.Event{},
+		Players:      m.players,
+	})
+}
+
+// broadcastMatch verschickt den Stand und was seit dem letzten Mal passiert ist.
+// Ohne Ereignisse passiert nur etwas, wenn der Aufrufer selbst eine Liste mitgibt.
+func (lobby *Lobby) broadcastMatch(events []game.Event) {
+	m := lobby.match
+	if taken := m.game.TakeEvents(); taken != nil {
+		events = taken
+	}
+	if events == nil {
+		return
+	}
+	lobby.botEmotes(events)
+	for _, p := range lobby.Players {
+		sendResponse(p, GameUpdateResponse{
+			BaseResponse: newBaseResponse(ResponseGameUpdate),
+			State:        m.game.View(m.game.SeatOf(p.ID)),
+			Events:       events,
+		})
+	}
+}
+
+// matchAction führt einen Zug aus. Geht er nicht, erfährt es nur der Spieler selbst.
+func matchAction(player *Player, lobbyID string, action func(g *game.Game, seat int) error) {
+	lobby, ok := getLobby(lobbyID)
+	if !ok {
+		return
+	}
+	lobby.Lock.Lock()
+	defer lobby.Lock.Unlock()
+	if lobby.match == nil || !lobby.hasPlayer(player.ID) {
+		return // gerade zu Ende gegangen
+	}
+	m := lobby.match
+	seat := m.game.SeatOf(player.ID)
+	if seat < 0 {
+		return
+	}
+	err := action(m.game, seat)
+	lobby.broadcastMatch(nil)
+	if err != nil {
+		sendResponse(player, GameRejectedResponse{
+			BaseResponse: newBaseResponse(ResponseGameRejected),
+			Message:      err.Error(),
+		})
+	}
+	m.poke()
+}
+
+func playCardHandler(player *Player, msg PlayCardRequest) {
+	matchAction(player, msg.LobbyID, func(g *game.Game, seat int) error {
+		return g.Play(seat, msg.Move, time.Now())
+	})
+}
+
+func newHandHandler(player *Player, msg GameRequest) {
+	matchAction(player, msg.LobbyID, func(g *game.Game, seat int) error {
+		return g.NewHand(seat, time.Now())
+	})
+}
+
+// endGameHandler bricht das Spiel für alle ab. Das darf nur der Admin.
+func endGameHandler(player *Player, msg GameRequest) {
+	lobby, ok := getLobby(msg.LobbyID)
+	if !ok {
+		return
+	}
+	lobby.Lock.Lock()
+	if lobby.AdminID != player.ID {
+		lobby.Lock.Unlock()
+		sendErrorToPlayer(player, "Only the lobby admin can do that")
+		return
+	}
+	running := lobby.match != nil
+	lobby.endMatch()
+	players := append([]*Player{}, lobby.Players...)
+	lobby.Lock.Unlock()
+
+	if running {
+		log.Printf("Game in lobby %s was ended by the admin", lobby.ID)
+		sendToAll(players, GameEndedResponse{BaseResponse: newBaseResponse(ResponseGameEnded), Message: "The lobby admin ended the game"})
+	}
+}

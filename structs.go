@@ -5,6 +5,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/Daweenci/Web_Lobby/game"
 	"github.com/gorilla/websocket"
 )
 
@@ -36,6 +37,7 @@ const (
 	RequestSendLobbyChatMessage MessageType = "send_lobby_chat_message"
 	RequestSetAPIKey            MessageType = "set_api_key"
 	RequestShareAPIKey          MessageType = "share_api_key"
+	RequestSelectGame           MessageType = "select_game"
 	RequestSetAvatar            MessageType = "set_avatar"
 	RequestSetTheme             MessageType = "set_theme"
 	RequestUpdateLobby          MessageType = "update_lobby"
@@ -45,6 +47,10 @@ const (
 	RequestOpenPrivateChat      MessageType = "open_private_chat"
 	RequestReadPrivateChat      MessageType = "read_private_chat"
 	RequestPrivateTyping        MessageType = "private_typing"
+	RequestPlayCard             MessageType = "play_card"
+	RequestNewHand              MessageType = "new_hand"
+	RequestEndGame              MessageType = "end_game"
+	RequestEmote                MessageType = "emote"
 
 	ResponseWelcome               MessageType = "welcome"
 	ResponseLoginSuccessful       MessageType = "login_successful"
@@ -84,6 +90,10 @@ const (
 	ResponsePrivateMessage        MessageType = "private_message"
 	ResponsePrivateChat           MessageType = "private_chat"
 	ResponseFriendTyping          MessageType = "friend_typing"
+	ResponseGameUpdate            MessageType = "game_update"
+	ResponseGameRejected          MessageType = "game_rejected"
+	ResponseGameEnded             MessageType = "game_ended" // abgebrochen, ohne Ergebnis
+	ResponseGameEmote             MessageType = "game_emote"
 )
 
 // BotArchetype ist eine Vorlage: ein Charakter und die Werte, die dazu passen.
@@ -364,8 +374,13 @@ type Lobby struct {
 	interrupt  chan struct{} // unterbricht das laufende Skript
 	planTimes  []time.Time   // Anfragen der letzten Minute, nur für den Regisseur
 
+	Game          string // ausgewähltes Spiel (games.go)
 	AdminID       string // Ersteller, nach dessen Weggang der nächste Spieler
 	ShareAdminKey bool   // Bots antworten allen auf Kosten des Admins
+
+	match      *match      // läuft gerade, sonst nil (match.go)
+	startTimer *time.Timer // Countdown vor dem Spiel, sonst nil
+	startAt    time.Time   // Ende des Countdowns
 
 	Closed bool // Lobby ist leer und wird gelöscht, niemand darf mehr beitreten
 	Lock   sync.RWMutex
@@ -415,8 +430,43 @@ type LobbyDTO struct {
 	Bots       []BotDTO         `json:"bots"`
 	GameStart  []PlayerStarted  `json:"gameStart"`
 
+	Game          string `json:"game"`
 	AdminID       string `json:"adminID"`
 	ShareAdminKey bool   `json:"shareAdminKey"`
+	Playing       bool   `json:"playing"`
+	StartsIn      int64  `json:"startsIn,omitempty"` // Millisekunden, nur während des Countdowns
+}
+
+type GameRequest struct {
+	Type    MessageType `json:"type"`
+	LobbyID string      `json:"lobbyID"`
+}
+
+type PlayCardRequest struct {
+	GameRequest
+	game.Move
+}
+
+type MatchPlayerDTO struct {
+	PlayerDTO
+	IsBot bool `json:"isBot"`
+}
+
+type GameUpdateResponse struct {
+	BaseResponse
+	State   game.View        `json:"state"`
+	Events  []game.Event     `json:"events"`
+	Players []MatchPlayerDTO `json:"players,omitempty"` // nur beim ersten Mal
+}
+
+type GameRejectedResponse struct {
+	BaseResponse
+	Message string `json:"message"`
+}
+
+type GameEndedResponse struct {
+	BaseResponse
+	Message string `json:"message"`
 }
 
 type LobbyUpdatedResponse struct {

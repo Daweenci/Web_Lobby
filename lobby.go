@@ -4,6 +4,8 @@ import (
 	"slices"
 	"sync"
 	"time"
+
+	"github.com/Daweenci/Web_Lobby/game"
 )
 
 // So lange bleibt der Platz in der Lobby nach einem Verbindungsabbruch frei
@@ -17,7 +19,7 @@ const maxShownChat = 100
 
 const (
 	minLobbyPlayers        = 2
-	maxLobbyPlayers        = 4
+	maxLobbyPlayers        = game.MaxSeats
 	minLobbyPasswordLength = 4
 	maxLobbyNameLength     = 40
 )
@@ -122,6 +124,10 @@ func (lobby *Lobby) isFull() bool {
 
 // toDTO erwartet, dass der Aufrufer lobby.Lock hält. Alle Listen sind Kopien und nie nil.
 func (lobby *Lobby) toDTO() LobbyDTO {
+	var startsIn int64
+	if lobby.startTimer != nil {
+		startsIn = max(1, time.Until(lobby.startAt).Milliseconds())
+	}
 	return LobbyDTO{
 		ID:         lobby.ID,
 		Name:       lobby.Name,
@@ -131,8 +137,11 @@ func (lobby *Lobby) toDTO() LobbyDTO {
 		Bots:       toBotResponses(lobby.Bots),
 		GameStart:  append([]PlayerStarted{}, lobby.GameStart...),
 
+		Game:          lobby.Game,
 		AdminID:       lobby.AdminID,
 		ShareAdminKey: lobby.ShareAdminKey,
+		Playing:       lobby.match != nil,
+		StartsIn:      startsIn,
 	}
 }
 
@@ -153,10 +162,12 @@ func (lobby *Lobby) removeMember(match func(*Player) bool) bool {
 	playerID := lobby.Players[i].ID
 	lobby.Players = slices.Delete(lobby.Players, i, i+1)
 	lobby.setReady(playerID, false)
+	lobby.setAutoplay(playerID, true)
 	clearLobbyOfPlayer(playerID, lobby)
 	empty := len(lobby.Players) == 0
 	if empty {
 		lobby.Closed = true
+		lobby.endMatch()
 		for _, bot := range lobby.Bots {
 			bot.stop()
 		}
@@ -213,6 +224,7 @@ func markDisconnected(player *Player) {
 	}
 	lobby.Lock.Lock()
 	lobby.setReady(player.ID, false)
+	lobby.setAutoplay(player.ID, true)
 	lobby.updateBotVotes()
 	lobby.Lock.Unlock()
 	broadcastLobbyUpdate(lobby)
@@ -238,6 +250,8 @@ func welcomePlayer(player *Player, welcome WelcomeResponse) {
 			welcome.Lobby = &dto
 			welcome.ChatHistory = lobby.shownChat()
 			sendResponse(player, welcome)
+			lobby.setAutoplay(player.ID, false)
+			lobby.sendMatch(player)
 			lobby.Lock.Unlock()
 
 			broadcastLobbyUpdate(lobby)

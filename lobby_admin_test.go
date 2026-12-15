@@ -92,6 +92,29 @@ func TestOnlyAdminKicks(t *testing.T) {
 	c.createLobby(2, "") // er kann normal weitermachen
 }
 
+func TestAdminSelectsTheGame(t *testing.T) {
+	a, b := newUser(t), newUser(t)
+	id := a.createLobby(3, "")
+	b.join(id, "")
+	if s := lobbyState(t, id); s["game"] != "card-ludo" {
+		t.Errorf("new lobby plays %v", s["game"])
+	}
+	b.send("select_game", message{"lobbyID": id, "game": "card-ludo"})
+	b.expect("error")
+	a.send("select_game", message{"lobbyID": id, "game": "chess"})
+	a.expect("error")
+
+	// Wechselt das Spiel, muss man für das neue wieder bereit sein
+	games = append(games, GameInfo{ID: "test-game", MinPlayers: 2, MaxPlayers: 4})
+	defer func() { games = games[:len(games)-1] }()
+	a.send("start_game", message{"lobbyID": id})
+	a.send("select_game", message{"lobbyID": id, "game": "test-game"})
+	a.expectAlive()
+	if s := lobbyState(t, id); s["game"] != "test-game" || len(s["gameStart"].([]any)) != 0 {
+		t.Errorf("game=%v ready=%v", s["game"], s["gameStart"])
+	}
+}
+
 func TestTransferAdmin(t *testing.T) {
 	a, b := newUser(t), newUser(t)
 	id := a.createLobby(3, "")

@@ -78,6 +78,13 @@ func joinLobbyHandler(msg JoinLobbyRequest) {
 		Lobby:        lobbyResponse,
 		ChatHistory:  chatHistory,
 	})
+	// Wer mitten im Spiel dazukommt, schaut zu. Wer schon dabei war, bekommt seinen Platz zurück
+	lobby.Lock.Lock()
+	if lobby.hasPlayer(player.ID) {
+		lobby.setAutoplay(player.ID, false)
+		lobby.sendMatch(player)
+	}
+	lobby.Lock.Unlock()
 	broadcastLobbyUpdate(lobby)
 	saveLobby(lobby)
 	publishLobby(lobby)
@@ -130,6 +137,7 @@ func createLobbyHandler(msg CreateLobbyRequest) {
 		PasswordHash: passwordHash,
 		Players:      []*Player{player},
 		AdminID:      player.ID,
+		Game:         games[0].ID,
 	}
 	newLobbyResponse := newLobby.toDTO()
 
@@ -170,8 +178,10 @@ func setReady(playerID, lobbyID string, ready bool) {
 		log.Println("setReady: Player is not in this lobby")
 		return
 	}
-	lobby.setReady(playerID, ready)
-	lobby.updateBotVotes()
+	if lobby.match == nil {
+		lobby.setReady(playerID, ready)
+		lobby.updateBotVotes()
+	}
 	lobby.Lock.Unlock()
 
 	broadcastLobbyUpdate(lobby)

@@ -2,6 +2,8 @@ import { useEffect, useState, type CSSProperties } from 'react';
 import { Menu } from 'lucide-react';
 import { MainMenu } from './pages/MainMenu';
 import { LobbyScreen } from './pages/LobbyScreen';
+import { GameScreen } from './game/GameScreen';
+import { useGame } from './game/gameStore';
 import { Page } from './structs';
 import { useWebSocket } from './useWebSocket';
 import { Toaster } from 'sonner';
@@ -27,6 +29,7 @@ export function App() {
 
   const lobby = useStore((state) => (state.lobby));
   const currentPage = useStore((state) => (state.currentPage));
+  const playing = useGame((state) => state.view !== null);
   const notifications = useStore((state) =>
     state.pendingFriendRequests.length + state.pendingInvites.length
     + Object.values(state.unreadMessages).reduce((sum, count) => sum + count, 0));
@@ -60,10 +63,15 @@ export function App() {
     updateLobby,
     kickPlayer,
     transferAdmin,
+    selectGame,
     sendPrivateMessage,
     openPrivateChat,
     readPrivateChat,
     sendPrivateTyping,
+    playCard,
+    newHand,
+    sendEmote,
+    endGame,
   } = useWebSocket();
 
   const handleConnectWebSocket = (isNewPlayer = false) => { connect(isNewPlayer); };
@@ -91,6 +99,17 @@ export function App() {
       <Toaster style={TOAST_STYLE} mobileOffset={{ bottom: 80 }} />
       {currentPage === Page.Auth ? (
         <Auth connectWebSocket={handleConnectWebSocket} />
+      ) : currentPage === Page.InLobby && playing ? (
+        <GameScreen
+          playCard={(move) => playCard(lobby.id, move)}
+          newHand={() => newHand(lobby.id)}
+          sendEmote={(emote) => sendEmote(lobby.id, emote)}
+          endGame={() => endGame(lobby.id)}
+          leaveLobby={handleLeaveLobby}
+          sendLobbyChatMessage={handleSendLobbyChatMessage}
+          startedTyping={handleStartedTyping}
+          stoppedTyping={handleStoppedTyping}
+        />
       ) : (
         <div className="flex h-dvh">
           <Sidebar
@@ -131,6 +150,7 @@ export function App() {
                 updateLobby={(settings) => updateLobby(lobby.id, settings)}
                 kickPlayer={(playerID) => kickPlayer(lobby.id, playerID)}
                 transferAdmin={(playerID) => transferAdmin(lobby.id, playerID)}
+                selectGame={(game) => selectGame(lobby.id, game)}
               />
             ) : (
               <MainMenu createLobby={createLobby} joinLobby={joinLobby} />

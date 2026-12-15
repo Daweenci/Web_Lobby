@@ -15,6 +15,8 @@ Die gesamte Kommunikation nach dem Login läuft über eine einzige WebSocket-Ver
 - **Lobbys in Echtzeit**: Öffentliche oder private Lobbys erstellen (optional mit Passwort und maximaler Spielerzahl), beitreten, verlassen. Die Lobby-Liste wird live an alle Clients gebroadcastet, Passwörter werden dabei nie mitgesendet
 - **Lobby verwalten**: Der Admin kann Name, Passwort, Plätze und Sichtbarkeit auch nachträglich ändern, Spieler entfernen und seine Rolle an einen Mitspieler weitergeben
 - **Lobby-Chat**: Nachrichten in Echtzeit inklusive Tipp-Indikator („… schreibt“)
+- **Spielauswahl**: Der Admin wählt vor dem Start das Spiel aus, alle anderen sehen es mit Bild in der Lobby. Die Liste steht in `games.go` und `client/src/games.ts`, bisher gibt es ein Spiel
+- **Spiel**: Card Ludo, also Mensch ärgere dich nicht in Echtzeit mit Karten statt Würfel für 2 bis 4 Spieler. Alle spielen gleichzeitig, Zahlenkarten bewegen Figuren, eine Figur steht von Anfang an draußen, die anderen kommen mit einer 6 aufs Startfeld. Aktionskarten wie Stop, Shield, Springboard oder Echo kommen dazu. Bots spielen mit und übernehmen den Platz, wenn jemand geht. Regeln und Zeiten stehen in `game/rules.go`
 - **Freundessystem**: Freundschaftsanfragen senden und annehmen, Freunde entfernen, Online-Status von Freunden live, Freunde in die eigene Lobby einladen (Einladungen umgehen das Lobby-Passwort), Einladungen ablehnen
 - **Private Chats**: Freunde schreiben sich auch dann, wenn der andere offline ist. Ungelesene Nachrichten zeigt ein Zähler, tippt der andere gerade, ist das zu sehen, gespeichert werden die letzten 100 pro Chat
 - **KI-Bots**: Bots können einer Lobby beitreten und chatten dort wie echte Mitspieler. Jeder Bot hat eine Persönlichkeit aus verschiedenen Archetypen (z. B. Chill, Tryhard, Meme Lord, Coach, Newbie), in einer Lobby ist jeder Archetyp nur einmal vertreten. Über ein eigenes Menü lassen sich Bots auch individuell zusammenstellen, die Archetypen dienen dabei als Vorlagen
@@ -64,6 +66,7 @@ Die gesamte Kommunikation nach dem Login läuft über eine einzige WebSocket-Ver
 ├── lobby_admin.go      # Einstellungen, Entfernen, Admin-Rolle weitergeben
 ├── private_chat.go     # Private Chats zwischen Freunden
 ├── bot_vote.go         # Bots stimmen nach den Spielern für den Start
+├── games.go            # Spiele, die der Admin in der Lobby auswählen kann
 ├── lobby_store.go      # Lobbys speichern und beim Start laden
 ├── *_test.go           # Tests über echte HTTP- und WebSocket-Verbindungen
 ├── broadcasting.go     # Broadcasts an Lobbys, Freunde und alle Clients
@@ -79,9 +82,10 @@ Die gesamte Kommunikation nach dem Login läuft über eine einzige WebSocket-Ver
 ├── theme.go            # Gewählte Farben speichern
 ├── db.go, schema.sql   # Postgres-Verbindung und Schema
 ├── compose.yaml        # Postgres für die Entwicklung
+├── match.go            # Laufende Partie einer Lobby: Uhr, Züge, Plätze übernehmen
 ├── player_store.go     # Spieler-Datenzugriff
 ├── friends_store.go    # Freundschafts-Datenzugriff
-├── game/               # Spiellogik (in Arbeit)
+├── game/               # Regeln des Spiels und spielende Bots, ohne Netzwerk
 └── client/             # React-Frontend (Vite + TypeScript)
 ```
 
@@ -113,4 +117,4 @@ Für den Betrieb ohne Vite den Client mit `npm run build` bauen, der Go-Server l
 
 ## Status
 
-Lobby, Lobby-Chat, Freundessystem, private Chats, Einladungen und KI-Bots inklusive eigener Bots sind funktionsfähig. In Arbeit sind Bot-Freunde und das eigentliche Spiel (`game/`).
+Lobby, Lobby-Chat, Freundessystem, private Chats, Einladungen und KI-Bots inklusive eigener Bots sind funktionsfähig. Das erste Spiel ist in der ersten Stufe spielbar, Chaos-Karten und Ereignisse fehlen noch. In Arbeit sind außerdem Bot-Freunde.

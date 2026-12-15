@@ -56,8 +56,11 @@ export type yourLobby = {
   players: LobbyPlayer[];
   bots: Bot[];
   gameStart: PlayersStarted[];
+  game: string; // ausgewähltes Spiel, siehe games.ts
   adminID: string;
   shareAdminKey: boolean;
+  playing: boolean;
+  startsIn?: number; // Millisekunden bis zum Spiel, nur während des Countdowns
 };
 
 export type broadcastedLobby = {
@@ -69,6 +72,7 @@ export type broadcastedLobby = {
   bots: Bot[];
   gameStart: PlayersStarted[];
   adminID: string;
+  playing: boolean;
 };
 
 export type friendRequest = Player;
@@ -113,6 +117,7 @@ export const MessageTypes = {
   RequestSendLobbyChatMessage: "send_lobby_chat_message",
   RequestSetAPIKey: "set_api_key",
   RequestShareAPIKey: "share_api_key",
+  RequestSelectGame: "select_game",
   RequestSetAvatar: "set_avatar",
   RequestSetTheme: "set_theme",
   RequestUpdateLobby: "update_lobby",
@@ -122,6 +127,10 @@ export const MessageTypes = {
   RequestOpenPrivateChat: "open_private_chat",
   RequestReadPrivateChat: "read_private_chat",
   RequestPrivateTyping: "private_typing",
+  RequestPlayCard: "play_card",
+  RequestNewHand: "new_hand",
+  RequestEndGame: "end_game",
+  RequestEmote: "emote",
 
   // Responses (sent from server)
   ResponseWelcome: "welcome",
@@ -160,6 +169,10 @@ export const MessageTypes = {
   ResponsePrivateMessage: "private_message",
   ResponsePrivateChat: "private_chat",
   ResponseFriendTyping: "friend_typing",
+  ResponseGameUpdate: "game_update",
+  ResponseGameRejected: "game_rejected",
+  ResponseGameEnded: "game_ended",
+  ResponseGameEmote: "game_emote",
 } as const;
 
 // Jede Nachricht hat einen bekannten Typ, die übrigen Felder hängen von ihm ab

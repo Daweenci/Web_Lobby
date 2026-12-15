@@ -43,6 +43,8 @@ func runTests(m *testing.M) int {
 	maxChatHistory = 120
 	lookDelay = func(int) time.Duration { return time.Second }
 	planGap = 0
+	startDelay = 100 * time.Millisecond
+	minMatchPlayers = 99 // die Tests zum Spiel schalten es selbst ein
 	botVoteDelay = func() time.Duration { return 100 * time.Millisecond }
 	testServer = httptest.NewServer(newMux())
 	defer testServer.Close()

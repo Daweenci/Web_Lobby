@@ -19,7 +19,10 @@ var availableGames = []struct {
 	Title       string
 	Description string
 }{
-	// {Title: "Example Game", Description: "A short description of what it is and how it plays."},
+	{Title: gameTitle, Description: "A real-time race for 2 to 4 players, like Ludo but with cards instead of dice and without turns. " +
+		"Everyone has 4 figures to bring home. Number cards 1 to 6 move a figure, landing on someone sends them back to start. " +
+		"Ability cards: Stop freezes a moving figure, Shield protects one of yours, Trap throws whoever lands on it back, " +
+		"Lock blocks a card of an opponent, Thief steals one, Joker is any number."},
 }
 
 func pickArchetype(lobby *Lobby) BotArchetype {

@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { resolveAvatar } from './avatars';
 import type { Bot, BotPreset, broadcastedLobby, ChatMessage, Friend, friendRequest, LobbyInvite, PageType, Player, PrivateMessage, TypingPlayer, yourLobby } from './structs';
 import { Page } from './structs';
+import { useGame } from './game/gameStore';
 
 // Fehler, die erst der Server feststellt und die unter dem Feld stehen
 export type FormErrors = { friendName: string; joinPassword: string; apiKey: string };
@@ -143,7 +144,8 @@ export const useStore = create<Store>((set, get, api) => ({
         }: {
         lobby: yourLobby;
         chatMessages?: ChatMessage[];
-        }) =>
+        }) => {
+        useGame.getState().reset(); // läuft ein Spiel, schickt der Server es gleich danach
         set({
             lobby,
             memberAvatars: withMembers({}, lobby),
@@ -151,19 +153,25 @@ export const useStore = create<Store>((set, get, api) => ({
             typingPlayers: [],
             botCreating: false,
             currentPage: Page.InLobby,
-        }),
+        });
+        },
 
-    resetLobbyState: (page: PageType) =>
+    resetLobbyState: (page: PageType) => {
+        useGame.getState().reset();
         set({
             lobby: {} as yourLobby,
             chatMessages: [],
             typingPlayers: [],
             botCreating: false,
             currentPage: page,
-        }),
+        });
+    },
 
     // Alles zurück auf Anfang, damit der nächste Login keine Daten des vorigen Kontos sieht
-    resetSession: () => set(api.getInitialState(), true),
+    resetSession: () => {
+        useGame.getState().reset();
+        set(api.getInitialState(), true);
+    },
 
     addPendingFriendRequest: (request) =>
         set((state) => ({

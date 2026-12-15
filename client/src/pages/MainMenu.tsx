@@ -118,7 +118,7 @@ function LobbyCard({ lobby, onSelect }: { lobby: broadcastedLobby; onSelect: () 
               : 'bg-primary/15 text-soft-foreground group-hover:bg-primary group-hover:text-primary-foreground',
           )}
         >
-          {isFull ? 'Full' : lobby.isPrivate ? 'Join with password' : 'Join'}
+          {isFull ? 'Full' : lobby.playing ? 'Join and watch' : lobby.isPrivate ? 'Join with password' : 'Join'}
         </span>
       </span>
     </button>

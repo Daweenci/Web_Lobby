@@ -284,6 +284,14 @@ func handleWebSocket(w http.ResponseWriter, r *http.Request) {
 			}
 			shareAPIKeyHandler(player, msg)
 
+		case RequestSelectGame:
+			var msg SelectGameRequest
+			if err := json.Unmarshal(msgBytes, &msg); err != nil {
+				sendErrorToPlayer(player, "Invalid select_game message")
+				continue
+			}
+			selectGameHandler(player, msg)
+
 		case RequestUpdateLobby:
 			var msg UpdateLobbyRequest
 			if err := json.Unmarshal(msgBytes, &msg); err != nil {
@@ -339,6 +347,38 @@ func handleWebSocket(w http.ResponseWriter, r *http.Request) {
 				continue
 			}
 			privateTypingHandler(player, msg)
+
+		case RequestPlayCard:
+			var msg PlayCardRequest
+			if err := json.Unmarshal(msgBytes, &msg); err != nil {
+				sendErrorToPlayer(player, "Invalid message format")
+				continue
+			}
+			playCardHandler(player, msg)
+
+		case RequestNewHand:
+			var msg GameRequest
+			if err := json.Unmarshal(msgBytes, &msg); err != nil {
+				sendErrorToPlayer(player, "Invalid message format")
+				continue
+			}
+			newHandHandler(player, msg)
+
+		case RequestEndGame:
+			var msg GameRequest
+			if err := json.Unmarshal(msgBytes, &msg); err != nil {
+				sendErrorToPlayer(player, "Invalid message format")
+				continue
+			}
+			endGameHandler(player, msg)
+
+		case RequestEmote:
+			var msg EmoteRequest
+			if err := json.Unmarshal(msgBytes, &msg); err != nil {
+				sendErrorToPlayer(player, "Invalid message format")
+				continue
+			}
+			emoteHandler(player, msg)
 
 		default:
 			sendErrorToPlayer(player, "Unknown message type")

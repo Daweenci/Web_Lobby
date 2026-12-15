@@ -1,0 +1,309 @@
+/* Das Brett sieht in jedem Farbschema gleich aus, wie ein Gegenstand auf dem Tisch.
+   Der Rest der Seite nimmt die Farben des Schemas. */
+
+.game-screen {
+  position: relative; display: flex; height: 100dvh; flex-direction: column; overflow: clip; color: #fff;
+  background:
+    radial-gradient(ellipse at 50% 42%, rgb(255 196 110 / 0.2), transparent 60%),
+    repeating-linear-gradient(91deg, rgb(0 0 0 / 0.16) 0 2px, transparent 2px 9vw, rgb(255 255 255 / 0.025) 9vw 18vw),
+    linear-gradient(#4a2d1c, #20120b);
+}
+@property --side { syntax: '<length>'; inherits: true; initial-value: 0px; }
+.game-table { container-type: size; display: grid; min-height: 0; flex: 1; place-items: center; margin: 0.75rem 0.75rem 0.25rem; }
+.game-board-box {
+  --side: min(22rem, (100cqw - min(100cqw, 100cqh)) / 2 - 1.25rem); /* Platz neben dem Brett */
+  container-type: inline-size;
+  position: relative;
+  width: min(100cqw, 100cqh);
+  aspect-ratio: 1;
+  border-radius: 1rem;
+  background:
+    radial-gradient(circle at 50% 45%, rgb(110 130 205 / 0.4), transparent 62%),
+    linear-gradient(160deg, #313a5e, #1a1f38);
+  box-shadow:
+    inset 0 0 0 3px #b98f45,
+    inset 0 0 0 6px #4c3715,
+    inset 0 0 60px rgb(0 0 0 / 0.45),
+    0 12px 40px rgb(0 0 0 / 0.6);
+}
+.game-board { display: block; width: 100%; height: 100%; padding: 1.6%; overflow: visible; }
+
+.game-bottom { position: relative; flex-shrink: 0; padding: 0 0.75rem 0.75rem; }
+.game-hint { border-radius: 1rem; background: rgb(0 0 0 / 0.45); padding: 0.2rem 0.9rem; font-weight: 600; color: rgb(255 255 255 / 0.9); }
+.game-hint:empty { display: none; }
+.game-hint-error { background: #9c2127; color: #fff; }
+
+.game-menu { position: absolute; right: 0.75rem; bottom: 0.75rem; z-index: 20; display: flex; gap: 0.4rem; }
+.game-menu-button { position: relative; display: grid; width: 2.6rem; height: 2.6rem; place-items: center; border-radius: 0.7rem; border: 1px solid rgb(230 198 127 / 0.45); background: rgb(0 0 0 / 0.45); color: #f0ddb0; }
+.game-menu-button:hover { background: rgb(0 0 0 / 0.7); color: #fff; }
+.game-menu-button svg { width: 1.2rem; height: 1.2rem; }
+.game-menu-count { position: absolute; top: -0.4rem; right: -0.4rem; min-width: 1.2rem; border-radius: 1rem; background: #d63a3f; padding: 0 0.3rem; text-align: center; font-size: 0.75rem; color: #fff; }
+.game-chat { position: absolute; inset: 0 0 0 auto; z-index: 30; display: flex; width: min(22rem, 100%); flex-direction: column; background: var(--sidebar); color: var(--foreground); box-shadow: -8px 0 30px rgb(0 0 0 / 0.5); animation: game-chat 0.2s ease-out; }
+
+/* Figuren */
+.game-piece { pointer-events: none; }
+.game-piece-selectable { pointer-events: auto; cursor: pointer; }
+.game-pick-ring { fill: rgb(255 209 102 / 0.35); stroke: #ffd166; stroke-width: 7; animation: game-pulse 0.9s ease-in-out infinite alternate; }
+.game-pick-field { fill: rgb(154 107 219 / 0.16); stroke: #a77be8; stroke-width: 4; cursor: pointer; }
+.game-pick-field:hover { fill: rgb(154 107 219 / 0.7); }
+.game-pick-base { fill: rgb(255 209 102 / 0.14); stroke: #ffd166; stroke-width: 6; stroke-dasharray: 16 11; cursor: pointer; }
+.game-pick-base:hover { fill: rgb(255 209 102 / 0.34); }
+.game-goal-mark { cursor: pointer; }
+.game-goal-mark-active { animation: game-pulse 0.5s ease-in-out infinite alternate; }
+
+/* Weg und Ziel einer laufenden Figur */
+.game-way { pointer-events: none; }
+.game-way-step { opacity: 0.9; animation: game-way-gone 0.15s linear forwards; }
+.game-way-end { animation: game-pulse 0.45s ease-in-out infinite alternate; }
+
+/* Figur, die gleich geschlagen wird */
+.game-threat-aim { animation: game-threat-aim 0.5s ease-in-out infinite alternate; }
+.game-threat-sign { animation: game-threat-sign 0.3s ease-in-out infinite alternate; }
+.game-threat-alarm { animation: game-threat-alarm 0.4s ease-in-out infinite alternate; }
+
+/* Sprungbrett. Beim Ausspielen fällt es erst herunter, wenn der Strahl ankommt */
+.game-spring { pointer-events: none; animation: game-drop 0.35s cubic-bezier(0.3, 1.5, 0.5, 1) 0.5s backwards; }
+.game-spring-coil { transform: scaleY(0.3); transform-origin: 0 14px; }
+.game-spring-fired { animation: game-spring-gone 1s linear forwards; }
+.game-spring-fired .game-spring-coil { animation: game-spring-coil 1s linear both; }
+.game-spring-fired .game-spring-plate { animation: game-spring-plate 1s linear both; }
+
+/* Schild */
+
+/* Effekte */
+.game-stamp { animation: game-stamp 1s cubic-bezier(0.2, 1.4, 0.4, 1) var(--delay, 0ms) both; }
+.game-ripple { animation: game-ripple 0.5s ease-out both; }
+.game-wave { animation: game-wave 0.65s ease-out var(--delay, 0ms) both; }
+.game-wave-late { animation-delay: calc(var(--delay, 0ms) + 120ms); }
+.game-shard { animation: game-shard 0.7s cubic-bezier(0.1, 0.7, 0.4, 1) both; }
+.game-sparkle { animation: game-sparkle 1.2s cubic-bezier(0.1, 0.7, 0.4, 1) both; }
+
+/* Ecken der Spieler */
+.game-corner { position: absolute; display: flex; width: 36%; height: 36%; flex-direction: column; padding: 2.2cqw; pointer-events: none; font-size: clamp(9.5px, 2.1cqw, 17px); }
+.game-corner-left { left: 0; }
+.game-corner-right { right: 0; }
+.game-corner-top { top: 0; }
+.game-corner-bottom { bottom: 0; flex-direction: column-reverse; }
+.game-stage { display: grid; min-height: 0; flex: 1; place-items: center; font-size: 2.5cqw; }
+@media (min-width: 60rem) and (min-aspect-ratio: 5/4) {
+  .game-corner { width: var(--side); height: 50%; padding: 0; font-size: clamp(13px, 2vh, 20px); }
+  .game-corner-left { right: calc(100% + 1.25rem); left: auto; }
+  .game-corner-right { left: calc(100% + 1.25rem); right: auto; }
+  .game-stage { font-size: min(2.5vh, var(--side) / 7.6); }
+}
+.game-nameplate {
+  display: flex; align-items: center; gap: 0.6em; padding: 0.35em 0.6em 0.35em 0.35em;
+  border-radius: 0.8em; background: rgb(0 0 0 / 0.42); box-shadow: inset 0 0 0 1.5px var(--seat);
+}
+.game-nameplate-own { background: color-mix(in srgb, var(--seat) 32%, rgb(0 0 0 / 0.6)); }
+.game-mini-back { width: 0.75em; height: 1.05em; margin-right: 0.18em; border-radius: 0.14em; background: #dcb765; box-shadow: inset 0 0 0 0.1em #6d4a12; }
+.game-mini-back-locked { background: #77839a; }
+.game-corner-pick {
+  position: absolute; inset: 4%; z-index: 2; border: 3px dashed #ffd166; border-radius: 1em;
+  background: rgb(255 209 102 / 0.16); pointer-events: auto; animation: game-glow 0.8s ease-in-out infinite alternate;
+}
+.game-corner-pick:hover { background: rgb(255 209 102 / 0.4); }
+
+/* Emotes */
+.game-emote { position: absolute; z-index: 15; width: 11em; pointer-events: none; filter: drop-shadow(0 0.25em 0.3em rgb(0 0 0 / 0.45)); animation: game-emote 2.6s cubic-bezier(0.2, 1.4, 0.4, 1) both; }
+.game-corner-top .game-emote { top: 3.6em; transform-origin: 30% 0; }
+.game-corner-bottom .game-emote { bottom: 3.6em; transform-origin: 30% 100%; }
+.game-corner-left .game-emote { left: 0.3em; }
+.game-corner-right .game-emote { right: 0.3em; }
+.game-emote .game-sticker-text { transform-box: fill-box; transform-origin: center; animation: game-emote-text 0.5s cubic-bezier(0.2, 1.6, 0.4, 1) 0.12s both; }
+.game-emote-menu { position: absolute; right: 0; bottom: 3.2rem; display: grid; width: 21rem; grid-template-columns: repeat(3, 1fr); gap: 0.3rem; border-radius: 1rem; border: 1px solid rgb(230 198 127 / 0.45); background: rgb(14 18 44 / 0.94); padding: 0.4rem; animation: game-emote-menu 0.18s ease-out both; }
+.game-emote-menu button { border-radius: 0.7rem; padding: 0.15rem; transition: transform 0.12s, background 0.12s; }
+.game-emote-menu button:hover:enabled { background: rgb(255 255 255 / 0.1); transform: scale(1.06); }
+.game-emote-menu button:disabled { opacity: 0.4; }
+.game-emote-rest { position: absolute; inset: auto 0.35rem 0.25rem; height: 0.18rem; border-radius: 1rem; background: #f0ddb0; transform-origin: left; animation: game-emote-rest linear both; }
+
+/* Karten: alle Maße in em */
+.game-card { position: relative; display: block; width: 7em; height: 9.8em; border-radius: 0.6em; user-select: none; }
+.game-card-face {
+  display: flex; height: 100%; flex-direction: column; align-items: center; overflow: hidden; border-radius: inherit; color: #fff;
+  border: 0.26em solid #e6c67f;
+  background: radial-gradient(circle at 50% 30%, var(--card-color), var(--card-dark) 78%);
+  box-shadow: inset 0 0 0 0.1em rgb(0 0 0 / 0.55), inset 0 0 1.2em rgb(0 0 0 / 0.35), 0 0.25em 0.6em rgb(0 0 0 / 0.45);
+}
+.game-card-art { position: relative; display: block; width: 5.2em; min-height: 0; flex: 1; padding-top: 0.35em; }
+.game-card-name, .game-card-text { position: relative; }
+.game-card-name {
+  width: 100%; padding: 0.12em 0; text-align: center; font-size: 0.92em; line-height: 1.25; font-weight: 800;
+  background: linear-gradient(90deg, transparent, rgb(0 0 0 / 0.6) 18% 82%, transparent);
+}
+.game-card-text { display: grid; min-height: 4.1em; padding: 0.2em 0.5em 0.35em; place-items: center; text-align: center; font-size: 0.62em; line-height: 1.2; font-weight: 600; text-wrap: balance; }
+.game-card-value { position: absolute; inset: 0; display: grid; place-items: center; font-size: 3.6em; font-weight: 900; text-shadow: 0 0 0.12em #000, 0 0.05em 0.15em #000; }
+.game-card-back {
+  border: 0.26em solid #e6c67f; color: #e6c67f; background: radial-gradient(circle, #3c4a86, #171c3a 80%);
+  box-shadow: inset 0 0 0 0.1em rgb(0 0 0 / 0.55), 0 0.25em 0.6em rgb(0 0 0 / 0.45);
+}
+.game-card-owner {
+  position: absolute; inset: -0.7em 0 auto; overflow: hidden; border-radius: 0.5em; padding: 0.1em 0.4em; text-align: center;
+  text-overflow: ellipsis; white-space: nowrap; font-size: 0.68em; font-weight: 700; color: #fff; text-shadow: 0 1px 2px #000;
+}
+.game-card-lock {
+  position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; border-radius: inherit; color: #ffd777;
+  background: repeating-linear-gradient(45deg, rgb(10 14 24 / 0.82) 0 0.7em, rgb(40 48 66 / 0.82) 0.7em 1.4em);
+  animation: game-slam 0.3s ease-out;
+}
+.game-card-lock svg { width: 2.6em; height: 2.6em; }
+
+/* Auftritt einer ausgespielten Karte, siehe CardShow */
+.game-show { position: fixed; inset: 0; z-index: 25; overflow: hidden; pointer-events: none; }
+.game-show > * { position: absolute; }
+.game-cast, .game-thrown, .game-loot { width: 7em; height: 9.8em; margin: -4.9em 0 0 -3.5em; }
+.game-cast { perspective: 60em; animation: game-cast var(--show) both; }
+.game-cast::before {
+  content: ''; position: absolute; inset: -1.4em; border-radius: 2em;
+  background: radial-gradient(closest-side, var(--glow), transparent); animation: game-cast-glow var(--show) both;
+}
+.game-cast-turn { position: relative; transform-style: preserve-3d; animation: game-cast-turn 0.34s ease-out both; }
+.game-cast-own .game-cast-turn { animation: none; }
+.game-cast-own { --from-opacity: 1; }
+.game-cast-turn > * { backface-visibility: hidden; }
+.game-cast-back { position: absolute; inset: 0; transform: rotateY(180deg); }
+.game-beam { top: 0; left: 0; border-radius: 50%; box-shadow: 0 0 0.9em 0.3em var(--glow); animation: game-beam 0.24s cubic-bezier(0.5, 0, 0.9, 0.6) calc(var(--impact) - 240ms + var(--lag)) both; }
+.game-cast-stamp { width: 7rem; height: 7rem; margin: -3.5rem 0 0 -3.5rem; animation: game-stamp 1.1s cubic-bezier(0.2, 1.4, 0.4, 1) var(--impact) both; filter: drop-shadow(0 4px 10px #000); }
+.game-loot { animation: game-loot 0.6s ease-in-out calc(var(--impact) + 250ms) both; }
+.game-thrown { animation: game-thrown 1s ease-out both; }
+@media not ((min-width: 60rem) and (min-aspect-ratio: 5/4)) {
+  .game-show-dim .game-cast-own { opacity: 0; animation: none; } /* sonst liegt sie über den eigenen Figuren */
+  .game-cast-stamp { width: 4.5rem; height: 4.5rem; margin: -2.25rem 0 0 -2.25rem; }
+}
+
+/* Eigene Hand */
+.game-hand-row { display: flex; align-items: flex-end; justify-content: center; gap: 1.25rem; }
+.game-hand { position: relative; display: flex; min-width: 0; justify-content: center; padding: 2.1em 0.5rem 0; font-size: clamp(11px, 1.9vh, 19px); }
+.game-hand-slot { position: relative; flex: 0 1 7.5em; min-width: 2.4em; height: 9.9em; animation: game-deal 0.35s ease-out backwards; }
+.game-hand-slot-stolen { animation-delay: 1.3s; } /* erst wenn die Beute angeflogen kam */
+.game-hand-slot > * {
+  display: block; width: 7em; border-radius: 0.6em; transform-origin: 50% 110%; transition: transform 0.15s ease-out;
+  transform: translateY(calc(var(--tilt, 0) * var(--tilt, 0) * 0.07em)) rotate(calc(var(--tilt, 0) * 1.6deg));
+}
+.game-hand-slot:last-of-type { flex-shrink: 0; }
+.game-hand-slot button { outline: none; }
+.game-hand-slot button:focus-visible { box-shadow: 0 0 0 3px var(--ring); }
+.game-hand-slot:hover, .game-hand-slot-selected { z-index: 5; }
+.game-hand-slot button:not(:disabled):hover { transform: translateY(-0.4em) scale(1.12); }
+.game-hand-slot-selected button, .game-hand-slot-selected button:not(:disabled):hover {
+  transform: translateY(-0.6em) scale(1.12); box-shadow: 0 0 0 0.2em #ffd166, 0 0 1.8em rgb(255 209 102 / 0.75);
+}
+/* Echo sieht aus wie ein Geist: durchscheinend, schimmernd, leuchtend */
+.game-card-astral { box-shadow: 0 0 0.8em 0.1em rgb(110 240 230 / 0.55), 0 0 2.2em rgb(160 120 255 / 0.4); animation: game-astral-glow 2.4s ease-in-out infinite alternate; }
+.game-card-astral .game-card-face {
+  background:
+    linear-gradient(115deg, transparent 30%, rgb(255 255 255 / 0.35) 45%, transparent 60%) 0 0 / 250% 100%,
+    radial-gradient(circle at 30% 20%, rgb(150 255 245 / 0.45), transparent 55%),
+    radial-gradient(circle at 75% 85%, rgb(175 120 255 / 0.55), transparent 60%),
+    linear-gradient(160deg, rgb(26 70 92 / 0.75), rgb(40 20 80 / 0.8));
+  animation: game-astral-sheen 3.2s linear infinite;
+}
+.game-card-astral .game-card-art { opacity: 0.9; filter: drop-shadow(0 0 0.4em #9ff8f1); }
+@keyframes game-astral-glow { to { box-shadow: 0 0 1.2em 0.25em rgb(110 240 230 / 0.8), 0 0 3em rgb(160 120 255 / 0.6); } }
+@keyframes game-astral-sheen { from { background-position: 130% 0, 0 0, 0 0, 0 0; } to { background-position: -130% 0, 0 0, 0 0, 0 0; } }
+@keyframes game-echo-in { 0% { opacity: 0; transform: rotate(10deg) scale(2); filter: blur(4px) brightness(3); } 60% { opacity: 0.9; } 100% { opacity: 0.85; } }
+.game-card-echo { position: absolute; top: -0.9em; right: -1.1em; z-index: 1; font-size: 0.45em; transform: rotate(10deg); opacity: 0.85; filter: drop-shadow(0 0 0.5em #8ff5ec); pointer-events: none; animation: game-echo-in 0.6s ease-out both; }
+.game-card-echo .game-card-text { display: none; }
+.game-hand-slot-useless { opacity: 0.4; }
+.game-hand-wait { position: absolute; inset: 0; z-index: 6; display: grid; place-items: center; font-size: 1.5em; font-weight: 800; color: #fff; text-shadow: 0 2px 8px #000, 0 0 3px #000; }
+.game-hand-side { display: flex; flex-shrink: 0; flex-direction: column; align-items: center; gap: 0.6rem; }
+.game-draw { position: relative; font-size: 8px; }
+/* Hand wegwerfen: passt zur Kartenrückseite, mit Glanz und kreisendem Symbol */
+.game-new-hand {
+  position: relative; display: flex; align-items: center; gap: 0.45em; overflow: hidden;
+  padding: 0.5em 0.95em 0.5em 0.75em; border: 2px solid #d8b25a; border-radius: 0.7em;
+  background: linear-gradient(180deg, #3a4687, #1b2150 60%, #141838);
+  color: #f6e7bd; font-size: 0.85rem; font-weight: 800; letter-spacing: 0.02em; white-space: nowrap;
+  box-shadow: 0 0.25em 0 #8a6a25, 0 0.5em 1em rgb(0 0 0 / 0.45), inset 0 1px 0 rgb(255 255 255 / 0.25);
+  cursor: pointer; transition: transform 0.15s, box-shadow 0.15s, filter 0.15s;
+}
+.game-new-hand::after {
+  content: ''; position: absolute; inset: 0; pointer-events: none; transform: translateX(-120%);
+  background: linear-gradient(105deg, transparent 35%, rgb(255 240 200 / 0.45) 50%, transparent 65%);
+}
+.game-new-hand svg { width: 1.15em; height: 1.15em; color: #ffd36b; filter: drop-shadow(0 0 3px rgb(255 200 90 / 0.7)); transition: transform 0.5s cubic-bezier(0.3, 1.4, 0.5, 1); }
+.game-new-hand:hover:not(:disabled) { transform: translateY(-2px); filter: brightness(1.12); box-shadow: 0 0.35em 0 #8a6a25, 0 0.7em 1.3em rgb(0 0 0 / 0.5), 0 0 1em rgb(216 178 90 / 0.45), inset 0 1px 0 rgb(255 255 255 / 0.25); }
+.game-new-hand:hover:not(:disabled)::after { transform: translateX(120%); transition: transform 0.7s ease-out; }
+.game-new-hand:hover:not(:disabled) svg { transform: rotate(-200deg); }
+.game-new-hand:active:not(:disabled) { transform: translateY(2px); box-shadow: 0 0.08em 0 #8a6a25, 0 0.3em 0.6em rgb(0 0 0 / 0.45), inset 0 1px 0 rgb(255 255 255 / 0.2); }
+.game-new-hand:focus-visible { outline: 2px solid #ffd36b; outline-offset: 2px; }
+.game-new-hand:disabled { cursor: default; filter: grayscale(0.85) brightness(0.65); }
+.game-draw b { position: absolute; inset: 0; display: grid; place-items: center; font-size: 22px; color: #fff; text-shadow: 0 0 6px #000, 0 0 3px #000; }
+@media (width < 60rem) {
+  .game-menu { position: static; order: -1; justify-content: flex-end; padding: 0.5rem 0.75rem 0; }
+}
+@media (width < 40rem) {
+  .game-hand-numbers { font-size: 2.1vw; } /* alle sechs Zahlen nebeneinander, ohne sich zu verdecken */
+  .game-hand-row { flex-direction: column; align-items: stretch; gap: 0.4rem; }
+  .game-hand-side { flex-direction: row; justify-content: center; }
+  .game-draw { font-size: 3.4px; }
+  .game-draw b { font-size: 15px; }
+}
+
+/* Anfang und Ende */
+.game-countdown { position: absolute; inset: 0; z-index: 10; display: grid; place-items: center; border-radius: inherit; background: rgb(8 10 22 / 0.45); pointer-events: none; }
+.game-countdown span { font-size: 34cqw; font-weight: 900; color: #ffd166; text-shadow: 0 0.04em 0.1em #000; animation: game-count 1s ease-out both; }
+.game-result { position: absolute; inset: 0; z-index: 40; display: grid; place-items: center; overflow: hidden; padding: 1rem; background: rgb(8 10 22 / 0.7); animation: game-appear 0.4s 0.6s both; }
+.game-screen [role='dialog'] { color: var(--foreground); }
+.game-result-box { z-index: 1; width: min(27rem, 100%); border-radius: 1rem; border: 2px solid #b98f45; background: var(--card); padding: 1.5rem; }
+.game-confetti i { position: absolute; top: -1rem; width: 0.55rem; height: 0.95rem; animation: game-confetti 3s linear infinite; }
+
+@keyframes game-appear { from { opacity: 0; } }
+@keyframes game-pulse { from { opacity: 0.5; } to { opacity: 1; } }
+@keyframes game-glow { to { box-shadow: 0 0 1.5em rgb(255 209 102 / 0.6); } }
+@keyframes game-pop { from { opacity: 0; transform: scale(0.2); } }
+@keyframes game-fade { to { opacity: 0; transform: scale(1.25); } }
+@keyframes game-stamp {
+  0% { opacity: 0; transform: scale(2.6) rotate(-18deg); }
+  25%, 70% { opacity: 1; transform: scale(1) rotate(0); }
+  100% { opacity: 0; transform: scale(0.9); }
+}
+@keyframes game-ripple { from { opacity: 0.9; transform: scale(0.7); } to { opacity: 0; transform: scale(1.5); } }
+@keyframes game-wave { from { opacity: 1; transform: scale(0.3); } to { opacity: 0; transform: scale(2.4); } }
+@keyframes game-shard { from { opacity: 1; transform: scale(1.6); } to { opacity: 0; transform: translate(var(--dx), var(--dy)) rotate(300deg) scale(0.5); } }
+@keyframes game-sparkle { 0% { opacity: 0; transform: scale(0.2); } 35% { opacity: 1; } 100% { opacity: 0; transform: translate(var(--dx), var(--dy)) rotate(120deg) scale(1.3); } }
+@keyframes game-threat-aim { from { transform: rotate(-12deg) scale(1.15); } to { transform: rotate(12deg) scale(0.95); } }
+@keyframes game-threat-sign { to { transform: translateY(-12px) scale(1.12); } }
+@keyframes game-threat-alarm { from { opacity: 0.2; } to { opacity: 0.85; } }
+@keyframes game-way-gone { to { opacity: 0; } }
+@keyframes game-drop { from { opacity: 0; transform: translateY(-90px) scale(1.5); } }
+@keyframes game-spring-gone { 70% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes game-spring-coil { 0% { transform: scaleY(0.3); } 10% { transform: scaleY(3.4); } 22% { transform: scaleY(2); } 34% { transform: scaleY(2.9); } 48%, 100% { transform: scaleY(2.4); } }
+@keyframes game-spring-plate { 0% { transform: none; } 10% { transform: translateY(-76px); } 22% { transform: translateY(-38px); } 34% { transform: translateY(-62px); } 48%, 100% { transform: translateY(-48px); } }
+@keyframes game-emote {
+  0% { opacity: 0; transform: scale(0.2) rotate(-10deg); }
+  12% { opacity: 1; transform: scale(1.12) rotate(3deg); }
+  20% { transform: scale(0.96) rotate(-1deg); }
+  27%, 86% { opacity: 1; transform: none; }
+  100% { opacity: 0; transform: scale(0.8) translateY(-0.4em); }
+}
+@keyframes game-emote-text { from { transform: scale(0.3); } }
+@keyframes game-emote-menu { from { opacity: 0; transform: translateY(0.4rem) scale(0.97); } }
+@keyframes game-emote-rest { to { transform: scaleX(0); } }
+@keyframes game-chat { from { transform: translateX(100%); } }
+@keyframes game-cast {
+  0% { opacity: var(--from-opacity, 0.6); transform: translate(var(--from-x), var(--from-y)) scale(var(--from-scale)); }
+  14% { opacity: 1; transform: translate(0, 0) scale(1.14); }
+  20%, 84% { opacity: 1; transform: none; filter: none; }
+  100% { opacity: 0; transform: translateY(-1em) scale(1.12); filter: brightness(2.6) blur(5px); }
+}
+@keyframes game-cast-turn { from { transform: rotateY(180deg); } }
+@keyframes game-cast-glow { 0%, 8% { opacity: 0; } 17% { opacity: 1; transform: scale(1.25); } 45%, 84% { opacity: 0.45; } 100% { opacity: 0; } }
+@keyframes game-beam { 0% { opacity: 0; offset-distance: 0%; } 10%, 92% { opacity: 1; } 100% { opacity: 0; offset-distance: 100%; } }
+@keyframes game-loot { 0% { opacity: 0; transform: scale(0.4); } 25% { opacity: 1; transform: translateY(-1.5em) scale(1.3); } 90% { opacity: 1; } 100% { opacity: 0; transform: translate(var(--from-x), var(--from-y)); } }
+@keyframes game-thrown {
+  0% { opacity: 0.5; transform: translate(var(--from-x), var(--from-y)) scale(var(--from-scale)); }
+  35%, 60% { opacity: 1; transform: translateX(var(--fan-x)) rotate(var(--fan-turn)); }
+  100% { opacity: 0; transform: translate(calc(var(--fan-x) * 1.6), 9em) rotate(calc(var(--fan-turn) * 3)); }
+}
+@keyframes game-deal { from { opacity: 0; transform: translate(6rem, 2rem) rotate(20deg); } }
+@keyframes game-slam { from { opacity: 0; transform: scale(1.5); } }
+@keyframes game-count { 0% { opacity: 0; transform: scale(1.8); } 25% { opacity: 1; transform: scale(1); } 100% { opacity: 0; transform: scale(0.7); } }
+@keyframes game-confetti { to { transform: translateY(105vh) rotate(720deg); } }
+
+/* Laufende Figuren bleiben, sie gehören zum Spiel. Alles Schmückende entfällt */
+@media (prefers-reduced-motion: reduce) {
+  .game-screen *:not(.game-cast, .game-way-step) { animation-duration: 1ms; animation-delay: 0ms; animation-iteration-count: 1; }
+  .game-cast { --from-x: 0px !important; --from-y: 0px !important; }
+  .game-confetti, .game-beam, .game-loot, .game-thrown, .game-shard, .game-sparkle { display: none; }
+}

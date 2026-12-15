@@ -7,7 +7,8 @@ import (
 )
 
 // Bots richten sich nach den Spielern: Sind alle bereit, stimmen sie nacheinander
-// auch für den Start. Zieht ein Spieler zurück, ziehen sie ebenfalls zurück.
+// auch für den Start, und mit der letzten Stimme beginnt der Countdown (match.go).
+// Zieht ein Spieler zurück, ziehen sie ebenfalls zurück.
 
 // Variable, damit die Tests nicht so lange warten müssen
 var botVoteDelay = func() time.Duration {
@@ -31,8 +32,13 @@ func (lobby *Lobby) allPlayersReady() bool {
 	return !slices.ContainsFunc(lobby.Players, func(p *Player) bool { return !lobby.isReady(p.ID) })
 }
 
-// updateBotVotes gehört hinter jede Änderung an Spielern, Bots oder Stimmen.
+// updateBotVotes gehört hinter jede Änderung an Spielern, Bots oder Stimmen. Während
+// eines Spiels wird nicht abgestimmt.
 func (lobby *Lobby) updateBotVotes() {
+	lobby.updateCountdown()
+	if lobby.match != nil {
+		return
+	}
 	want := lobby.allPlayersReady()
 	for _, bot := range lobby.Bots {
 		if bot.voting || lobby.isReady(bot.ID) == want {
@@ -53,9 +59,10 @@ func (bot *Bot) vote(lobby *Lobby) {
 	lobby.Lock.Lock()
 	bot.voting = false
 	want := lobby.allPlayersReady()
-	changed := slices.Contains(lobby.Bots, bot) && lobby.isReady(bot.ID) != want
+	changed := lobby.match == nil && slices.Contains(lobby.Bots, bot) && lobby.isReady(bot.ID) != want
 	if changed {
 		lobby.setReady(bot.ID, want)
+		lobby.updateCountdown()
 	}
 	lobby.Lock.Unlock()
 

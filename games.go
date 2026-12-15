@@ -1,0 +1,70 @@
+package main
+
+import "slices"
+
+// GameInfo beschreibt ein Spiel, das der Admin in der Lobby auswählen kann. Name,
+// Beschreibung und Bild kennt der Client (client/src/games.ts), der Server nur die ID.
+type GameInfo struct {
+	ID         string
+	MinPlayers int
+	MaxPlayers int
+}
+
+// games sind alle Spiele, das erste ist die Vorauswahl einer neuen Lobby.
+var games = []GameInfo{
+	{ID: "card-ludo", MinPlayers: 2, MaxPlayers: 4},
+}
+
+func knownGame(id string) bool {
+	return slices.ContainsFunc(games, func(g GameInfo) bool { return g.ID == id })
+}
+
+// gameOrDefault macht aus einem unbekannten Spiel, etwa aus einer alten Lobby, das erste.
+func gameOrDefault(id string) string {
+	if knownGame(id) {
+		return id
+	}
+	return games[0].ID
+}
+
+type SelectGameRequest struct {
+	Type    MessageType `json:"type"`
+	LobbyID string      `json:"lobbyID"`
+	Game    string      `json:"game"`
+}
+
+// selectGameHandler wechselt das Spiel der Lobby. Wer schon bereit war, war das für
+// das alte Spiel, deshalb fängt der Start dann von vorn an.
+func selectGameHandler(player *Player, msg SelectGameRequest) {
+	lobby, ok := getLobby(msg.LobbyID)
+	if !ok {
+		return
+	}
+
+	lobby.Lock.Lock()
+	failure := ""
+	switch {
+	case lobby.AdminID != player.ID:
+		failure = notAdminMessage
+	case !knownGame(msg.Game):
+		failure = "This game does not exist"
+	case lobby.match != nil:
+		failure = "Wait until the current game is over"
+	}
+	if failure != "" {
+		lobby.Lock.Unlock()
+		sendErrorToPlayer(player, failure)
+		return
+	}
+	if lobby.Game == msg.Game {
+		lobby.Lock.Unlock()
+		return
+	}
+	lobby.Game = msg.Game
+	lobby.GameStart = nil
+	lobby.updateCountdown()
+	lobby.Lock.Unlock()
+
+	broadcastLobbyUpdate(lobby)
+	saveLobby(lobby)
+}

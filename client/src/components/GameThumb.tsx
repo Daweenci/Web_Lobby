@@ -1,0 +1,71 @@
+import { Bomb, Crosshair, Palette, Type, type LucideIcon } from 'lucide-react';
+import { SEAT_COLORS } from '@/game/colors';
+
+// Kleines Bild je Spiel für die Auswahl in der Lobby
+export function GameThumb({ game, className }: { game: string; className?: string }) {
+  const soon = SOON[game];
+  if (soon) return <SoonThumb {...soon} className={className} />;
+  switch (game) {
+    default:
+      return <LudoThumb className={className} />;
+  }
+}
+
+// Platzhalter-Bilder für die Spiele, die es noch nicht gibt
+const SOON: Record<string, { icon: LucideIcon; from: string; to: string }> = {
+  'word-rush': { icon: Type, from: '#7b4dff', to: '#2a1366' },
+  'tank-arena': { icon: Crosshair, from: '#5f8f3a', to: '#1f3414' },
+  'pixel-draw': { icon: Palette, from: '#ff7a59', to: '#7a1f3d' },
+  'mine-duel': { icon: Bomb, from: '#4a5568', to: '#111827' },
+};
+
+function SoonThumb({ icon: Icon, from, to, className }: { icon: LucideIcon; from: string; to: string; className?: string }) {
+  return (
+    <span
+      className={`flex items-center justify-center rounded-[14%] border-2 border-[#c9a14a] text-white ${className ?? ''}`}
+      style={{ background: `radial-gradient(circle at 50% 35%, ${from}, ${to})` }}
+      aria-hidden
+    >
+      <Icon className="size-1/2" strokeWidth={2.2} />
+    </span>
+  );
+}
+
+// Ein Kreuz aus Feldern, die vier Ecken in den Farben der Plätze, ein paar Figuren und eine Karte
+function LudoThumb({ className }: { className?: string }) {
+  const track: [number, number][] = [];
+  for (let i = 0; i < 9; i++) {
+    track.push([14 + i * 9, 41], [14 + i * 9, 59], [41, 14 + i * 9], [59, 14 + i * 9]);
+  }
+  const corners: [number, number][] = [[23, 23], [77, 23], [77, 77], [23, 77]];
+  const pieces: [number, number, number][] = [[32, 41, 0], [59, 23, 1], [68, 59, 2], [41, 77, 3]];
+  return (
+    <svg viewBox="0 0 100 100" className={className} aria-hidden>
+      <defs>
+        <radialGradient id="thumb-bg" cx="50%" cy="40%" r="75%">
+          <stop offset="0" stopColor="#34407a" />
+          <stop offset="1" stopColor="#151a36" />
+        </radialGradient>
+      </defs>
+      <rect x="1" y="1" width="98" height="98" rx="14" fill="url(#thumb-bg)" stroke="#c9a14a" strokeWidth="2" />
+      {corners.map(([x, y], i) => (
+        <g key={i} fill={SEAT_COLORS[i].main} opacity=".85">
+          <circle cx={x - 5} cy={y - 5} r="3.6" /><circle cx={x + 5} cy={y - 5} r="3.6" />
+          <circle cx={x - 5} cy={y + 5} r="3.6" /><circle cx={x + 5} cy={y + 5} r="3.6" />
+        </g>
+      ))}
+      {track.map(([x, y], i) => <circle key={i} cx={x} cy={y} r="3.3" fill="#f2ead8" />)}
+      <circle cx="50" cy="50" r="5" fill="#f3c65a" />
+      {pieces.map(([x, y, seat]) => (
+        <g key={seat} transform={`translate(${x} ${y})`} fill={SEAT_COLORS[seat].main} stroke="rgb(0 0 0 / .5)" strokeWidth=".8">
+          <path d="M-4.5 2.5c0-2 2-2 2.5-5h4c.5 3 2.5 3 2.5 5 0 1.5-2 2.2-4.5 2.2s-4.5-.7-4.5-2.2z" />
+          <circle cy="-5" r="3" />
+        </g>
+      ))}
+      <g transform="translate(80 74) rotate(14)">
+        <rect x="-10" y="-14" width="20" height="28" rx="3" fill="#c0392b" stroke="#f3d27a" strokeWidth="1.6" />
+        <text y="5" textAnchor="middle" fontSize="16" fontWeight="900" fill="#fff">6</text>
+      </g>
+    </svg>
+  );
+}

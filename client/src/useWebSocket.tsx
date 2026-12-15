@@ -3,6 +3,8 @@ import type { ClientMessage, CustomBotConfig, LobbySettings, Player, LobbyInvite
 import { MessageTypes, Page } from './structs';
 import { toast } from 'sonner';
 import { useStore } from './store';
+import { useGame } from './game/gameStore';
+import type { Move } from './game/types';
 import { refreshSession } from './session';
 import { applyTheme, type Theme } from './theme';
 
@@ -107,7 +109,8 @@ export function useWebSocket() {
     socket.onmessage = (event) => {
       if (ws.current !== socket) return;
       const data = JSON.parse(event.data);
-      console.log('WebSocket message received:', data);
+      // Im Spiel kommt mehrmals pro Sekunde ein neuer Stand
+      if (data.type !== MessageTypes.ResponseGameUpdate) console.log('WebSocket message received:', data);
 
       switch (data.type) {
 
@@ -341,13 +344,27 @@ export function useWebSocket() {
 
         case MessageTypes.ResponseBotKeyMissing: {
           const { lobby, player } = useStore.getState();
-          const admin = lobby?.players.find((p) => p.id === lobby.adminID);
-          const hint = admin && admin.id !== player?.id
-            ? `or ask ${admin.name} to share theirs`
-            : 'then you can also share it with everyone here';
-          toast(`Bots can't answer you yet. Add your Gemini API key in the settings, ${hint}`, { id: 'bot-key-missing' });
+          const hint = lobby?.adminID === player?.id ? '' : ', or ask the lobby admin to turn on bot replies for everyone';
+          toast(`Bots can't answer you yet. Add your Gemini API key in the settings${hint}`, { id: 'bot-key-missing' });
           break;
         }
+
+        case MessageTypes.ResponseGameUpdate:
+          useGame.getState().update(data.state, data.events, data.players);
+          break;
+
+        case MessageTypes.ResponseGameEmote:
+          useGame.getState().emote(data.seat, data.emote);
+          break;
+
+        case MessageTypes.ResponseGameRejected:
+          useGame.getState().reject(data.message);
+          break;
+
+        case MessageTypes.ResponseGameEnded:
+          useGame.getState().reset();
+          toast(data.message);
+          break;
 
         case MessageTypes.ResponseError:
           toast(data.error || 'An error occurred');
@@ -411,6 +428,21 @@ export function useWebSocket() {
 
   const transferAdmin = (lobbyID: string, targetID: string) =>
     sendMessage({ type: MessageTypes.RequestTransferAdmin, lobbyID, targetID });
+
+  const selectGame = (lobbyID: string, game: string) =>
+    sendMessage({ type: MessageTypes.RequestSelectGame, lobbyID, game });
+
+  const playCard = (lobbyID: string, move: Move) =>
+    sendMessage({ type: MessageTypes.RequestPlayCard, lobbyID, ...move });
+
+  const newHand = (lobbyID: string) =>
+    sendMessage({ type: MessageTypes.RequestNewHand, lobbyID });
+
+  const sendEmote = (lobbyID: string, emote: string) =>
+    sendMessage({ type: MessageTypes.RequestEmote, lobbyID, emote });
+
+  const endGame = (lobbyID: string) =>
+    sendMessage({ type: MessageTypes.RequestEndGame, lobbyID });
 
   const sendPrivateMessage = (friendID: string, content: string) =>
     sendMessage({ type: MessageTypes.RequestSendPrivateMessage, friendID, content });
@@ -560,9 +592,14 @@ export function useWebSocket() {
     updateLobby,
     kickPlayer,
     transferAdmin,
+    selectGame,
     sendPrivateMessage,
     openPrivateChat,
     readPrivateChat,
     sendPrivateTyping,
+    playCard,
+    newHand,
+    sendEmote,
+    endGame,
   };
 }
