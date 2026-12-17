@@ -104,12 +104,34 @@
 }
 .game-corner-pick:hover { background: rgb(255 209 102 / 0.4); }
 
-/* Emotes */
-.game-emote { position: absolute; z-index: 15; width: 11em; pointer-events: none; filter: drop-shadow(0 0.25em 0.3em rgb(0 0 0 / 0.45)); animation: game-emote 2.6s cubic-bezier(0.2, 1.4, 0.4, 1) both; }
-.game-corner-top .game-emote { top: 3.6em; transform-origin: 30% 0; }
-.game-corner-bottom .game-emote { bottom: 3.6em; transform-origin: 30% 100%; }
-.game-corner-left .game-emote { left: 0.3em; }
-.game-corner-right .game-emote { right: 0.3em; }
+/* Emotes: Sprechblase direkt am Namensschild, die Spitze zeigt auf den Avatar */
+.game-emote {
+  position: absolute; z-index: 15; left: 0.3em; display: flex; padding: 0.3em 0.5em; pointer-events: none;
+  border-radius: 0.9em; background: rgb(14 18 44 / 0.92); box-shadow: inset 0 0 0 1.5px var(--seat), 0 0.3em 0.6em rgb(0 0 0 / 0.45);
+  animation: game-emote 2.6s cubic-bezier(0.2, 1.4, 0.4, 1) both;
+}
+.game-emote::before { content: ''; position: absolute; left: 1.05em; width: 0.8em; height: 0.8em; rotate: 45deg; background: rgb(14 18 44); box-shadow: inset 1.5px 1.5px 0 var(--seat); }
+.game-emote svg { width: 5.6em; height: auto; }
+.game-corner-top .game-emote { top: 3.75em; transform-origin: 1.4em 0; }
+.game-corner-top .game-emote::before { top: -0.4em; }
+.game-corner-bottom .game-emote { bottom: 3.75em; transform-origin: 1.4em 100%; }
+.game-corner-bottom .game-emote::before { bottom: -0.4em; rotate: 225deg; }
+/* Neben dem Brett füllt die Karte die Bühne fast ganz aus. Die Blase sitzt dort deshalb
+   auf dem rechten Teil des Namensschilds und zeigt nach links auf den Avatar, die
+   Bühne rückt nur ein Stück ab. Die Karte richtet sich nach der Höhe, die übrig bleibt
+   (9.8em hoch, siehe CardShow) */
+@media (min-width: 60rem) and (min-aspect-ratio: 5/4) {
+  .game-emote { left: auto; right: 0.3em; }
+  .game-emote svg { width: 5em; }
+  .game-emote::before { left: -0.38em; rotate: -45deg; }
+  .game-corner-top .game-emote { top: -0.6em; transform-origin: 0 50%; }
+  .game-corner-bottom .game-emote { bottom: -0.6em; transform-origin: 0 50%; }
+  .game-corner-top .game-emote::before, .game-corner-bottom .game-emote::before { top: calc(50% - 0.4em); bottom: auto; rotate: -45deg; }
+  .game-stage { container-type: size; }
+  .game-stage i { font-size: min(1em, 10cqh); }
+  .game-corner-top .game-stage { margin-top: 1em; }
+  .game-corner-bottom .game-stage { margin-bottom: 1em; }
+}
 .game-emote .game-sticker-text { transform-box: fill-box; transform-origin: center; animation: game-emote-text 0.5s cubic-bezier(0.2, 1.6, 0.4, 1) 0.12s both; }
 .game-emote-menu { position: absolute; right: 0; bottom: 3.2rem; display: grid; width: 21rem; grid-template-columns: repeat(3, 1fr); gap: 0.5rem; border-radius: 1rem; border: 1px solid rgb(230 198 127 / 0.45); background: rgb(14 18 44 / 0.94); padding: 0.4rem; animation: game-emote-menu 0.18s ease-out both; }
 .game-emote-menu button { position: relative; border-radius: 0.7rem; padding: 0.15rem; transition: transform 0.12s, background 0.12s; }

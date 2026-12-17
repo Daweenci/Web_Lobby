@@ -65,10 +65,15 @@ export function SeatCorner({ view, seat, player, onPick }: SeatCornerProps) {
   );
 }
 
-// Das letzte Emote des Platzes ploppt neben dem Namensschild auf und verschwindet
-// von selbst wieder. Ein neues ersetzt das alte sofort.
+// Das letzte Emote des Platzes ploppt als Sprechblase am Namensschild auf und
+// verschwindet von selbst wieder. Ein neues ersetzt das alte sofort. Die Blase hat
+// ihren eigenen Streifen, die Bühne darunter bleibt frei.
 function SeatEmote({ seat }: { seat: number }) {
   const last = useGame((state) => state.emotes[seat]);
   if (!last) return null;
-  return <Sticker key={last.id} emote={last.emote} className="game-emote" />;
+  return (
+    <div key={last.id} className="game-emote">
+      <Sticker emote={last.emote} />
+    </div>
+  );
 }

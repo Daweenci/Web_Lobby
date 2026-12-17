@@ -81,26 +81,10 @@ function ArrivalRing() {
 }
 
 // Karte fliegt vom Stapel in die Mitte, dreht sich um, ruft ihren Namen und fliegt in die Leiste
-// Die gezogene Karte zeigt sich groß neben dem Brett, damit kein Feld verdeckt wird.
-// Nur wenn daneben kein Platz ist, bleibt sie klein in der freien Brettmitte
-// (so hoch ist die Lücke zwischen den Zielfeldern und den Eckfeldern der Bahn).
-const BESIDE = 0.5; // Höhe neben dem Brett, Anteil der Bretthöhe
-const BESIDE_MIN = 0.3; // kleiner lohnt sich nicht, dann lieber in die Mitte
-const FREE_MIDDLE = 0.15;
-
-// Wo und wie hoch die Karte gezeigt wird
-function showSpot(box: DOMRect, ratio: number) {
-  const left = box.left;
-  const right = window.innerWidth - box.right;
-  const room = Math.max(left, right) - 48; // etwas Abstand zu Brett und Fensterrand
-  const height = Math.min(box.height * BESIDE, room / ratio);
-  const y = box.top + box.height / 2;
-  if (height >= box.height * BESIDE_MIN) {
-    const x = right >= left ? box.right + right / 2 : left / 2;
-    return { at: { x, y }, height };
-  }
-  return { at: { x: box.left + box.width / 2, y }, height: box.height * FREE_MIDDLE };
-}
+// Die gezogene Karte zeigt sich in der freien Brettmitte, so groß, dass sie gerade
+// noch zwischen die Zielfelder passt und die Felder frei bleiben. Höhe als Anteil
+// der Bretthöhe
+const FREE_MIDDLE = 0.175;
 
 export function DrawShow() {
   const show = useChaos((s) => s.show);
@@ -117,9 +101,8 @@ export function DrawShow() {
     // ans Ende fliegt sie in die Leiste, wo es eine gibt
     const slot = document.querySelector('[data-banner]')?.getBoundingClientRect();
     const end = slot ? { x: slot.left + slot.width / 2, y: slot.top + slot.height / 2 } : { x: box.left + box.width / 2, y: box.top - 30 };
-    const spot = showSpot(box, el.offsetWidth / el.offsetHeight);
-    const mid = spot.at;
-    const big = spot.height / el.offsetHeight;
+    const mid = { x: box.left + box.width / 2, y: box.top + box.height / 2 };
+    const big = (box.height * FREE_MIDDLE) / el.offsetHeight;
     // Sie startet so groß wie die Karten im Stapel, sonst springt sie im ersten Bild
     const small = pile.height / el.offsetHeight;
     const at = (p: { x: number; y: number }, s: number, r = 0) => ({ transform: `translate(${p.x}px, ${p.y}px) translate(-50%, -50%) scale(${s}) rotate(${r}deg)` });
