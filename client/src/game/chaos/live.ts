@@ -3,7 +3,7 @@ import { serverNow, useGame } from '@/game/gameStore';
 import { BOARD, fieldOf, ringIndex } from '@/game/geometry';
 import type { BonusKind, ChaosView, GameView, LoggedEvent, Move } from '@/game/types';
 import { CHAOS, TIMES } from './chaos';
-import { announceArrival, askField, askFigure, askNumber, boardToScreen, NO_FX, pointOfField, useLab, type Fx, type Target, type Tornado } from './lab';
+import { announceArrival, askField, askFigure, askNumber, boardToScreen, NO_FX, pointOfField, useChaos, type Fx, type Target, type Tornado } from './store';
 
 // Im echten Spiel bestimmt der Server alles. Hier wird sein Stand in den Store der
 // Testseite übersetzt, damit dieselben Effekte laufen. Zeiten kommen in Server-Zeit
@@ -25,7 +25,7 @@ export function useChaosLive() {
     lastEvent = useGame.getState().events.at(-1)?.id ?? 0; // Altes nicht noch einmal zeigen
     shownID = 0;
     tornadoKey = '';
-    useLab.setState({ live: true, fx: NO_FX, hidden: [], hiddenTraps: [], show: null, active: null, stack: 'none', gap: null, flying: [], bonus: [], pick: null, note: null });
+    useChaos.setState({ live: true, fx: NO_FX, hidden: [], hiddenTraps: [], show: null, active: null, stack: 'none', gap: null, flying: [], bonus: [], pick: null, note: null });
     let arrivalTimer = 0;
     const sync = () => {
       const { view, events } = useGame.getState();
@@ -36,7 +36,7 @@ export function useChaosLive() {
       syncView(view);
       // Die Ansage endet von selbst, auch wenn der Server gerade nichts schickt
       clearTimeout(arrivalTimer);
-      if (useLab.getState().stack === 'arriving' && view.chaos) {
+      if (useChaos.getState().stack === 'arriving' && view.chaos) {
         arrivalTimer = window.setTimeout(sync, Math.max(50, local(view.chaos.arriveAt) + TIMES.arrival - Date.now()));
       }
     };
@@ -46,25 +46,25 @@ export function useChaosLive() {
     const prune = setInterval(() => {
       const now = Date.now();
       const old = (x: { id: number }) => (born.get(x.id) ?? now) > now - 3500;
-      const fx = useLab.getState().fx;
+      const fx = useChaos.getState().fx;
       if (fx.booms.length || fx.poofs.length || fx.swirls.length) {
-        useLab.setState((s) => ({ fx: { ...s.fx, booms: s.fx.booms.filter(old), poofs: s.fx.poofs.filter(old), swirls: s.fx.swirls.filter(old) } }));
+        useChaos.setState((s) => ({ fx: { ...s.fx, booms: s.fx.booms.filter(old), poofs: s.fx.poofs.filter(old), swirls: s.fx.swirls.filter(old) } }));
       }
     }, 1000);
     return () => {
       stop();
       clearInterval(prune);
       clearTimeout(arrivalTimer);
-      useLab.setState({ live: false, fx: NO_FX, hidden: [], hiddenTraps: [], show: null, active: null, stack: 'none', gap: null, flying: [], bonus: [], pick: null });
+      useChaos.setState({ live: false, fx: NO_FX, hidden: [], hiddenTraps: [], show: null, active: null, stack: 'none', gap: null, flying: [], bonus: [], pick: null });
     };
   }, []);
 }
 
 const born = new Map<number, number>();
 const stamp = <T extends { id: number }>(x: T) => { born.set(x.id, Date.now()); return x; };
-const setFx = (change: (fx: Fx) => Partial<Fx>) => useLab.setState((s) => ({ fx: { ...s.fx, ...change(s.fx) } }));
-const note = (text: string) => useLab.setState({ note: { id: id(), text } });
-const shake = () => useLab.setState((s) => ({ shake: s.shake + 1 }));
+const setFx = (change: (fx: Fx) => Partial<Fx>) => useChaos.setState((s) => ({ fx: { ...s.fx, ...change(s.fx) } }));
+const note = (text: string) => useChaos.setState({ note: { id: id(), text } });
+const shake = () => useChaos.setState((s) => ({ shake: s.shake + 1 }));
 const nameOf = (seat: number) => (seat === useGame.getState().view?.you ? 'You' : useGame.getState().players[seat]?.name ?? 'Someone');
 
 // Die Hälfte des Nukes zählt der Server fest fürs Brett, gezeigt wird es gedreht wie das Brett
@@ -72,13 +72,13 @@ const screenHalf = (view: GameView, half: number) => (half + ringIndex(view, 0) 
 
 function syncView(view: GameView) {
   const c = view.chaos;
-  const lab = useLab.getState();
+  const lab = useChaos.getState();
   const now = Date.now();
   if (!c) {
     if (lab.stack !== 'none' || lab.fx.bombs.length || lab.fx.golds.length) {
-      useLab.setState({ stack: 'none', active: null, gap: null, fx: { ...lab.fx, bombs: [], golds: [] } });
+      useChaos.setState({ stack: 'none', active: null, gap: null, fx: { ...lab.fx, bombs: [], golds: [] } });
     }
-    useLab.setState({ bonus: view.bonus ?? [] });
+    useChaos.setState({ bonus: view.bonus ?? [] });
     return;
   }
   const arriving = c.stage === 'arriving' && now < local(c.arriveAt) + TIMES.arrival;
@@ -95,7 +95,7 @@ function syncView(view: GameView) {
     ? sameTimed(lab.gap, { until: local(c.nextAt), total: c.nextAt - c.gapFrom })
     : null;
 
-  useLab.setState({
+  useChaos.setState({
     stack, show, active, gap,
     pile: Array.from({ length: c.pile }, () => 'nuke' as const), // nur die Anzahl zählt
     bonus: view.bonus ?? [],
@@ -140,7 +140,7 @@ function syncTornado(view: GameView, c: ChaosView) {
   if (!t) {
     if (tornadoKey) {
       tornadoKey = '';
-      useLab.setState((s) => ({ fx: { ...s.fx, tornado: undefined }, hidden: [], hiddenTraps: [] }));
+      useChaos.setState((s) => ({ fx: { ...s.fx, tornado: undefined }, hidden: [], hiddenTraps: [] }));
     }
     return;
   }
@@ -157,7 +157,7 @@ function syncTornado(view: GameView, c: ChaosView) {
   const tornado: Tornado = { phase: t.phase, since: local(t.since), ms: t.ms, targets, sucked: [] };
   const traps = t.targets.filter((x) => x.figure < 0);
   const pieces = targets.filter((x) => !x.trap).map((x) => x.key);
-  useLab.setState((s) => ({
+  useChaos.setState((s) => ({
     fx: { ...s.fx, tornado },
     // Im Trichter: Fallen an ihrem alten Platz weg, beim Ausspucken an ihrem neuen
     hiddenTraps: t.phase === 'spin' ? traps.map((x) => x.from) : t.phase === 'place' ? traps.map((x) => x.to) : [],
@@ -168,10 +168,10 @@ function syncTornado(view: GameView, c: ChaosView) {
 // Klassen für den Kasten um das Brett
 export function useChaosBoard() {
   useChaosLive();
-  const fogged = useLab((s) => !!s.fx.fog && !s.fx.fog.leaving);
+  const fogged = useChaos((s) => !!s.fx.fog && !s.fx.fog.leaving);
   const you = useGame((s) => s.view?.you ?? -1);
-  const shake = useLab((s) => s.shake);
-  const inPlay = useLab((s) => s.stack !== 'none');
+  const shake = useChaos((s) => s.shake);
+  const inPlay = useChaos((s) => s.stack !== 'none');
   const board = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (shake) board.current?.animate(
@@ -179,10 +179,10 @@ export function useChaosBoard() {
       { duration: 420, easing: 'ease-out' },
     );
   }, [shake]);
-  return { board, inPlay, className: fogged && you >= 0 ? 'lab-board lab-fogged' : 'lab-board' };
+  return { board, inPlay, className: fogged && you >= 0 ? 'chaos-board chaos-fogged' : 'chaos-board' };
 }
 
-export const useQuickdraw = () => useLab((s) => s.fx.quickdraw);
+export const useQuickdraw = () => useChaos((s) => s.fx.quickdraw);
 
 // ---------- Ereignisse ----------
 
@@ -227,9 +227,9 @@ function onEvent(view: GameView, e: LoggedEvent) {
       // Was es ist, weiß nur der Empfänger. Die anderen sehen die Rückseite fliegen
       const kind = (e.card || 'goldenJoker') as BonusKind;
       const fly = { id: id(), kind, from: boardToScreen(at(e.to)), seat: e.seat };
-      useLab.setState((s) => ({ flying: [...s.flying, fly] }));
+      useChaos.setState((s) => ({ flying: [...s.flying, fly] }));
       if (e.seat !== view.you) note(`${nameOf(e.seat)} got a secret bonus card`);
-      setTimeout(() => useLab.setState((s) => ({ flying: s.flying.filter((f) => f !== fly) })), 950);
+      setTimeout(() => useChaos.setState((s) => ({ flying: s.flying.filter((f) => f !== fly) })), 950);
       return;
     }
     case 'played':

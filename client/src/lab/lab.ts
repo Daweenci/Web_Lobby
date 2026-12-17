@@ -1,8 +1,11 @@
-import { create } from 'zustand';
 import { serverNow, useGame } from '@/game/gameStore';
-import { fieldOf, ringFields, ringIndex, type Point } from '@/game/geometry';
+import { fieldOf, type Point } from '@/game/geometry';
 import type { CardKind, GameEvent, GameView } from '@/game/types';
-import { BONUSES, CHAOS, EVENTS, TIMES, type BonusKind, type ChaosKind, type EventKind } from './chaos';
+import { BONUSES, CHAOS, EVENTS, TIMES, type BonusKind, type ChaosKind, type EventKind } from '@/game/chaos/chaos';
+import {
+  announceArrival, askFigure, askField, askNumber, boardToScreen, fogFields, NO_FX, pointOfField, setTrapPlacer, useChaos,
+  type Fx, type Spot, type Target, type Timed, type Tornado,
+} from '@/game/chaos/store';
 
 // Die Testseite spielt alles nur im Browser nach: ein Brett mit vier Spielern, das
 // sich per Knopf mit jedem Event und jeder Bonuskarte bespielen lässt. Die Regeln hier
@@ -14,66 +17,6 @@ const YOU = 0;
 export const NAMES = ['You', 'Panda', 'Wizard', 'Luna'];
 export const STATIONS = [4, 14, 24, 34]; // die inneren Ecken des Kreuzes
 const STARTS = [0, 10, 20, 30];
-
-type Spot = { seat: number; figure: number };
-
-export type Pick =
-  | null
-  | { type: 'field'; hint: string; fields: number[]; done: (field: number) => void }
-  | { type: 'figure'; hint: string; options: Spot[]; done: (spot: Spot) => void }
-  | { type: 'number'; done: (n: number) => void };
-
-type Timed = { until: number; total: number };
-type Rider = Spot & { exit: number }; // exit: Index der Station, an der ausgestiegen wird
-
-export type Fx = {
-  nuke?: Timed & { half: number; boom?: boolean };
-  fog?: { leaving?: boolean };
-  train?: { stations: number[]; leg: number; state: 'wait' | 'ride' | 'gone'; since: number; ms: number; riders: Rider[]; used: number[] };
-  rain?: boolean;
-  drops: { id: number; field: number; owner: number; ms: number }[]; // Fallen im Fall
-  tornado?: Tornado;
-  chest?: Timed & { field: number; opened?: boolean; scores: Record<number, number> };
-  crown?: Timed & Spot & { hop: number };
-  potato?: Timed & Spot & { hop: number };
-  bombs: (Timed & { id: number; field: number })[];
-  booms: { id: number; at: Point; size: number; color: string }[];
-  poofs: { id: number; at: Point; color: string }[];
-  golds: (Timed & Spot & { id: number })[];
-  swirls: { id: number; a: Point; b: Point }[];
-  slam: { id: number; text: string; color: string } | null;
-  quickdraw: boolean;
-};
-
-// Was der Tornado mitnimmt: Figuren und Fallen, mit ihrem Platz vor dem Sturm
-// to: wohin der Sturm es wieder ausspuckt
-export type Target = { key: string; seat: number; at: Point; to?: Point; trap?: { field: number; owner: number } };
-export type Tornado = { phase: 'warn' | 'spin' | 'place' | 'calm'; since: number; ms: number; targets: Target[]; sucked: string[] };
-
-export const NO_FX: Fx = { drops: [], bombs: [], booms: [], poofs: [], golds: [], swirls: [], slam: null, quickdraw: false };
-
-type LabStore = {
-  live: boolean; // im echten Spiel: der Server bestimmt, hier wird nur gezeigt
-  hiddenTraps: number[]; // Fallen, die gerade im Sturm fliegen
-  speed: number;
-  auto: boolean;
-  heat: boolean; // Bewertung der Truhenfelder zeigen
-  fx: Fx;
-  pick: Pick;
-  pile: EventKind[];
-  stack: 'none' | 'arriving' | 'ready';
-  arrival: number;
-  announcing: number; // die Ansage mit dieser Nummer läuft gerade, 0: keine
-  gap: Timed | null;
-  show: { id: number; kind: ChaosKind } | null;
-  active: (Timed & { kind: ChaosKind }) | null;
-  hidden: string[]; // Figuren im Zug
-  hand: { id: number; kind: CardKind; fresh: boolean }[];
-  bonus: { id: number; kind: BonusKind }[];
-  flying: { id: number; kind: BonusKind; from: Point; seat: number }[]; // nur der Empfänger sieht, was es ist
-  note: { id: number; text: string } | null;
-  shake: number;
-};
 
 let nextID = 1;
 const id = () => nextID++;
@@ -90,17 +33,16 @@ const pickOne = <T,>(list: T[]) => list[Math.floor(Math.random() * list.length)]
 const DECK: CardKind[] = ['1', '2', '3', '4', '5', '6', 'stop', 'shield', 'trap', 'joker', 'echo'];
 const newCard = (fresh = false) => ({ id: id(), kind: pickOne(DECK), fresh });
 
-export const useLab = create<LabStore>(() => ({
-  live: false, hiddenTraps: [], speed: 1, auto: false, heat: false, fx: NO_FX, pick: null, pile: [], stack: 'none', arrival: 0, announcing: 0, gap: null,
-  show: null, active: null, hidden: [], hand: Array.from({ length: 6 }, () => newCard()), bonus: [], flying: [], note: null, shake: 0,
-}));
+const lab = () => useChaos.getState();
 
-const lab = () => useLab.getState();
-const setFx = (change: (fx: Fx) => Partial<Fx>) => useLab.setState((s) => ({ fx: { ...s.fx, ...change(s.fx) } }));
+// Was der Tornado fallen lässt, kommt im Labor direkt aufs Brett zurück
+setTrapPlacer((trap) => commit((v) => { if (!v.traps.some((tr) => tr.field === trap.field)) v.traps.push(trap); }));
+
+const setFx = (change: (fx: Fx) => Partial<Fx>) => useChaos.setState((s) => ({ fx: { ...s.fx, ...change(s.fx) } }));
 const ms = (x: number) => x / lab().speed;
 const until = (x: number): Timed => ({ until: Date.now() + ms(x), total: ms(x) });
-export const note = (text: string) => useLab.setState({ note: { id: id(), text } });
-const shake = () => useLab.setState((s) => ({ shake: s.shake + 1 }));
+export const note = (text: string) => useChaos.setState({ note: { id: id(), text } });
+const shake = () => useChaos.setState((s) => ({ shake: s.shake + 1 }));
 
 // ---------- Abläufe, die sich abbrechen lassen ----------
 
@@ -143,7 +85,6 @@ const V = () => useGame.getState().view!;
 const fig = (v: GameView, { seat, figure }: Spot) => v.seats[seat].figures[figure];
 const onTrack = (pos: number) => pos >= 0 && pos < LAP;
 const posOf = (seat: number, field: number) => (field - STARTS[seat] + LAP) % LAP;
-export const pointOfField = (v: GameView, field: number) => ringFields[ringIndex(v, field)];
 const shielded = (v: GameView, s: Spot) => fig(v, s).shieldUntil > serverNow();
 const same = (a: Spot, b: Spot) => a.seat === b.seat && a.figure === b.figure;
 
@@ -179,7 +120,7 @@ export function reset() {
   lanes.forEach(kill);
   lanes.clear();
   const s = lab();
-  useLab.setState({
+  useChaos.setState({
     fx: NO_FX, pick: null, pile: [], stack: 'none', gap: null, show: null, active: null, hidden: [], flying: [], bonus: [],
     hand: Array.from({ length: 6 }, () => newCard()), note: null, auto: s.auto,
   });
@@ -189,7 +130,7 @@ export function reset() {
 }
 
 export function setSpeed(speed: number) {
-  useLab.setState({ speed });
+  useChaos.setState({ speed });
   commit((v) => { v.stepMs = STEP / speed; });
 }
 
@@ -300,7 +241,7 @@ function afterLanding(who: Spot) {
     const rest = LAP - 1 - pos; // so weit darf die Fahrt höchstens gehen
     if (rest >= 10) {
       setFx((fx) => ({ train: { ...fx.train!, riders: [...fx.train!.riders, { ...who, exit: (train.leg + 1) % 4 }], used: [...fx.train!.used, who.seat] } }));
-      useLab.setState((s) => ({ hidden: [...s.hidden, `${who.seat}-${who.figure}`] }));
+      useChaos.setState((s) => ({ hidden: [...s.hidden, `${who.seat}-${who.figure}`] }));
       note(`${NAMES[who.seat]} boarded the train`);
     } else {
       note(`${NAMES[who.seat]} stays: the ride would pass their goal`);
@@ -335,28 +276,23 @@ function passBy(walker: Spot, pos: number) {
 // Welche Karte es ist, sieht nur der Empfänger, alle anderen sehen die Rückseite
 function award(seat: number, kind: BonusKind, from: Point) {
   const fly = { id: id(), kind, from: boardToScreen(from), seat };
-  useLab.setState((s) => ({ flying: [...s.flying, fly] }));
+  useChaos.setState((s) => ({ flying: [...s.flying, fly] }));
   if (seat !== YOU) note(`${NAMES[seat]} got a secret bonus card`);
   setTimeout(() => {
-    useLab.setState((s) => ({ flying: s.flying.filter((f) => f !== fly) }));
+    useChaos.setState((s) => ({ flying: s.flying.filter((f) => f !== fly) }));
     if (seat === YOU) giveBonus(kind);
   }, 950);
 }
 
-export function boardToScreen(p: Point): Point {
-  const matrix = document.querySelector<SVGSVGElement>('.lab-board .game-board')?.getScreenCTM();
-  return matrix ? new DOMPoint(p.x, p.y).matrixTransform(matrix) : { x: innerWidth / 2, y: innerHeight / 2 };
-}
-
 // Höchstens zwei Bonuskarten, danach ersetzt die neue die neuere der beiden
 export function giveBonus(kind: BonusKind) {
-  useLab.setState({ bonus: [{ id: id(), kind }] });
+  useChaos.setState({ bonus: [{ id: id(), kind }] });
 }
 
 export function playHandCard(cardID: number) {
   const card = lab().hand.find((c) => c.id === cardID);
   if (!card) return;
-  const spend = () => useLab.setState((s) => ({
+  const spend = () => useChaos.setState((s) => ({
     hand: s.fx.quickdraw
       ? s.hand.map((c) => (c.id === cardID ? newCard(true) : c))
       : s.hand.filter((c) => c.id !== cardID),
@@ -387,21 +323,6 @@ async function dropTrap(t: Token, field: number, owner: number, fall = TIMES.rai
   commit((v) => { if (!v.traps.some((tr) => tr.field === field)) v.traps.push({ field, owner }); });
 }
 
-// Im Nebel sieht man nur die Felder bis zwei vor und zwei hinter den eigenen Figuren
-// auf der Bahn. Figuren im Haus oder im Ziel sehen nichts.
-export function fogFields(v: GameView) {
-  if (v.chaos?.seen) return new Set(v.chaos.seen); // im echten Spiel sagt es der Server
-  const seen = new Set<number>();
-  if (v.you < 0) return seen;
-  seen.add(fieldOf(v, v.you, 0)); // das eigene Startfeld bleibt frei
-  v.seats[v.you].figures.forEach((f) => {
-    if (!onTrack(f.pos)) return;
-    const field = fieldOf(v, v.you, f.pos);
-    for (let d = -2; d <= 2; d++) seen.add((field + d + LAP) % LAP);
-  });
-  return seen;
-}
-
 // Zum Ausprobieren der Krone: der Letzte stellt eine Figur aufs Startfeld
 export function demoBringOut() {
   const v = V();
@@ -412,32 +333,25 @@ export function demoBringOut() {
   commit((nv) => { const f = nv.seats[seat].figures[home]; f.pos = f.to = 0; });
   note(`${NAMES[seat]} (last place) brought a figure out`);
 }
-export const newHand = () => useLab.setState({ hand: Array.from({ length: 6 }, () => newCard(true)) });
+export const newHand = () => useChaos.setState({ hand: Array.from({ length: 6 }, () => newCard(true)) });
 
 // ---------- Stapel, Ziehen, Pause ----------
-
-// Die Ansage läuft einmal ganz durch, egal was in der Zwischenzeit passiert
-export function announceArrival() {
-  const n = useLab.getState().arrival + 1;
-  useLab.setState({ arrival: n, announcing: n });
-  setTimeout(() => useLab.setState((s) => (s.announcing === n ? { announcing: 0 } : {})), TIMES.arrivalShow + 100);
-}
 
 export function stackArrives() {
   run('stack', async (t) => {
     announceArrival();
-    useLab.setState({ stack: 'arriving', pile: shuffle(EVENTS), gap: null });
+    useChaos.setState({ stack: 'arriving', pile: shuffle(EVENTS), gap: null });
     await sleep(t, TIMES.arrival * lab().speed); // die Ansage läuft immer in echter Zeit
-    useLab.setState({ stack: 'ready' });
+    useChaos.setState({ stack: 'ready' });
     if (lab().auto) startGap(TIMES.firstGap);
   });
 }
 
 function startGap(ms: number = TIMES.gap) {
   run('gap', async (t) => {
-    useLab.setState({ gap: until(ms) });
+    useChaos.setState({ gap: until(ms) });
     await sleep(t, ms);
-    useLab.setState({ gap: null });
+    useChaos.setState({ gap: null });
     drawNext();
   });
 }
@@ -446,13 +360,13 @@ export function drawNext() {
   let pile = lab().pile;
   if (!pile.length) pile = shuffle(EVENTS); // erst wenn alles einmal dran war, wird neu gemischt
   const [kind, ...rest] = pile;
-  useLab.setState({ pile: rest });
+  useChaos.setState({ pile: rest });
   playEvent(kind);
 }
 
 export function setAuto(auto: boolean) {
-  useLab.setState({ auto });
-  if (!auto) { const g = lanes.get('gap'); if (g) kill(g); useLab.setState({ gap: null }); }
+  useChaos.setState({ auto });
+  if (!auto) { const g = lanes.get('gap'); if (g) kill(g); useChaos.setState({ gap: null }); }
   else if (!lanes.has('event') && lab().stack === 'ready') startGap();
 }
 
@@ -463,14 +377,14 @@ const SCRIPTS: Record<EventKind, (t: Token) => Promise<void>> = {
 export function playEvent(kind: EventKind) {
   const g = lanes.get('gap');
   if (g) kill(g);
-  useLab.setState({ gap: null });
+  useChaos.setState({ gap: null });
   run('event', async (t) => {
-    useLab.setState({ show: { id: id(), kind }, active: null });
+    useChaos.setState({ show: { id: id(), kind }, active: null });
     await sleep(t, TIMES.reveal * 0.82 * lab().speed); // die Karte selbst läuft in echter Zeit
     try {
       await SCRIPTS[kind](t);
     } finally {
-      useLab.setState({ active: null });
+      useChaos.setState({ active: null });
     }
     if (lab().auto && lab().stack === 'ready') startGap();
   });
@@ -481,8 +395,8 @@ function endEvent(kind: EventKind) {
 }
 
 const banner = (t: Token, kind: ChaosKind, total: number) => {
-  useLab.setState({ active: { kind, ...until(total) } });
-  t.cleanups.push(() => useLab.setState({ active: null }));
+  useChaos.setState({ active: { kind, ...until(total) } });
+  t.cleanups.push(() => useChaos.setState({ active: null }));
 };
 
 // ---------- Die Events ----------
@@ -525,7 +439,7 @@ async function train(t: Token) {
   }
   const state = (leg: number, s: 'wait' | 'ride' | 'gone', x: number) =>
     setFx((fx) => ({ train: { ...(fx.train ?? { riders: [], used: [] }), stations, leg, state: s, since: Date.now(), ms: ms(x) } }));
-  t.cleanups.push(() => { setFx(() => ({ train: undefined })); useLab.setState({ hidden: [] }); });
+  t.cleanups.push(() => { setFx(() => ({ train: undefined })); useChaos.setState({ hidden: [] }); });
 
   // Zum Ausprobieren: ein Bot steigt an der ersten Station ein, an der zweiten steht
   // schon eine eigene Figur auf dem Ausstiegsfeld, also rutscht er auf die Station zurück.
@@ -569,7 +483,7 @@ function unload(station: number, stations: number[]) {
     f.pos = f.to = posOf(r.seat, field);
     f.walkAt = 0;
   });
-  useLab.setState((s) => ({ hidden: s.hidden.filter((h) => !riders.some((r) => h === `${r.seat}-${r.figure}`)) }));
+  useChaos.setState((s) => ({ hidden: s.hidden.filter((h) => !riders.some((r) => h === `${r.seat}-${r.figure}`)) }));
   // erst sichtbar machen, dann den kleinen Hüpfer auf den Platz
   requestAnimationFrame(() => {
     useGame.getState().update({ ...v, now: serverNow() }, []);
@@ -602,7 +516,7 @@ async function tornado(t: Token) {
   const phase = (p: Tornado['phase'], x: number, targets: Target[] = []) =>
     setFx((fx) => ({ tornado: { phase: p, since: Date.now(), ms: ms(x), targets, sucked: fx.tornado?.sucked ?? [] } }));
   phase('warn', TIMES.tornadoWarn);
-  t.cleanups.push(() => { setFx(() => ({ tornado: undefined })); useLab.setState({ hidden: [] }); });
+  t.cleanups.push(() => { setFx(() => ({ tornado: undefined })); useChaos.setState({ hidden: [] }); });
 
   // Zum Ausprobieren: Luna schildet sich, Wizard ist beim Sturm mitten im Lauf
   const luna = { seat: 3, figure: 0 };
@@ -646,25 +560,10 @@ async function tornado(t: Token) {
   })));
   await sleep(t, 2100);
   // Falls ein Flug nicht fertig wurde (Tab im Hintergrund): alles auf seinen Platz
-  useLab.setState({ hidden: [] });
+  useChaos.setState({ hidden: [] });
   commit((nv) => { nv.traps = traps.map((tr, i) => ({ owner: tr.owner, field: places[figures.length + i] })); });
   phase('calm', 600);
   await sleep(t, 700);
-}
-
-// Eine Figur oder Falle ist aus dem Tornado auf ihrem neuen Feld gelandet
-export function tornadoLanded(target: Target) {
-  if (lab().live) {
-    useLab.setState((s) => target.trap
-      ? { hiddenTraps: s.hiddenTraps.filter((f) => f !== target.trap!.field) }
-      : { hidden: s.hidden.filter((h) => h !== target.key) });
-  } else if (target.trap) {
-    const trap = target.trap;
-    commit((v) => { if (!v.traps.some((tr) => tr.field === trap.field)) v.traps.push(trap); });
-  } else {
-    useLab.setState((s) => ({ hidden: s.hidden.filter((h) => h !== target.key) }));
-  }
-  if (target.to) setFx((fx) => ({ poofs: [...fx.poofs, { id: id(), at: target.to!, color: '#cfeee9' }] }));
 }
 
 // Wo die Truhe hin soll: ein Feld, das alle ungefähr gleich gut erreichen. Es zählt nur
@@ -831,17 +730,12 @@ export function demoWalk() {
 
 // ---------- Bonuskarten ----------
 
-export const askFigure = (hint: string, options: Spot[]) => new Promise<Spot>((done) => useLab.setState({ pick: { type: 'figure', hint, options, done } }));
-export const askField = (hint: string, fields: number[]) => new Promise<number>((done) => useLab.setState({ pick: { type: 'field', hint, fields, done } }));
-export const askNumber = () => new Promise<number>((done) => useLab.setState({ pick: { type: 'number', done } }));
-export const cancelPick = () => useLab.setState({ pick: null });
-
 export function playBonus(bonusID: number) {
   const card = lab().bonus.find((b) => b.id === bonusID);
   if (!card) return;
   run(`bonus-${card.id}`, async (t) => {
     // Weg ist die Karte erst, wenn alles gewählt ist
-    await BONUS[card.kind](t, () => useLab.setState((s) => ({ bonus: s.bonus.filter((b) => b.id !== bonusID) })));
+    await BONUS[card.kind](t, () => useChaos.setState((s) => ({ bonus: s.bonus.filter((b) => b.id !== bonusID) })));
   });
 }
 

@@ -15,9 +15,9 @@ import { EMOTE_TEXT, EMOTES, type Emote } from './emotes';
 import { Sticker } from './Stickers';
 import { effectOf, HOME, numberOf, type CardKind, type GameView, type HandCard, type Move } from './types';
 import { useTimeLeft } from './useTimeLeft';
-import { BonusSlots, ChaosOnBoard, ChaosOverlays } from '@/lab/LiveChaos';
-import { useChaosBoard, useQuickdraw } from '@/lab/live';
-import { cancelPick } from '@/lab/lab';
+import { BonusSlots, ChaosOnBoard, ChaosOverlays } from '@/game/chaos/LiveChaos';
+import { useChaosBoard, useQuickdraw } from '@/game/chaos/live';
+import { cancelPick } from '@/game/chaos/store';
 import './game.css';
 
 type GameScreenProps = LobbyChatProps & {

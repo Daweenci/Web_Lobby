@@ -4,22 +4,22 @@ import type { BonusKind, Move } from '@/game/types';
 import { BoardFx } from './BoardFx';
 import { CHAOS } from './chaos';
 import { ChaosBack, ChaosCard } from './ChaosCard';
-import { Arrival, Banner, DrawShow, Flying, Note, NumberPicker, PickHint, Slam } from './ChaosLab';
-import { useLab } from './lab';
+import { Arrival, Banner, DrawShow, Flying, Note, NumberPicker, PickHint, Slam } from './Overlays';
+import { useChaos } from './store';
 import { playBonusLive } from './live';
-import './lab.css';
+import './chaos.css';
 
 // Der Chaos-Stapel im echten Spiel. Alles hier zeigt nur, was der Server sagt.
 
 // Liegt im Kasten des Bretts, über dem Brett
 export function ChaosOnBoard() {
-  const hidden = useLab((s) => s.hidden);
-  const hiddenTraps = useLab((s) => s.hiddenTraps);
+  const hidden = useChaos((s) => s.hidden);
+  const hiddenTraps = useChaos((s) => s.hiddenTraps);
   const riding = useGame((s) => s.view?.chaos?.riding);
   const keys = [...hidden, ...(riding ?? []).map((r) => `${r.seat}-${r.figure}`)];
   const rules = [
-    ...keys.map((k) => `.lab-board [data-piece="${k}"]{opacity:0;transition:opacity .2s}`),
-    ...hiddenTraps.map((f) => `.lab-board [data-trap="${f}"]{opacity:0}`),
+    ...keys.map((k) => `.chaos-board [data-piece="${k}"]{opacity:0;transition:opacity .2s}`),
+    ...hiddenTraps.map((f) => `.chaos-board [data-trap="${f}"]{opacity:0}`),
   ];
   return (
     <>
@@ -48,9 +48,9 @@ export function ChaosOverlays() {
 
 // Der Stapel liegt in der Mitte des Bretts, die Zeit bis zur nächsten Karte direkt darüber
 function Pile() {
-  const stack = useLab((s) => s.stack);
-  const count = useLab((s) => s.pile.length);
-  const gap = useLab((s) => s.gap);
+  const stack = useChaos((s) => s.stack);
+  const count = useChaos((s) => s.pile.length);
+  const gap = useChaos((s) => s.gap);
   if (stack === 'none') return null;
   return (
     <div className="game-chaos-deck">
@@ -59,7 +59,7 @@ function Pile() {
       </div>
       <div className="game-chaos-pile" data-pile title={`Chaos stack: ${count} cards left before it is shuffled again`}>
         {Array.from({ length: Math.min(count || 9, 4) }, (_, i) => (
-          <ChaosBack key={i} className="lab-pile-card" style={{ '--i': i } as CSSProperties} />
+          <ChaosBack key={i} className="chaos-pile-card" style={{ '--i': i } as CSSProperties} />
         ))}
       </div>
     </div>
@@ -75,22 +75,22 @@ function NextTimer({ until, total }: { until: number; total: number }) {
 
 // Die zwei Plätze für Bonuskarten neben der Hand
 export function BonusSlots({ play, onPick }: { play: (move: Move) => void; onPick: () => void }) {
-  const bonus = useLab((s) => s.bonus);
-  const stack = useLab((s) => s.stack);
+  const bonus = useChaos((s) => s.bonus);
+  const stack = useChaos((s) => s.stack);
   if (stack === 'none' && !bonus.length) return null;
   const use = (b: { id: number; kind: BonusKind }) => {
     onPick();
     void playBonusLive(b, play);
   };
   return (
-    <div className="lab-bonus-slots game-bonus-slots" data-bonus>
+    <div className="chaos-bonus-slots game-bonus-slots" data-bonus>
       {[0].map((i) => {
         const b = bonus[i];
         return b ? (
-          <button key={b.id} type="button" className="lab-hand-card lab-bonus-card" onClick={() => use(b)} title={`${CHAOS[b.kind].name}: ${CHAOS[b.kind].text}`}>
+          <button key={b.id} type="button" className="chaos-hand-card chaos-bonus-card" onClick={() => use(b)} title={`${CHAOS[b.kind].name}: ${CHAOS[b.kind].text}`}>
             <ChaosCard kind={b.kind} />
           </button>
-        ) : <span key={`empty${i}`} className="lab-bonus-empty">bonus</span>;
+        ) : <span key={`empty${i}`} className="chaos-bonus-empty">bonus</span>;
       })}
     </div>
   );

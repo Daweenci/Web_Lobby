@@ -1,0 +1,305 @@
+/* Chaos-Stapel im Spiel, das Labor nutzt dieselben Regeln */
+
+.chaos-board { overflow: visible; }
+
+/* ---------- Stapel ---------- */
+/* .game-card setzt position: relative und käme sonst im Spiel zuletzt */
+.game-card.chaos-pile-card { position: absolute; inset: 0; transform: translate(calc(var(--i) * -2px), calc(var(--i) * -3px)) rotate(calc(var(--i) * 1.4deg - 2deg)); }
+.chaos-pile-card:last-of-type { animation: chaos-pile-breathe 2.2s ease-in-out infinite; }
+
+@keyframes chaos-pile-breathe { 50% { translate: 0 -4px; filter: drop-shadow(0 0 10px #b07bff); } }
+
+.chaos-chaos-back {
+  border: 0.26em solid #e6c67f;
+  background: radial-gradient(circle at 50% 50%, #7a2fd0, #2a0d55 70%, #150628);
+  box-shadow: inset 0 0 0 0.1em rgb(0 0 0 / 0.55), inset 0 0 1.5em rgb(255 80 220 / 0.35), 0 0.25em 0.6em rgb(0 0 0 / 0.5);
+  overflow: hidden;
+}
+.chaos-chaos-back svg path:first-child { transform-origin: 50% 50%; transform-box: view-box; animation: chaos-spin 9s linear infinite; }
+.chaos-card-event .game-card-face { border-color: #d9a6ff; }
+.chaos-card-bonus .game-card-face { border-color: #ffe27a; box-shadow: inset 0 0 0 0.1em rgb(0 0 0 / 0.55), inset 0 0 1.4em rgb(255 220 90 / 0.45), 0 0 0.9em rgb(255 210 80 / 0.55); }
+.chaos-card-tag {
+  position: absolute; left: 50%; top: -0.55em; translate: -50% 0; border-radius: 1em; padding: 0.05em 0.6em; font-size: 0.62em; font-weight: 900;
+  letter-spacing: 0.08em; text-transform: uppercase; color: #2a0d55; background: #d9a6ff; box-shadow: 0 1px 3px #0008;
+}
+.chaos-card-bonus .chaos-card-tag { background: linear-gradient(90deg, #ffe27a, #ffb83d); color: #4a2a00; }
+.chaos-card-bonus .game-card-face::after {
+  content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+  background: linear-gradient(115deg, transparent 35%, rgb(255 255 255 / 0.45) 50%, transparent 65%) -200% 0 / 250% 100% no-repeat;
+  animation: chaos-shine 2.8s ease-in-out infinite;
+}
+.chaos-card-bonus .game-card-face { position: relative; }
+@keyframes chaos-shine { 60%, 100% { background-position: 200% 0; } }
+
+/* ---------- Ankunft des Stapels ---------- */
+.chaos-arrival { position: fixed; inset: 0; z-index: 40; pointer-events: none; overflow: hidden; }
+/* Die Karten fliegen einzeln auf den Stapel, ihre Wege setzt ArrivalShow */
+.chaos-arrival-cards { position: absolute; inset: 0; }
+.game-card.chaos-arrival-card { position: absolute; left: 0; top: 0; width: 7em; height: 9.8em; filter: drop-shadow(0 0.4em 0.6em rgb(0 0 0 / 0.5)); }
+.chaos-arrival-landed { display: none; }
+.chaos-arrival-ring {
+  position: absolute; translate: -50% -50%; border-radius: 50%; border: 6px solid #ffe14d; box-shadow: 0 0 24px #ff5ac8, inset 0 0 24px #ff5ac8;
+  animation: chaos-arrival-ring 0.7s ease-out forwards;
+}
+@keyframes chaos-arrival-ring { from { scale: 0.6; opacity: 1; } to { scale: 2.6; opacity: 0; } }
+/* Titel im Streifen über dem Brett, dort steht später auch die Leiste der Events */
+.chaos-arrival-text {
+  position: absolute; display: grid; justify-items: center; gap: 0.3rem; translate: -50% -50%; max-width: 94vw; text-align: center; white-space: nowrap;
+  animation: chaos-fade-out 0.4s 2.4s forwards;
+}
+.chaos-arrival-title {
+  font-size: clamp(1.6rem, 4.2vh, 2.6rem); font-weight: 950; line-height: 1; letter-spacing: 0.02em; color: #ffe14d;
+  -webkit-text-stroke: 0.06em #3a1060; paint-order: stroke fill; text-shadow: 0 0.08em 0 #ff5ac8, 0 0.16em 0.3em #000a;
+  animation: chaos-slam 0.6s cubic-bezier(.2,1.6,.4,1) both, chaos-wiggle 0.5s 0.6s ease-in-out 3;
+}
+.chaos-arrival-sub { border-radius: 2rem; padding: 0.2rem 0.9rem; font-size: clamp(0.72rem, 1.6vh, 0.9rem); font-weight: 800; background: #3a1060; box-shadow: 0 4px 0 #ff5ac8; animation: chaos-pop 0.5s 0.4s both; }
+
+/* ---------- Ziehen ---------- */
+.chaos-show { position: fixed; inset: 0; z-index: 35; pointer-events: none; }
+.chaos-show-dim { position: absolute; inset: 0; background: radial-gradient(circle, transparent 10%, rgb(0 0 0 / 0.65)); animation: chaos-show-dim var(--show, 3s) both; }
+.chaos-show-fly { position: absolute; left: 0; top: 0; width: 7em; height: 9.8em; font-size: 0.85rem; }
+.chaos-show-turn { position: relative; width: 100%; height: 100%; }
+.game-card:is(.chaos-show-front, .chaos-show-back), .chaos-show-front, .chaos-show-back { position: absolute; inset: 0; }
+.chaos-show-rays {
+  position: absolute; inset: -6em; border-radius: 50%;
+  background: repeating-conic-gradient(var(--glow) 0 10deg, transparent 10deg 24deg);
+  mask: radial-gradient(circle, #000 20%, transparent 68%); opacity: 0; animation: chaos-spin 3s linear infinite, chaos-rays var(--show, 3s) both;
+}
+.chaos-show-shout {
+  position: absolute; left: 50%; top: 14%; translate: -50% 0; white-space: nowrap; font-size: clamp(2rem, 5vw, 4rem); font-weight: 950;
+  -webkit-text-stroke: 0.07em #120a25; paint-order: stroke fill; text-shadow: 0 0.1em 0 #000a; animation: chaos-shout var(--show, 3s) both;
+}
+@keyframes chaos-show-dim { 0%, 100% { opacity: 0; } 12%, 86% { opacity: 1; } }
+@keyframes chaos-rays { 0%, 16% { opacity: 0; scale: 0.3; } 26%, 82% { opacity: 0.9; scale: 1; } 92%, 100% { opacity: 0; } }
+@keyframes chaos-shout {
+  0%, 17% { opacity: 0; scale: 3; rotate: -8deg; }
+  24% { opacity: 1; scale: 0.9; rotate: 3deg; }
+  29% { scale: 1.05; rotate: -2deg; }
+  34%, 80% { scale: 1; rotate: 0deg; opacity: 1; }
+  90%, 100% { opacity: 0; scale: 0.6; translate: -50% -2rem; }
+}
+
+/* ---------- Leiste des laufenden Events ---------- */
+.chaos-banner-row { display: flex; height: 4.4rem; flex-shrink: 0; align-items: center; justify-content: center; }
+.chaos-banner {
+  position: relative; z-index: 6; display: flex; align-items: center; gap: 0.6rem;
+  max-width: 44rem; border-radius: 1rem; padding: 0.35rem 0.9rem 0.45rem 0.45rem; font-size: 0.8rem;
+  background: linear-gradient(90deg, var(--d), color-mix(in srgb, var(--c) 40%, var(--d))); box-shadow: 0 0 0 3px var(--c), 0 6px 18px #000a;
+  animation: chaos-banner-in 0.5s cubic-bezier(.2,1.5,.4,1) both;
+}
+.chaos-banner-card { font-size: 0.42rem; flex-shrink: 0; animation: chaos-wiggle 2s ease-in-out infinite; }
+.chaos-banner-card .chaos-card-tag { display: none; }
+.chaos-banner-body { display: grid; min-width: 0; gap: 0.1rem; }
+.chaos-banner-body b { font-size: 1.05rem; font-weight: 900; }
+.chaos-banner-body span { opacity: 0.85; }
+.chaos-banner-bar { display: block; height: 0.35rem; margin-top: 0.25rem; border-radius: 1rem; background: var(--c); transform-origin: left; animation: chaos-drain linear forwards; }
+@keyframes chaos-drain { to { transform: scaleX(0); } }
+@keyframes chaos-banner-in { from { translate: 0 -150%; scale: 0.5; opacity: 0; } }
+
+.chaos-slam {
+  position: absolute; inset: 0; z-index: 7; display: grid; place-items: center; pointer-events: none; text-align: center;
+  font-size: clamp(2rem, 7cqw, 5rem); font-weight: 950; -webkit-text-stroke: 0.07em #120a25; paint-order: stroke fill;
+  text-shadow: 0 0.1em 0 #000a; animation: chaos-slam 0.5s cubic-bezier(.2,1.6,.4,1) both, chaos-fade-out 0.4s 1.3s forwards;
+}
+/* Liegt über den unteren Feldern und bleibt nach dem Ausblenden stehen, darf also keinen Klick fangen */
+.chaos-note {
+  position: absolute; left: 50%; bottom: 1rem; z-index: 6; pointer-events: none; translate: -50% 0; max-width: 85%; border-radius: 2rem; padding: 0.35rem 1rem;
+  font-size: 0.9rem; font-weight: 700; text-align: center; background: rgb(15 12 35 / 0.9); box-shadow: 0 0 0 2px #b07bff, 0 4px 12px #000a;
+  animation: chaos-pop 0.35s both, chaos-fade-out 0.5s 3.5s forwards;
+}
+.chaos-pickhint {
+  pointer-events: none; white-space: nowrap; position: absolute; left: 50%; bottom: 3.6rem; z-index: 8; display: flex; align-items: center; gap: 0.6rem; translate: -50% 0;
+  border-radius: 2rem; padding: 0.35rem 0.4rem 0.35rem 1rem; font-weight: 800; background: #ffe14d; color: #2a1800; box-shadow: 0 4px 0 #a07600;
+  animation: chaos-pop 0.3s both;
+}
+.chaos-pickhint button { pointer-events: auto; border-radius: 2rem; padding: 0.15rem 0.7rem; background: #2a1800; color: #ffe14d; font-weight: 800; }
+
+.chaos-modal { position: fixed; inset: 0; z-index: 45; display: grid; place-items: center; background: rgb(0 0 0 / 0.55); }
+.chaos-numbers { border-radius: 1.2rem; padding: 1rem 1.2rem; text-align: center; background: radial-gradient(circle at 50% 0, #6b4a00, #241600); box-shadow: 0 0 0 3px #ffcf4d, 0 0 40px #ffcf4d66; animation: chaos-slam 0.4s cubic-bezier(.2,1.5,.4,1); }
+.chaos-numbers h3 { margin-bottom: 0.7rem; font-weight: 900; color: #ffe27a; }
+.chaos-numbers div { display: grid; grid-template-columns: repeat(6, 3rem); gap: 0.45rem; }
+.chaos-numbers button {
+  height: 3rem; border-radius: 0.8rem; font-size: 1.4rem; font-weight: 950; color: #4a2a00; background: linear-gradient(#fff0b0, #ffc43d);
+  box-shadow: 0 4px 0 #a06a00; animation: chaos-pop 0.35s both; transition: transform 0.1s;
+}
+.chaos-numbers button:hover { transform: translateY(-3px) rotate(-6deg) scale(1.1); }
+
+/* ---------- Bonusplätze ---------- */
+.chaos-bonus-slots { display: flex; align-items: flex-end; gap: 0.45rem; border-radius: 1rem; padding: 0.5rem 0.6rem; background: rgb(255 207 77 / 0.08); box-shadow: inset 0 0 0 2px rgb(255 207 77 / 0.35); }
+.chaos-hand-card { transition: transform 0.15s; }
+.chaos-hand-card:hover { transform: translateY(-0.8em) rotate(-3deg); }
+.chaos-bonus-card { animation: chaos-fresh 0.5s cubic-bezier(.2,1.5,.4,1) both; }
+.chaos-bonus-card:hover { filter: drop-shadow(0 0 0.8em #ffcf4d); }
+.chaos-bonus-empty { display: grid; width: 7em; height: 9.8em; place-items: center; border-radius: 0.6em; border: 2px dashed rgb(255 207 77 / 0.35); color: rgb(255 207 77 / 0.5); font-weight: 800; text-transform: uppercase; }
+.chaos-flying { position: fixed; left: 0; top: 0; z-index: 30; font-size: 0.72rem; pointer-events: none; filter: drop-shadow(0 0 1em #ffcf4d); }
+@keyframes lab-fresh { from { transform: translateY(-6em) rotate(-25deg) scale(0.4); opacity: 0; } }
+
+/* ---------- Effekte auf dem Brett ---------- */
+.chaos-fx { position: absolute; inset: 0; width: 100%; height: 100%; padding: 1.6%; overflow: visible; pointer-events: none; }
+.chaos-fx .chaos-pick { pointer-events: all; cursor: pointer; fill: rgb(255 225 77 / 0.15); stroke: #ffe14d; stroke-width: 6; stroke-dasharray: 14 10; animation: chaos-march 0.8s linear infinite; }
+.chaos-fx .chaos-pick:hover { fill: rgb(255 225 77 / 0.45); }
+.chaos-fx .chaos-pick-field { stroke-width: 4; }
+@keyframes chaos-march { to { stroke-dashoffset: -24; } }
+
+/* Im Lab fallen Fallen sichtbar vom Himmel, das eigene Fallen der Falle stört da nur */
+.chaos-board .game-spring:not(.game-spring-fired), .chaos-fx .game-spring { animation: none; }
+
+/* Nuke */
+.chaos-nuke-zone { fill: #ff2a2a; animation: chaos-nuke-zone 0.6s ease-in-out infinite alternate; }
+.chaos-nuke-tape { animation: chaos-tape 1s linear infinite; }
+.chaos-nuke-count { font-size: 150px; font-weight: 950; fill: #ffd43b; stroke: #1d1600; stroke-width: 12; paint-order: stroke; transform-box: fill-box; transform-origin: center; animation: chaos-tick 1s ease-out; }
+.chaos-nuke-wobble { animation: chaos-nuke-wobble 0.5s ease-in-out infinite alternate; filter: drop-shadow(0 10px 8px #0008); }
+.chaos-flash { animation: chaos-fade-out 0.7s ease-out forwards; }
+/* kurzer Blitz, danach sieht man die Explosion */
+.chaos-nuke-flash { opacity: 0; animation: chaos-nuke-flash 0.35s ease-out; }
+@keyframes chaos-nuke-flash { from { opacity: 0.7; } to { opacity: 0; } }
+.chaos-nuke-core { transform-box: fill-box; transform-origin: center; animation: chaos-nuke-core 0.9s cubic-bezier(.1,.8,.3,1) forwards; }
+.chaos-blast-puff { transform-box: fill-box; transform-origin: center; animation: chaos-nuke-puff 1.1s cubic-bezier(.1,.8,.3,1) both; }
+.chaos-blast-smoke { transform-box: fill-box; transform-origin: center; animation: chaos-nuke-smoke 2s ease-out both; }
+.chaos-blast-spark { animation: chaos-blast-fly 0.6s cubic-bezier(.1,.8,.3,1) both; }
+.chaos-shock { fill: none; stroke: #fff6c8; stroke-width: 24; transform-box: fill-box; transform-origin: center; animation: chaos-shock 0.7s ease-out forwards; }
+.chaos-boom-text { font-size: 150px; font-weight: 950; fill: #ffe14d; stroke: #3a0a0a; stroke-width: 14; paint-order: stroke; transform-box: fill-box; transform-origin: center; animation: chaos-slam 0.5s cubic-bezier(.2,1.6,.4,1) both, chaos-fade-out 0.4s 1.2s forwards; }
+.chaos-boom-small { font-size: 120px; }
+@keyframes chaos-nuke-zone { from { opacity: 0.1; } to { opacity: 0.26; } }
+@keyframes chaos-tape { 50% { opacity: 0.6; } }
+@keyframes chaos-tick { from { transform: scale(1.6); } }
+@keyframes chaos-nuke-wobble { from { transform: rotate(-4deg); } to { transform: rotate(4deg); } }
+@keyframes chaos-nuke-core { from { transform: scale(0.1); opacity: 1; } 35% { transform: scale(1); opacity: 1; } to { transform: scale(1.15); opacity: 0; } }
+@keyframes chaos-nuke-puff { from { transform: translate(0, 0) scale(0.2); opacity: 1; } 60% { opacity: 0.95; } to { transform: translate(var(--dx), var(--dy)) scale(1); opacity: 0; } }
+@keyframes chaos-nuke-smoke { from { transform: translate(0, 0) scale(0.3); opacity: 0; } 25% { opacity: 0.85; } to { transform: translate(var(--dx), var(--dy)) scale(1.3); opacity: 0; } }
+@keyframes chaos-blast-fly { from { transform: translate(0, 0) rotate(var(--turn)); opacity: 1; } to { transform: translate(var(--dx), var(--dy)) rotate(var(--turn)); opacity: 0; } }
+@keyframes chaos-shock { from { transform: scale(0); opacity: 1; } to { transform: scale(1.6); opacity: 0; } }
+
+/* Nebel: alles verschwindet, nur die Felder in Sichtweite bleiben frei */
+.chaos-fog-open { animation: chaos-fade-in 0.3s ease-out both; }
+.chaos-fog { animation: chaos-fade-in 0.4s ease-out both; }
+.chaos-fog-leaving { animation: chaos-fade-out 0.9s ease-in forwards; }
+.chaos-fog-cloud { animation: chaos-drift ease-in-out infinite alternate; }
+.chaos-fog-edge { fill: none; stroke: rgb(220 232 255 / 0.35); stroke-width: 3; }
+@keyframes chaos-drift { from { transform: translate(-90px, -20px); } to { transform: translate(110px, 30px); } }
+
+/* Zug */
+.chaos-rails { animation: chaos-fade-in 0.6s ease-out both; }
+.chaos-rails-gone { animation: chaos-fade-out 0.9s 0.3s ease-in forwards; }
+.chaos-rail-bed { fill: none; stroke: #4a3f35; stroke-width: 46; stroke-linejoin: round; filter: drop-shadow(0 3px 3px #0007); }
+.chaos-sleepers { fill: none; stroke: #7a5a3a; stroke-width: 7; stroke-linecap: round; }
+.chaos-rail-steel { fill: none; stroke: #e6e9ef; stroke-width: 4.5; stroke-linejoin: round; filter: drop-shadow(0 1px 0 #1a1c22); }
+.chaos-station { transform-box: fill-box; transform-origin: center; animation: chaos-pop 0.5s cubic-bezier(.2,1.6,.4,1) both; }
+.chaos-platform { fill: #9aa0ab; stroke: #3c4049; stroke-width: 3; }
+.chaos-platform-edge { stroke: #ffd166; stroke-width: 4; stroke-dasharray: 6 5; }
+.chaos-platform-arrow { fill: none; stroke: #ffd166; stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; opacity: 0.25; animation: chaos-arrow 0.9s ease-in-out infinite; }
+@keyframes chaos-arrow { 30% { opacity: 1; } 60% { opacity: 0.25; } }
+.chaos-station-ring { fill: none; stroke: #ffd166; stroke-width: 6; filter: drop-shadow(0 0 6px #ffd166); animation: chaos-glow 1.6s ease-in-out infinite alternate; }
+.chaos-station-ring-on { stroke-width: 8; animation-duration: 0.5s; }
+@keyframes chaos-glow { from { opacity: 0.55; } to { opacity: 1; } }
+.chaos-train { filter: drop-shadow(0 4px 3px #0008); }
+.chaos-train-gone { animation: chaos-fade-out 0.9s ease-in forwards; }
+.chaos-train-rumble { animation: chaos-bob 0.9s ease-in-out infinite alternate; }
+.chaos-train-moving .chaos-train-rumble { animation-duration: 0.14s; }
+.chaos-smoke circle { fill: #e9edf2; stroke: #9aa3b0; stroke-width: 1.5; opacity: 0; transform-box: fill-box; transform-origin: center; animation: chaos-smoke 1.2s ease-out infinite; }
+.chaos-train-moving .chaos-smoke circle { animation-duration: 0.6s; }
+@keyframes chaos-bob { to { transform: translateY(-1.5px); } }
+@keyframes chaos-smoke { from { opacity: 0.95; transform: translate(0, 0) scale(0.5); } to { opacity: 0; transform: translate(-60px, -6px) scale(2.2); } }
+
+/* Fallen fallen vom Himmel */
+.chaos-drop-shadow { fill: #000; transform-box: fill-box; transform-origin: center; animation: chaos-shadow var(--fall) cubic-bezier(.5,0,.9,.6) both, chaos-shadow-pulse 0.5s ease-in-out infinite alternate; }
+@keyframes chaos-shadow-pulse { to { fill: #3a0a0a; } }
+/* Die Falle taucht 1,2 s vor dem Aufprall oben auf und fällt wie mit Schwerkraft: gleichmäßig schneller bis zum Boden, der Poof beim Aufprall kommt aus dem Ablauf */
+.chaos-drop-trap { --air: min(var(--fall), 1200ms); transform-box: fill-box; transform-origin: 50% 85%; animation: chaos-fall var(--air) calc(var(--fall) - var(--air)) linear both, chaos-fade-in 0.25s calc(var(--fall) - var(--air)) both; filter: drop-shadow(0 8px 6px #0007); }
+@keyframes chaos-shadow { from { transform: scale(0.08); opacity: 0.15; } to { transform: scale(1); opacity: 0.55; } }
+/* fällt gerade und immer schneller, kippt leicht, schlägt platt auf und federt zurück */
+@keyframes chaos-fall {
+  0% { transform: translateY(-720px) rotate(-12deg) scale(1.25); animation-timing-function: cubic-bezier(.45,0,1,.7); }
+  88% { transform: translateY(0) rotate(3deg) scale(1.12, 0.78); animation-timing-function: cubic-bezier(.2,1.6,.4,1); }
+  100% { transform: translateY(0) rotate(0) scale(1); }
+}
+
+/* Tornado */
+.chaos-storm-dark { fill: #0b1a24; pointer-events: none; transition: opacity 0.6s; }
+.chaos-storm-warn { opacity: 0.22; }
+.chaos-storm-spin { opacity: 0.38; }
+.chaos-storm-place { opacity: 0.3; }
+.chaos-storm-calm { opacity: 0; }
+.chaos-wind path { fill: none; stroke: #e6fffb; stroke-width: 5; stroke-linecap: round; stroke-dasharray: 110 520; opacity: 0.45; animation: chaos-wind 0.9s linear infinite; }
+.chaos-wind-calm { animation: chaos-fade-out 0.5s forwards; }
+.chaos-twister { animation: chaos-twister-in 0.6s cubic-bezier(.2,1.3,.4,1) both, chaos-twister-sway 0.8s ease-in-out infinite alternate; transform-origin: 0 1100px; }
+.chaos-twister-calm { animation: chaos-twister-out 0.7s ease-in forwards; }
+.chaos-band { animation: chaos-band 0.35s linear infinite; }
+.chaos-dust { transform-box: fill-box; transform-origin: center; animation: chaos-dust 0.5s ease-in-out infinite alternate; }
+.chaos-orbit { animation: chaos-orbit 0.7s ease-in-out infinite alternate; }
+.chaos-ghost { animation: chaos-suck 0.8s cubic-bezier(.5,0,.3,1) forwards; }
+.chaos-ghost-leave { animation: chaos-fade-out 0.08s forwards; }
+.chaos-ghost-orbit { animation: chaos-ghost-orbit 0.6s ease-in-out infinite alternate; }
+@keyframes chaos-wind { from { stroke-dashoffset: 630; } to { stroke-dashoffset: 0; } }
+@keyframes chaos-twister-in { from { transform: scale(0.2, 0.05); opacity: 0; } }
+@keyframes chaos-twister-out { to { transform: scale(1.6, 0.4); opacity: 0; } }
+@keyframes chaos-twister-sway { from { transform: skewX(5deg); } to { transform: skewX(-5deg); } }
+@keyframes chaos-band { to { transform: translateX(-350px); } }
+@keyframes chaos-dust { to { transform: scale(1.25, 1.1); } }
+@keyframes chaos-orbit { from { transform: translateX(calc(var(--r) * -1)) rotate(-90deg) scale(1.1); } to { transform: translateX(var(--r)) rotate(90deg) scale(0.75); } }
+@keyframes chaos-suck { from { transform: translate(var(--dx), var(--dy)) scale(1); } 40% { transform: translate(calc(var(--dx) * 0.5), calc(var(--dy) * 0.7 + var(--ty) * 0.3 - 80px)) rotate(calc(var(--spin) * 0.4)) scale(0.85); } to { transform: translate(0, var(--ty)) rotate(var(--spin)) scale(0.55); } }
+@keyframes chaos-ghost-orbit { from { transform: translateX(-90px); } to { transform: translateX(90px); } }
+
+/* Truhe */
+.chaos-chest-dig { translate: 0 200px; } /* liegt schon vergraben, man sieht nur das X */
+.chaos-chest-pop { animation: chaos-chest-pop 0.55s cubic-bezier(.2,1.5,.4,1) both, chaos-fade-out 0.4s 1.25s forwards; }
+.chaos-chest-rays { animation: chaos-spin 6s linear infinite, chaos-fade-in 0.3s 0.4s both; scale: 1.5; }
+.chaos-chest-lid { transform-box: fill-box; transform-origin: 0% 100%; }
+.chaos-chest-pop .chaos-chest-lid { animation: chaos-lid 0.4s 0.4s cubic-bezier(.2,1.6,.4,1) both; }
+.chaos-x-mark { animation: chaos-x-pulse 1.6s 1.1s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+/* flache Farbe wie mit dem Pinsel auf eine Schatzkarte gemalt */
+.chaos-x-stroke { fill: none; stroke: #ff4a1a; stroke-width: 17; stroke-linecap: butt; stroke-dasharray: 1; stroke-dashoffset: 1; opacity: 0; animation: chaos-brush 0.3s ease-in forwards; }
+/* liegt schon: nichts mehr abspielen */
+.chaos-chest-settled .chaos-x-stroke { animation: none; opacity: 1; stroke-dashoffset: 0; }
+.chaos-chest-settled .chaos-x-mark { animation-delay: 0s; }
+.chaos-coin { animation: chaos-coin 1.1s cubic-bezier(.2,.7,.4,1) both; }
+@keyframes chaos-paint { to { stroke-dashoffset: 0; } }
+@keyframes chaos-brush { from { stroke-dashoffset: 1; opacity: 1; } to { stroke-dashoffset: 0; opacity: 1; } }
+@keyframes chaos-chest-pop { from { transform: translateY(56px); } 55% { transform: translateY(-30px) scale(1.1); } to { transform: none; } }
+@keyframes chaos-x-pulse { 50% { scale: 1.08; filter: drop-shadow(0 0 5px #ff8a5a); } }
+@keyframes chaos-lid { to { transform: rotate(-55deg) translate(-6px, -10px); } }
+@keyframes chaos-coin { from { transform: translate(0, -20px) scale(0.3); } 60% { opacity: 1; } to { transform: translate(var(--dx), var(--dy)) scale(1); opacity: 0; } }
+
+/* Krone, Bomben, Gold */
+.chaos-crown { filter: drop-shadow(0 3px 2px #0008); animation: chaos-crown-in 0.5s cubic-bezier(.2,1.8,.4,1) both, chaos-float 1.2s 0.5s ease-in-out infinite alternate; }
+.chaos-crown-shine { animation: chaos-spin 4s linear infinite; }
+.chaos-potato-hop { animation: chaos-crown-in 0.4s cubic-bezier(.2,1.8,.4,1) both, chaos-swing 0.9s ease-in-out infinite alternate; }
+.chaos-bombball { filter: drop-shadow(0 2px 2px #0009); }
+.chaos-bombball-panic { animation: chaos-jiggle 0.13s linear infinite; }
+.chaos-bomb-glow { fill: #ff2d2d; animation: chaos-bomb-glow 0.3s ease-in-out infinite alternate; }
+.chaos-bomb-digit { font-weight: 950; fill: #fff; stroke: #000; stroke-width: 0.12em; paint-order: stroke; transform-box: fill-box; transform-origin: center; animation: chaos-tick 0.4s cubic-bezier(.2,1.6,.4,1); }
+.chaos-spark { animation: chaos-spark 0.12s linear infinite alternate; }
+.chaos-bomb-drop { animation: chaos-bomb-in 0.5s cubic-bezier(.2,1.5,.4,1) both; }
+.chaos-danger { fill: rgb(255 60 60 / 0.25); stroke: #ff3b3b; stroke-width: 5; stroke-dasharray: 10 8; animation: chaos-danger 0.35s ease-in-out infinite alternate; }
+.chaos-gold { animation: chaos-spin 2.5s linear infinite; filter: drop-shadow(0 0 8px #ffd34d); }
+@keyframes chaos-crown-in { from { transform: translateY(-60px) scale(0); } }
+@keyframes chaos-float { to { transform: translateY(-5px) rotate(4deg); } }
+@keyframes chaos-swing { from { transform: rotate(-8deg); } to { transform: rotate(8deg); } }
+@keyframes chaos-jiggle { 25% { transform: rotate(-9deg); } 75% { transform: rotate(9deg); } }
+@keyframes chaos-bomb-glow { from { opacity: 0.05; } to { opacity: 0.45; } }
+@keyframes chaos-spark { from { transform: rotate(0) scale(0.7); } to { transform: rotate(45deg) scale(1.2); } }
+@keyframes chaos-bomb-in { from { transform: translateY(-500px) rotate(-180deg); } }
+@keyframes chaos-danger { from { fill: rgb(255 60 60 / 0.1); } to { fill: rgb(255 60 60 / 0.4); } }
+
+/* Explosion, Rauch, Tausch */
+.chaos-fireball { transform-box: fill-box; transform-origin: center; animation: chaos-fireball 0.9s ease-out forwards; }
+.chaos-debris-shard { animation: chaos-shard 0.8s ease-out forwards; }
+.chaos-poof { animation: chaos-poof 0.7s ease-out forwards; }
+.chaos-swirl path { fill: none; stroke: #b07bff; stroke-width: 12; stroke-linecap: round; stroke-dasharray: 0.3 1; animation: chaos-swirl 0.9s ease-in-out forwards; filter: drop-shadow(0 0 8px #b07bff); }
+@keyframes chaos-fireball { from { transform: scale(0); opacity: 1; } 40% { transform: scale(1.05); opacity: 1; } to { transform: scale(1.25); opacity: 0; } }
+@keyframes chaos-shard { to { transform: translate(var(--dx), var(--dy)) rotate(540deg); opacity: 0; } }
+@keyframes chaos-poof { from { transform: scale(0.3); opacity: 1; } to { transform: translate(var(--dx), var(--dy)) scale(1.4); opacity: 0; } }
+@keyframes chaos-swirl { from { stroke-dashoffset: 1.3; opacity: 1; } 80% { opacity: 1; } to { stroke-dashoffset: 0; opacity: 0; } }
+
+/* Allgemein */
+@keyframes chaos-spin { to { transform: rotate(360deg); } }
+@keyframes chaos-pop { from { transform: scale(0); } 70% { transform: scale(1.15); } }
+@keyframes chaos-slam { from { transform: scale(3.5) rotate(-10deg); opacity: 0; } 60% { transform: scale(0.92) rotate(2deg); opacity: 1; } }
+@keyframes chaos-wiggle { 0%, 100% { rotate: 0deg; } 25% { rotate: -4deg; } 75% { rotate: 4deg; } }
+@keyframes chaos-fade-in { from { opacity: 0; } }
+@keyframes chaos-fade-out { to { opacity: 0; } }
+
+/* Im Nebel sieht man weder die Handkarten noch die gespielten Karten der anderen */
+.chaos-fogged .game-corner:not(:has(.game-nameplate-own)) .game-mini-back { visibility: hidden; }
+.chaos-fogged .game-corner:not(:has(.game-nameplate-own)) [title$=" cards"]::before { content: '? ? ?'; color: #c3ccda; font-weight: 800; letter-spacing: 0.1em; }
+.chaos-fogged .game-corner:not(:has(.game-nameplate-own)) .game-stage { visibility: hidden; }

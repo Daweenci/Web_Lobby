@@ -5,7 +5,7 @@ import { BOARD, CELL, armOf, backAngle, fieldOf, goalFields, ringFields, ringInd
 import { Springboard } from '@/game/Springboard';
 import type { GameView } from '@/game/types';
 import { ChaosArt } from './ChaosCard';
-import { fogFields, pointOfField, tornadoLanded, useLab, type Fx, type Target, type Tornado as TornadoFx } from './lab';
+import { fogFields, pointOfField, tornadoLanded, useChaos, type Fx, type Target, type Tornado as TornadoFx } from './store';
 
 // Alles, was die Events auf dem Brett zeigen. Liegt als zweites SVG mit demselben
 // Koordinatensystem genau über dem Brett. Grundsatz: nichts deckt ein anderes Feld zu.
@@ -16,17 +16,17 @@ const colorOf = (seat: number) => SEAT_COLORS[seat]?.main ?? NEUTRAL;
 const css = (vars: Record<string, string>) => vars as CSSProperties;
 
 export function BoardFx() {
-  const fx = useLab((s) => s.fx);
-  const pick = useLab((s) => s.pick);
-  const heat = useLab((s) => s.heat);
+  const fx = useChaos((s) => s.fx);
+  const pick = useChaos((s) => s.pick);
+  const heat = useChaos((s) => s.heat);
   const view = useGame((s) => s.view);
   if (!view) return null;
   return (
-    <svg viewBox={`0 0 ${BOARD} ${BOARD}`} className="lab-fx" aria-hidden>
+    <svg viewBox={`0 0 ${BOARD} ${BOARD}`} className="chaos-fx" aria-hidden>
       <defs>
         {/* Nebel und Wind bleiben auf dem Brett */}
-        <clipPath id="lab-board-clip"><rect x="-18" y="-18" width={BOARD + 36} height={BOARD + 36} rx="28" /></clipPath>
-        <radialGradient id="lab-bomb-body" cx=".35" cy=".3" r=".75">
+        <clipPath id="chaos-board-clip"><rect x="-18" y="-18" width={BOARD + 36} height={BOARD + 36} rx="28" /></clipPath>
+        <radialGradient id="chaos-bomb-body" cx=".35" cy=".3" r=".75">
           <stop offset="0" stopColor="#7d8596" /><stop offset=".35" stopColor="#3a3f4b" /><stop offset="1" stopColor="#0d0f14" />
         </radialGradient>
       </defs>
@@ -48,15 +48,15 @@ export function BoardFx() {
       {fx.poofs.map((p) => <Poof key={p.id} at={p.at} color={p.color} />)}
       {pick?.type === 'figure' && pick.options.map((o) => (
         <Follow key={`${o.seat}-${o.figure}`} seat={o.seat} figure={o.figure}>
-          <circle r="50" cy="-8" className="lab-pick" onClick={() => { useLab.setState({ pick: null }); pick.done(o); }} />
+          <circle r="50" cy="-8" className="chaos-pick" onClick={() => { useChaos.setState({ pick: null }); pick.done(o); }} />
         </Follow>
       ))}
       {pick?.type === 'field' && pick.fields.map((f) => {
         const p = pointOfField(view, f);
         return (
           <circle
-            key={f} cx={p.x} cy={p.y} r="44" className="lab-pick lab-pick-field"
-            onClick={() => { useLab.setState({ pick: null }); pick.done(f); }}
+            key={f} cx={p.x} cy={p.y} r="44" className="chaos-pick chaos-pick-field"
+            onClick={() => { useChaos.setState({ pick: null }); pick.done(f); }}
           />
         );
       })}
@@ -72,7 +72,7 @@ function Follow({ seat, figure, body, children }: { seat: number; figure: number
   useLayoutEffect(() => {
     let frame = 0;
     const tick = () => {
-      const piece = document.querySelector<SVGGElement>(`.lab-board .game-board [data-piece="${seat}-${figure}"]`);
+      const piece = document.querySelector<SVGGElement>(`.chaos-board .game-board [data-piece="${seat}-${figure}"]`);
       const place = piece?.getAttribute('transform');
       if (place) ref.current?.setAttribute('transform', place);
       // Ist die Figur versteckt (Nebel, Zug, Sturm), ist es auch, was an ihr hängt
@@ -136,22 +136,22 @@ function BombBall({ r, left, total, real, panic }: { r: number; left: number; to
   const q1 = { x: p0.x + (p1.x - p0.x) * burn, y: p0.y + (p1.y - p0.y) * burn };
   const end = at(burn);
   return (
-    <g className={panic ? 'lab-bombball lab-bombball-panic' : 'lab-bombball'}>
+    <g className={panic ? 'chaos-bombball chaos-bombball-panic' : 'chaos-bombball'}>
       <ellipse cy={r * 0.92} rx={r * 0.85} ry={r * 0.28} fill="#000" opacity=".35" />
       {burn > 0.02 && <path d={`M${p0.x} ${p0.y}Q${q1.x} ${q1.y} ${end.x} ${end.y}`} fill="none" stroke="#c9a36a" strokeWidth={r * 0.16} strokeLinecap="round" />}
       <rect x={r * 0.18} y={-r * 1.15} width={r * 0.55} height={r * 0.42} rx={r * 0.08} fill="#8a919e" stroke="#05060a" strokeWidth={r * 0.07} transform={`rotate(30 ${r * 0.45} ${-r * 0.94})`} />
-      <circle r={r} fill="url(#lab-bomb-body)" stroke="#05060a" strokeWidth={r * 0.08} />
-      {panic && <circle r={r} className="lab-bomb-glow" />}
+      <circle r={r} fill="url(#chaos-bomb-body)" stroke="#05060a" strokeWidth={r * 0.08} />
+      {panic && <circle r={r} className="chaos-bomb-glow" />}
       <ellipse cx={-r * 0.42} cy={-r * 0.45} rx={r * 0.24} ry={r * 0.14} fill="#fff" opacity=".45" transform={`rotate(-35 ${-r * 0.42} ${-r * 0.45})`} />
       {burn > 0.02 && (
         <g transform={`translate(${end.x} ${end.y})`}>
-          <g className="lab-spark">
+          <g className="chaos-spark">
             <path d={`M0 ${-r * 0.55}L${r * 0.13} ${-r * 0.13}L${r * 0.55} 0L${r * 0.13} ${r * 0.13}L0 ${r * 0.55}L${-r * 0.13} ${r * 0.13}L${-r * 0.55} 0L${-r * 0.13} ${-r * 0.13}z`} fill="#ffe27a" />
             <circle r={r * 0.16} fill="#fff" />
           </g>
         </g>
       )}
-      <text key={s} y={r * 0.37} textAnchor="middle" className="lab-bomb-digit" fontSize={r * 1.05}>{s > 0 ? s : ''}</text>
+      <text key={s} y={r * 0.37} textAnchor="middle" className="chaos-bomb-digit" fontSize={r * 1.05}>{s > 0 ? s : ''}</text>
     </g>
   );
 }
@@ -164,7 +164,7 @@ function MiniBomb({ bomb, view }: { bomb: Fx['bombs'][number]; view: GameView })
     <g>
       <Danger view={view} field={bomb.field} />
       <g transform={`translate(${p.x} ${p.y + 4})`}>
-        <g className="lab-bomb-drop">
+        <g className="chaos-bomb-drop">
           <BombBall r={26} left={left} total={bomb.total} real={3000} panic={left < bomb.total * 0.34} />
         </g>
       </g>
@@ -178,7 +178,7 @@ function Potato({ potato }: { potato: NonNullable<Fx['potato']> }) {
   const left = Math.max(0, potato.until - now);
   return (
     <g transform="translate(28 6)">
-      <g className="lab-potato-hop">
+      <g className="chaos-potato-hop">
         <BombBall r={15} left={left} total={potato.total} real={15_000} panic={left < potato.total * 0.25} />
       </g>
     </g>
@@ -198,7 +198,7 @@ function Danger({ view, field }: { view: GameView; field: number }) {
     <g>
       {[-2, -1, 0, 1, 2].map((d) => {
         const p = pointOfField(view, (field + d + 40) % 40);
-        return <circle key={d} cx={p.x} cy={p.y} r="46" className="lab-danger" style={{ animationDelay: `${Math.abs(d) * 60}ms` }} />;
+        return <circle key={d} cx={p.x} cy={p.y} r="46" className="chaos-danger" style={{ animationDelay: `${Math.abs(d) * 60}ms` }} />;
       })}
     </g>
   );
@@ -230,36 +230,36 @@ function Nuke({ nuke }: { nuke: NonNullable<Fx['nuke']> }) {
   return (
     <g>
       <defs>
-        <clipPath id="lab-nuke-half"><rect {...half} rx="30" /></clipPath>
-        <pattern id="lab-hazard" width="60" height="60" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+        <clipPath id="chaos-nuke-half"><rect {...half} rx="30" /></clipPath>
+        <pattern id="chaos-hazard" width="60" height="60" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
           <rect width="60" height="60" fill="#ffd43b" /><rect width="30" height="60" fill="#1d1600" />
         </pattern>
-        <linearGradient id="lab-nuke-green" x1="0" x2="1">
+        <linearGradient id="chaos-nuke-green" x1="0" x2="1">
           <stop offset="0" stopColor="#33491a" /><stop offset=".3" stopColor="#8fae4a" /><stop offset=".5" stopColor="#7d9a3c" /><stop offset="1" stopColor="#2c3f15" />
         </linearGradient>
       </defs>
       {!nuke.boom && (
         <>
-          <g clipPath="url(#lab-nuke-half)">
-            <rect {...half} className="lab-nuke-zone" />
-            <rect {...half} fill="none" stroke="url(#lab-hazard)" strokeWidth="36" className="lab-nuke-tape" />
+          <g clipPath="url(#chaos-nuke-half)">
+            <rect {...half} className="chaos-nuke-zone" />
+            <rect {...half} fill="none" stroke="url(#chaos-hazard)" strokeWidth="36" className="chaos-nuke-tape" />
           </g>
           {/* Schatten der Bombe wird größer, je näher sie kommt. Beim Aufschlag ist er so breit wie die Bombe */}
           <ellipse cx={mid.x} cy={mid.y + 40} rx={20 + fall * 55} ry={7 + fall * 17} fill="#000" opacity={0.12 + fall * 0.38} />
-          <text key={s} className="lab-nuke-count" x={mid.x} y={mid.y - 150} textAnchor="middle">{s}</text>
+          <text key={s} className="chaos-nuke-count" x={mid.x} y={mid.y - 150} textAnchor="middle">{s}</text>
           {drop > 0 && (
             <g transform={`translate(${mid.x} ${mid.y - 42 - (1 - drop ** 2) * 900}) scale(${0.42 + drop * 0.18})`}>
-              <g className="lab-nuke-wobble"><NukeBomb /></g>
+              <g className="chaos-nuke-wobble"><NukeBomb /></g>
             </g>
           )}
         </>
       )}
       {nuke.boom && (
         <g>
-          <rect width={BOARD} height={BOARD} fill="#fff4d6" className="lab-nuke-flash" />
+          <rect width={BOARD} height={BOARD} fill="#fff4d6" className="chaos-nuke-flash" />
           <g transform={`translate(${mid.x} ${mid.y})`}>
             <Explosion />
-            <text className="lab-boom-text" y="40" textAnchor="middle">KABOOM!</text>
+            <text className="chaos-boom-text" y="40" textAnchor="middle">KABOOM!</text>
           </g>
         </g>
       )}
@@ -284,35 +284,35 @@ function Explosion() {
   return (
     <g>
       <defs>
-        <radialGradient id="lab-fire">
+        <radialGradient id="chaos-fire">
           <stop offset="0" stopColor="#fffbe8" /><stop offset=".3" stopColor="#ffe066" /><stop offset=".6" stopColor="#ff8a1f" />
           <stop offset=".85" stopColor="#d6361f" stopOpacity=".85" /><stop offset="1" stopColor="#d6361f" stopOpacity="0" />
         </radialGradient>
-        <radialGradient id="lab-smoke">
+        <radialGradient id="chaos-smoke">
           <stop offset="0" stopColor="#4a3c38" stopOpacity=".9" /><stop offset=".7" stopColor="#3a302d" stopOpacity=".6" /><stop offset="1" stopColor="#3a302d" stopOpacity="0" />
         </radialGradient>
       </defs>
       {/* Rauch zuerst, damit das Feuer darüber liegt */}
       {BLAST.map((b, i) => (
         <circle
-          key={`s${i}`} r={b.r * 1.2} fill="url(#lab-smoke)" className="lab-blast-smoke"
+          key={`s${i}`} r={b.r * 1.2} fill="url(#chaos-smoke)" className="chaos-blast-smoke"
           style={css({ '--dx': `${b.dx * 0.8}px`, '--dy': `${b.dy * 0.8 - 90}px`, animationDelay: `${350 + b.delay * 2}ms` })}
         />
       ))}
-      <circle r="230" fill="url(#lab-fire)" className="lab-nuke-core" />
+      <circle r="230" fill="url(#chaos-fire)" className="chaos-nuke-core" />
       {BLAST.map((b, i) => (
         <circle
-          key={`f${i}`} r={b.r} fill="url(#lab-fire)" className="lab-blast-puff"
+          key={`f${i}`} r={b.r} fill="url(#chaos-fire)" className="chaos-blast-puff"
           style={css({ '--dx': `${b.dx}px`, '--dy': `${b.dy}px`, animationDelay: `${b.delay}ms` })}
         />
       ))}
       {SPARKS.map((s, i) => (
         <path
-          key={`k${i}`} d="M0 0h-34" stroke="#fff2b0" strokeWidth="7" strokeLinecap="round" className="lab-blast-spark"
+          key={`k${i}`} d="M0 0h-34" stroke="#fff2b0" strokeWidth="7" strokeLinecap="round" className="chaos-blast-spark"
           style={css({ '--dx': `${s.dx}px`, '--dy': `${s.dy}px`, '--turn': `${s.turn}deg` })}
         />
       ))}
-      <circle r="300" className="lab-shock" />
+      <circle r="300" className="chaos-shock" />
     </g>
   );
 }
@@ -334,7 +334,7 @@ function NukeBomb() {
       <path d="M-50-196h100" stroke="#18230a" strokeWidth="6" strokeLinecap="round" />
       <path d="M-7-205h14v120h-14z" fill="#2f4316" stroke="#18230a" strokeWidth="5" />
       {/* Körper: Heck schmal, unten dick und rund */}
-      <path d="M-40-118C-90-70-96 50-72 104C-50 150 50 150 72 104C96 50 90-70 40-118C26-132-26-132-40-118z" fill="url(#lab-nuke-green)" stroke="#18230a" strokeWidth="7" />
+      <path d="M-40-118C-90-70-96 50-72 104C-50 150 50 150 72 104C96 50 90-70 40-118C26-132-26-132-40-118z" fill="url(#chaos-nuke-green)" stroke="#18230a" strokeWidth="7" />
       <path d="M-36-96C-66-50-70 40-54 88" fill="none" stroke="#d6eb98" strokeWidth="10" strokeLinecap="round" opacity=".45" />
       <path d="M-62-62Q0-48 62-62" fill="none" stroke="#18230a" strokeWidth="4" opacity=".5" />
       <path d="M-82 72Q0 88 82 72" fill="none" stroke="#18230a" strokeWidth="4" opacity=".5" />
@@ -359,14 +359,14 @@ function Fog({ leaving, view }: { leaving: boolean; view: GameView }) {
   useEffect(() => {
     const ring: number[] = [];
     for (let f = 0; f < 40; f++) ring[ringIndex(view, f)] = f;
-    const pieces = () => [...document.querySelectorAll<SVGGElement>('.lab-board .game-board [data-piece]')]
+    const pieces = () => [...document.querySelectorAll<SVGGElement>('.chaos-board .game-board [data-piece]')]
       .filter((el) => !el.dataset.piece!.startsWith(`${you}-`));
-    const traps = () => [...document.querySelectorAll<SVGGElement>('.lab-board .game-board .game-spring')];
+    const traps = () => [...document.querySelectorAll<SVGGElement>('.chaos-board .game-board .game-spring')];
     // Die Spur einer fremden Figur verrät sonst, wohin sie im Nebel läuft
-    const ways = () => [...document.querySelectorAll<SVGGElement>('.lab-board .game-board [data-way] [data-at]')]
+    const ways = () => [...document.querySelectorAll<SVGGElement>('.chaos-board .game-board [data-way] [data-at]')]
       .filter((el) => !el.closest<SVGGElement>('[data-way]')!.dataset.way!.startsWith(`${you}-`));
     // Verdeckt ist alles, was nicht auf einem sichtbaren Feld steht, auch Haus und Ziel der anderen
-    const own = () => [...document.querySelectorAll<SVGGElement>('.lab-board .game-board [data-piece]')]
+    const own = () => [...document.querySelectorAll<SVGGElement>('.chaos-board .game-board [data-piece]')]
       .filter((el) => el.dataset.piece!.startsWith(`${you}-`));
     const ringAt = (x: number, y: number) => {
       const near = ringFields.findIndex((p) => Math.hypot(p.x - x, p.y - y) < 55);
@@ -433,36 +433,36 @@ function Fog({ leaving, view }: { leaving: boolean; view: GameView }) {
     ...yardFields(arm).map((p, i) => ({ key: `y${i}`, p, r: 54 })),
   ];
   return (
-    <g className={leaving ? 'lab-fog lab-fog-leaving' : 'lab-fog'} clipPath="url(#lab-board-clip)">
+    <g className={leaving ? 'chaos-fog chaos-fog-leaving' : 'chaos-fog'} clipPath="url(#chaos-board-clip)">
       <defs>
         {/* weiche Löcher und Wolken nur über Verläufe, ohne Weichzeichner: der wäre bei
             jeder Bewegung neu zu rechnen und ließ den Nebel ruckeln */}
-        <radialGradient id="lab-fog-hole">
+        <radialGradient id="chaos-fog-hole">
           <stop offset=".78" stopColor="#000" /><stop offset="1" stopColor="#000" stopOpacity="0" />
         </radialGradient>
-        <mask id="lab-fog-mask" maskUnits="userSpaceOnUse" x="-40" y="-40" width={BOARD + 80} height={BOARD + 80}>
+        <mask id="chaos-fog-mask" maskUnits="userSpaceOnUse" x="-40" y="-40" width={BOARD + 80} height={BOARD + 80}>
           <rect x="-40" y="-40" width={BOARD + 80} height={BOARD + 80} fill="#fff" />
-          {holes.map((h) => <circle key={h.key} cx={h.p.x} cy={h.p.y} r={h.r + 10} fill="url(#lab-fog-hole)" className="lab-fog-open" />)}
+          {holes.map((h) => <circle key={h.key} cx={h.p.x} cy={h.p.y} r={h.r + 10} fill="url(#chaos-fog-hole)" className="chaos-fog-open" />)}
         </mask>
-        <radialGradient id="lab-cloud" cx=".5" cy=".5" r=".5">
+        <radialGradient id="chaos-cloud" cx=".5" cy=".5" r=".5">
           <stop offset="0" stopColor="#e8eef7" stopOpacity=".75" /><stop offset=".6" stopColor="#b9c4d6" stopOpacity=".35" /><stop offset="1" stopColor="#b9c4d6" stopOpacity="0" />
         </radialGradient>
-        <linearGradient id="lab-fog-base" x1="0" y1="0" x2="1" y2="1">
+        <linearGradient id="chaos-fog-base" x1="0" y1="0" x2="1" y2="1">
           <stop offset="0" stopColor="#3a4560" /><stop offset=".5" stopColor="#262e42" /><stop offset="1" stopColor="#323c55" />
         </linearGradient>
       </defs>
-      <g mask="url(#lab-fog-mask)">
-        <rect x="-40" y="-40" width={BOARD + 80} height={BOARD + 80} fill="url(#lab-fog-base)" opacity=".93" />
+      <g mask="url(#chaos-fog-mask)">
+        <rect x="-40" y="-40" width={BOARD + 80} height={BOARD + 80} fill="url(#chaos-fog-base)" opacity=".93" />
         {/* Wolkenbänke, die langsam übers Brett ziehen */}
         {CLOUDS.map((c, i) => (
           <ellipse
-            key={i} cx={c.x} cy={c.y} rx={c.rx * 1.15} ry={c.ry * 1.3} fill="url(#lab-cloud)" className="lab-fog-cloud"
+            key={i} cx={c.x} cy={c.y} rx={c.rx * 1.15} ry={c.ry * 1.3} fill="url(#chaos-cloud)" className="chaos-fog-cloud"
             style={{ animationDuration: `${c.t}s`, animationDelay: `${-c.t * (i / CLOUDS.length)}s`, animationDirection: i % 2 ? 'alternate-reverse' : 'alternate' }}
           />
         ))}
       </g>
       {/* feiner Rand um die freien Felder */}
-      {holes.slice(0, seen.size).map((h, i) => <circle key={i} cx={h.p.x} cy={h.p.y} r="47" className="lab-fog-edge" />)}
+      {holes.slice(0, seen.size).map((h, i) => <circle key={i} cx={h.p.x} cy={h.p.y} r="47" className="chaos-fog-edge" />)}
     </g>
   );
 }
@@ -470,16 +470,16 @@ function Fog({ leaving, view }: { leaving: boolean; view: GameView }) {
 // Zuschauer haben keine eigenen Figuren, sie sehen alles, nur leicht verschleiert
 function Haze({ leaving }: { leaving: boolean }) {
   return (
-    <g className={leaving ? 'lab-fog lab-fog-leaving' : 'lab-fog'} clipPath="url(#lab-board-clip)" pointerEvents="none">
+    <g className={leaving ? 'chaos-fog chaos-fog-leaving' : 'chaos-fog'} clipPath="url(#chaos-board-clip)" pointerEvents="none">
       <defs>
-        <radialGradient id="lab-haze-cloud" cx=".5" cy=".5" r=".5">
+        <radialGradient id="chaos-haze-cloud" cx=".5" cy=".5" r=".5">
           <stop offset="0" stopColor="#e8eef7" stopOpacity=".45" /><stop offset="1" stopColor="#b9c4d6" stopOpacity="0" />
         </radialGradient>
       </defs>
       <rect x="-40" y="-40" width={BOARD + 80} height={BOARD + 80} fill="#3a4560" opacity=".22" />
       {CLOUDS.map((c, i) => (
         <ellipse
-          key={i} cx={c.x} cy={c.y} rx={c.rx * 1.15} ry={c.ry * 1.3} fill="url(#lab-haze-cloud)" className="lab-fog-cloud"
+          key={i} cx={c.x} cy={c.y} rx={c.rx * 1.15} ry={c.ry * 1.3} fill="url(#chaos-haze-cloud)" className="chaos-fog-cloud"
           style={{ animationDuration: `${c.t}s`, animationDelay: `${-c.t * (i / CLOUDS.length)}s`, animationDirection: i % 2 ? 'alternate-reverse' : 'alternate' }}
         />
       ))}
@@ -619,10 +619,10 @@ const SLEEPERS = (() => {
 
 function Rails({ train, view }: { train: TrainFx; view: GameView }) {
   return (
-    <g className={train.state === 'gone' ? 'lab-rails lab-rails-gone' : 'lab-rails'}>
-      <path d={RAIL_PATH} className="lab-rail-bed" />
-      <path d={SLEEPERS} className="lab-sleepers" />
-      {STEEL.map((d, i) => <path key={i} d={d} className="lab-rail-steel" />)}
+    <g className={train.state === 'gone' ? 'chaos-rails chaos-rails-gone' : 'chaos-rails'}>
+      <path d={RAIL_PATH} className="chaos-rail-bed" />
+      <path d={SLEEPERS} className="chaos-sleepers" />
+      {STEEL.map((d, i) => <path key={i} d={d} className="chaos-rail-steel" />)}
       {train.stations.map((field, i) => (
         <Platform key={field} field={field} view={view} train={train} waiting={train.state === 'wait' && train.leg === i} delay={300 + i * 120} />
       ))}
@@ -638,14 +638,14 @@ function Platform({ field, view, train, waiting, delay }: { field: number; view:
   const angle = (Math.atan2(stop.y - p.y, stop.x - p.x) * 180) / Math.PI;
   const dist = Math.hypot(stop.x - p.x, stop.y - p.y);
   return (
-    <g className="lab-station" style={{ animationDelay: `${delay}ms` }}>
+    <g className="chaos-station" style={{ animationDelay: `${delay}ms` }}>
       <g transform={`translate(${p.x} ${p.y}) rotate(${angle})`}>
         {/* Bahnsteig zwischen Feld und Gleis */}
-        <rect x="34" y="-22" width={dist - 46} height="44" rx="5" className="lab-platform" />
-        <path d={`M${dist - 15}-22v44`} className="lab-platform-edge" />
-        {[0, 1].map((k) => <path key={k} d={`M${42 + k * 9}-10l6 10-6 10`} className="lab-platform-arrow" style={{ animationDelay: `${k * 0.15}s` }} />)}
+        <rect x="34" y="-22" width={dist - 46} height="44" rx="5" className="chaos-platform" />
+        <path d={`M${dist - 15}-22v44`} className="chaos-platform-edge" />
+        {[0, 1].map((k) => <path key={k} d={`M${42 + k * 9}-10l6 10-6 10`} className="chaos-platform-arrow" style={{ animationDelay: `${k * 0.15}s` }} />)}
       </g>
-      <circle cx={p.x} cy={p.y} r="45" className={waiting ? 'lab-station-ring lab-station-ring-on' : 'lab-station-ring'} />
+      <circle cx={p.x} cy={p.y} r="45" className={waiting ? 'chaos-station-ring chaos-station-ring-on' : 'chaos-station-ring'} />
       {waiting && <g transform={`translate(${p.x} ${p.y})`}><TimerRing r={56} total={train.ms} until={train.since + train.ms} color="#ffd166" width={6} /></g>}
     </g>
   );
@@ -677,16 +677,16 @@ function Train({ train, view }: { train: TrainFx; view: GameView }) {
   const riders = train.riders.map((r) => colorOf(r.seat));
   const moving = train.state !== 'wait';
   return (
-    <g className={`lab-train lab-train-${train.state}${moving ? ' lab-train-moving' : ''}`}>
+    <g className={`chaos-train chaos-train-${train.state}${moving ? ' chaos-train-moving' : ''}`}>
       {[2, 1].map((i) => (
         <g key={i} ref={(el) => { parts.current[i] = el; }}>
-          <g className="lab-train-rumble" style={{ animationDelay: `${i * 70}ms` }}>
+          <g className="chaos-train-rumble" style={{ animationDelay: `${i * 70}ms` }}>
             <Coach color={i === 1 ? '#7d2630' : '#2d5a3c'} riders={i === 1 ? riders.slice(0, 3) : riders.slice(3)} />
           </g>
         </g>
       ))}
       <g ref={(el) => { parts.current[0] = el; }}>
-        <g className="lab-train-rumble"><SteamEngine /></g>
+        <g className="chaos-train-rumble"><SteamEngine /></g>
       </g>
     </g>
   );
@@ -719,7 +719,7 @@ function SteamEngine() {
       <path d="M49-14 60 0 49 14z" fill="#c0402b" stroke="#3b0f08" strokeWidth="2" strokeLinejoin="round" />
       <path d="M50-8 56 0 50 8" fill="none" stroke="#3b0f08" strokeWidth="1.5" />
       <circle cx="52" cy="-16" r="3.2" fill="#d9a441" /><circle cx="52" cy="16" r="3.2" fill="#d9a441" />
-      <g className="lab-smoke">
+      <g className="chaos-smoke">
         {[0, 1, 2, 3, 4, 5].map((k) => <circle key={k} cx="41" cy="0" r="9" style={{ animationDelay: `${k * 0.2}s` }} />)}
       </g>
     </g>
@@ -756,8 +756,8 @@ function Drop({ drop, view }: { drop: Fx['drops'][number]; view: GameView }) {
   const p = pointOfField(view, drop.field);
   return (
     <g transform={`translate(${p.x} ${p.y})`} style={css({ '--fall': `${drop.ms}ms` })}>
-      <ellipse rx="38" ry="15" cy="8" className="lab-drop-shadow" />
-      <g className="lab-drop-trap">
+      <ellipse rx="38" ry="15" cy="8" className="chaos-drop-shadow" />
+      <g className="chaos-drop-trap">
         <Springboard angle={backAngle(view, drop.field)} color={colorOf(drop.owner)} />
       </g>
     </g>
@@ -785,7 +785,7 @@ function Tornado({ tornado, view }: { tornado: TornadoFx; view: GameView }) {
           caught.forEach((g) => taken.current.add(g.key));
           setGhosts((list) => [...list, ...caught.map((g, k) => ({ ...g, dx: g.at.x - x, ty: 170 + (((list.length + k) * 137) % 640) }))]);
           const pieces = caught.filter((g) => !g.trap).map((g) => g.key);
-          if (pieces.length) useLab.setState((s) => ({ hidden: [...s.hidden, ...pieces] }));
+          if (pieces.length) useChaos.setState((s) => ({ hidden: [...s.hidden, ...pieces] }));
         }
       }
       if (t < 1 || tornado.phase === 'warn') frame = requestAnimationFrame(tick);
@@ -796,8 +796,8 @@ function Tornado({ tornado, view }: { tornado: TornadoFx; view: GameView }) {
 
   return (
     <g>
-      <rect width={BOARD} height={BOARD} rx="28" className={`lab-storm-dark lab-storm-${tornado.phase}`} />
-      <g className={`lab-wind lab-wind-${tornado.phase}`} clipPath="url(#lab-board-clip)">
+      <rect width={BOARD} height={BOARD} rx="28" className={`chaos-storm-dark chaos-storm-${tornado.phase}`} />
+      <g className={`chaos-wind chaos-wind-${tornado.phase}`} clipPath="url(#chaos-board-clip)">
         {Array.from({ length: 14 }, (_, i) => (
           <path key={i} d={`M-300 ${40 + i * 78}q250 ${i % 2 ? 26 : -26} 500 0t500 0 500 0`} style={{ animationDelay: `${-i * 0.13}s`, animationDuration: `${0.7 + (i % 4) * 0.15}s` }} />
         ))}
@@ -808,16 +808,16 @@ function Tornado({ tornado, view }: { tornado: TornadoFx; view: GameView }) {
           <Springboard angle={backAngle(view, g.trap!.field)} color={colorOf(g.seat)} />
         </g>
       ))}
-      <g clipPath="url(#lab-board-clip)"><g ref={group}>
-        <g className={`lab-twister lab-twister-${tornado.phase}`}>
+      <g clipPath="url(#chaos-board-clip)"><g ref={group}>
+        <g className={`chaos-twister chaos-twister-${tornado.phase}`}>
           <Funnel />
           {ghosts.map((g, i) => {
             const order = tornado.targets.findIndex((h) => h.key === g.key);
             const leave = tornado.phase === 'place' ? throwDelay(order, tornado) : null;
             return (
-              <g key={g.key} className={leave === null ? undefined : 'lab-ghost-leave'} style={leave === null ? undefined : { animationDelay: `${leave}ms` }}>
-                <g className="lab-ghost" style={css({ '--dx': `${g.dx}px`, '--dy': `${g.at.y}px`, '--ty': `${g.ty}px`, '--spin': `${i % 2 ? 540 : -540}deg` })}>
-                  <g className="lab-ghost-orbit" style={{ animationDelay: `${-i * 0.17}s` }}>
+              <g key={g.key} className={leave === null ? undefined : 'chaos-ghost-leave'} style={leave === null ? undefined : { animationDelay: `${leave}ms` }}>
+                <g className="chaos-ghost" style={css({ '--dx': `${g.dx}px`, '--dy': `${g.at.y}px`, '--ty': `${g.ty}px`, '--spin': `${i % 2 ? 540 : -540}deg` })}>
+                  <g className="chaos-ghost-orbit" style={{ animationDelay: `${-i * 0.17}s` }}>
                     {g.trap ? <g transform="scale(.7)"><Springboard angle={0} color={colorOf(g.seat)} /></g> : <Pawn color={colorOf(g.seat)} />}
                   </g>
                 </g>
@@ -896,38 +896,38 @@ function Funnel() {
   return (
     <g>
       <defs>
-        <linearGradient id="lab-funnel" x1="0" x2="1">
+        <linearGradient id="chaos-funnel" x1="0" x2="1">
           <stop offset="0" stopColor="#2d3743" /><stop offset=".28" stopColor="#8e9cab" /><stop offset=".48" stopColor="#dbe3ea" /><stop offset=".7" stopColor="#7f8d9c" /><stop offset="1" stopColor="#252e39" />
         </linearGradient>
-        <filter id="lab-tornado-noise" x="-30%" y="-10%" width="160%" height="120%">
+        <filter id="chaos-tornado-noise" x="-30%" y="-10%" width="160%" height="120%">
           <feTurbulence type="fractalNoise" baseFrequency="0.012 0.06" numOctaves="2" seed="3" result="n">
             <animate attributeName="seed" values="1;2;3;4;5;6;7;8" dur="0.5s" repeatCount="indefinite" />
           </feTurbulence>
           <feDisplacementMap in="SourceGraphic" in2="n" scale="26" />
         </filter>
-        <filter id="lab-soft" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="16" /></filter>
-        <clipPath id="lab-funnel-clip"><path d={FUNNEL_PATH} /></clipPath>
+        <filter id="chaos-soft" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="16" /></filter>
+        <clipPath id="chaos-funnel-clip"><path d={FUNNEL_PATH} /></clipPath>
       </defs>
-      <ellipse cx="0" cy="1110" rx="200" ry="60" fill="#8a7a66" opacity=".6" filter="url(#lab-soft)" className="lab-dust" />
-      <ellipse cx="0" cy="-70" rx="440" ry="100" fill="#26303b" opacity=".85" filter="url(#lab-soft)" />
-      <g filter="url(#lab-tornado-noise)">
-        <path d={FUNNEL_PATH} fill="url(#lab-funnel)" opacity=".92" />
-        <g clipPath="url(#lab-funnel-clip)">
+      <ellipse cx="0" cy="1110" rx="200" ry="60" fill="#8a7a66" opacity=".6" filter="url(#chaos-soft)" className="chaos-dust" />
+      <ellipse cx="0" cy="-70" rx="440" ry="100" fill="#26303b" opacity=".85" filter="url(#chaos-soft)" />
+      <g filter="url(#chaos-tornado-noise)">
+        <path d={FUNNEL_PATH} fill="url(#chaos-funnel)" opacity=".92" />
+        <g clipPath="url(#chaos-funnel-clip)">
           {bands.map((y, i) => (
             <path
               key={y} d={`M-700 ${y}q175 ${16 + (i % 5) * 4} 350 0t350 0 350 0 350 0`} fill="none"
               stroke={i % 2 ? '#f1f5f8' : '#1f2832'} strokeWidth={8 + (i % 3) * 4} strokeLinecap="round" opacity={i % 2 ? 0.5 : 0.38}
-              className="lab-band" style={{ animationDuration: `${0.32 + (i % 4) * 0.05}s` }}
+              className="chaos-band" style={{ animationDuration: `${0.32 + (i % 4) * 0.05}s` }}
             />
           ))}
         </g>
       </g>
-      <g className="lab-debris">
+      <g className="chaos-debris">
         {Array.from({ length: 10 }, (_, i) => {
           const y = 100 + i * 100;
           return (
             <g key={i} transform={`translate(0 ${y})`}>
-              <g className="lab-orbit" style={css({ '--r': `${funnelWidth(y) + 26}px`, animationDelay: `${-i * 0.13}s`, animationDuration: `${0.6 + (i % 3) * 0.12}s` })}>
+              <g className="chaos-orbit" style={css({ '--r': `${funnelWidth(y) + 26}px`, animationDelay: `${-i * 0.13}s`, animationDuration: `${0.6 + (i % 3) * 0.12}s` })}>
                 {i % 3 === 0
                   ? <path d="M-9-9 11-4 4 12z" fill="#6b5a45" stroke="#2a2016" strokeWidth="2" />
                   : <path d="M0-10c6 0 10 6 10 10S6 10 0 10-10 6-10 0s4-10 10-10z" fill={i % 2 ? '#4c7a34' : '#6a9a44'} stroke="#1f2f14" strokeWidth="2" />}
@@ -983,41 +983,41 @@ function ChestBox({ open }: { open: boolean }) {
   return (
     <g>
       <defs>
-        <linearGradient id="lab-chest-wood" x1="0" y1="0" x2="0" y2="1">
+        <linearGradient id="chaos-chest-wood" x1="0" y1="0" x2="0" y2="1">
           <stop offset="0" stopColor="#b8702f" /><stop offset="1" stopColor="#7a4319" />
         </linearGradient>
-        <linearGradient id="lab-chest-lidwood" x1="0" y1="0" x2="0" y2="1">
+        <linearGradient id="chaos-chest-lidwood" x1="0" y1="0" x2="0" y2="1">
           <stop offset="0" stopColor="#c98240" /><stop offset="1" stopColor="#8f5021" />
         </linearGradient>
-        <linearGradient id="lab-chest-brass" x1="0" y1="0" x2="1" y2="1">
+        <linearGradient id="chaos-chest-brass" x1="0" y1="0" x2="1" y2="1">
           <stop offset="0" stopColor="#fff0a8" /><stop offset=".45" stopColor="#f2c14a" /><stop offset="1" stopColor="#b07c14" />
         </linearGradient>
-        <clipPath id="lab-chest-lidclip"><path d="M-46-2V-20Q-46-44 0-44T46-20V-2z" /></clipPath>
+        <clipPath id="chaos-chest-lidclip"><path d="M-46-2V-20Q-46-44 0-44T46-20V-2z" /></clipPath>
       </defs>
       {/* Deckel: gewölbt, klappt beim Öffnen nach hinten */}
-      <g className="lab-chest-lid">
-        <path d="M-46-2V-20Q-46-44 0-44T46-20V-2z" fill="url(#lab-chest-lidwood)" />
-        <g clipPath="url(#lab-chest-lidclip)">
+      <g className="chaos-chest-lid">
+        <path d="M-46-2V-20Q-46-44 0-44T46-20V-2z" fill="url(#chaos-chest-lidwood)" />
+        <g clipPath="url(#chaos-chest-lidclip)">
           <path d="M-46-22H46M-46-33H46" stroke="#5c3012" strokeWidth="2" opacity=".55" />
-          <rect x="-39" y="-50" width="10" height="50" fill="url(#lab-chest-brass)" stroke="#3a2008" strokeWidth="2" />
-          <rect x="29" y="-50" width="10" height="50" fill="url(#lab-chest-brass)" stroke="#3a2008" strokeWidth="2" />
+          <rect x="-39" y="-50" width="10" height="50" fill="url(#chaos-chest-brass)" stroke="#3a2008" strokeWidth="2" />
+          <rect x="29" y="-50" width="10" height="50" fill="url(#chaos-chest-brass)" stroke="#3a2008" strokeWidth="2" />
           <path d="M-40-38Q0-50 40-38" stroke="#fff" strokeWidth="3" strokeLinecap="round" opacity=".25" fill="none" />
         </g>
         <path d="M-46-2V-20Q-46-44 0-44T46-20V-2z" fill="none" stroke="#2c1606" strokeWidth="4" strokeLinejoin="round" />
-        <rect x="-48" y="-7" width="96" height="8" rx="2" fill="url(#lab-chest-brass)" stroke="#2c1606" strokeWidth="3" />
+        <rect x="-48" y="-7" width="96" height="8" rx="2" fill="url(#chaos-chest-brass)" stroke="#2c1606" strokeWidth="3" />
       </g>
       {open && <ellipse cx="0" cy="-2" rx="42" ry="8" fill="#ffe27a" />}
       {/* Kasten */}
-      <rect x="-46" y="0" width="92" height="48" rx="5" fill="url(#lab-chest-wood)" stroke="#2c1606" strokeWidth="4" />
+      <rect x="-46" y="0" width="92" height="48" rx="5" fill="url(#chaos-chest-wood)" stroke="#2c1606" strokeWidth="4" />
       <path d="M-44 16H44M-44 32H44" stroke="#5c3012" strokeWidth="2" opacity=".6" />
       <path d="M-24 8q6-2 12 0M10 24q8-2 14 0M-30 40q6-2 10 0" stroke="#e8a35c" strokeWidth="1.5" fill="none" opacity=".45" strokeLinecap="round" />
-      <rect x="-39" y="0" width="10" height="48" fill="url(#lab-chest-brass)" stroke="#3a2008" strokeWidth="2" />
-      <rect x="29" y="0" width="10" height="48" fill="url(#lab-chest-brass)" stroke="#3a2008" strokeWidth="2" />
+      <rect x="-39" y="0" width="10" height="48" fill="url(#chaos-chest-brass)" stroke="#3a2008" strokeWidth="2" />
+      <rect x="29" y="0" width="10" height="48" fill="url(#chaos-chest-brass)" stroke="#3a2008" strokeWidth="2" />
       <g fill="#fff3c4" stroke="#6b4508" strokeWidth="1">
         {[-34, 34].flatMap((x) => [6, 24, 42].map((y) => <circle key={`${x}${y}`} cx={x} cy={y} r="2" />))}
       </g>
       {/* Schloss */}
-      <path d="M-11 0h22v14q0 9-11 13-11-4-11-13z" fill="url(#lab-chest-brass)" stroke="#2c1606" strokeWidth="3" strokeLinejoin="round" />
+      <path d="M-11 0h22v14q0 9-11 13-11-4-11-13z" fill="url(#chaos-chest-brass)" stroke="#2c1606" strokeWidth="3" strokeLinejoin="round" />
       <circle cx="0" cy="9" r="3.2" fill="#2c1606" />
       <path d="M-1.6 10h3.2l1 7h-5.2z" fill="#2c1606" />
     </g>
@@ -1027,29 +1027,29 @@ function ChestBox({ open }: { open: boolean }) {
 function Chest({ chest, view }: { chest: NonNullable<Fx['chest']>; view: GameView }) {
   const p = pointOfField(view, chest.field);
   const open = !!chest.opened;
-  const clip = `lab-ground-${chest.field}`;
+  const clip = `chaos-ground-${chest.field}`;
   // Wer später dazukommt (oder neu lädt), sieht die Truhe ohne Vergraben einfach liegen
   const [settled] = useState(() => Date.now() > chest.until);
   return (
-    <g transform={`translate(${p.x} ${p.y})`} className={settled ? 'lab-chest-settled' : undefined}>
+    <g transform={`translate(${p.x} ${p.y})`} className={settled ? 'chaos-chest-settled' : undefined}>
       <defs>
         <clipPath id={clip}><rect x="-80" y="-400" width="160" height={400 + GROUND} /></clipPath>
         {/* raue Pinselkanten */}
-        <filter id="lab-brush" x="-30%" y="-30%" width="160%" height="160%">
+        <filter id="chaos-brush" x="-30%" y="-30%" width="160%" height="160%">
           <feTurbulence type="fractalNoise" baseFrequency="0.12" numOctaves="2" seed="7" />
           <feDisplacementMap in="SourceGraphic" scale="3.5" />
         </filter>
-        <mask id="lab-x-dry" maskUnits="userSpaceOnUse" x="-40" y="-40" width="80" height="80">
+        <mask id="chaos-x-dry" maskUnits="userSpaceOnUse" x="-40" y="-40" width="80" height="80">
           <rect x="-40" y="-40" width="80" height="80" fill="#fff" />
           {X_STROKES.map((st, i) => <g key={i}>{dryStreaks(st)}</g>)}
         </mask>
       </defs>
       {/* die Truhe selbst, unter der Erde abgeschnitten */}
       <g clipPath={`url(#${clip})`}>
-        <g className={open ? 'lab-chest-pop' : 'lab-chest-dig'}>
+        <g className={open ? 'chaos-chest-pop' : 'chaos-chest-dig'}>
           <g transform="translate(0 -6) scale(.55)">
             {open && (
-              <g className="lab-chest-rays">
+              <g className="chaos-chest-rays">
                 {Array.from({ length: 10 }, (_, i) => <path key={i} d="M0 0-14-120h28z" fill="#ffe9a3" opacity=".55" transform={`rotate(${i * 36})`} />)}
               </g>
             )}
@@ -1059,12 +1059,12 @@ function Chest({ chest, view }: { chest: NonNullable<Fx['chest']>; view: GameVie
       </g>
       {/* Das X wird mit dem Pinsel draufgemalt, erst ein Strich, dann der zweite */}
       {!open && (
-        <g className="lab-x-mark">
-          <g filter="url(#lab-brush)" mask="url(#lab-x-dry)">
+        <g className="chaos-x-mark">
+          <g filter="url(#chaos-brush)" mask="url(#chaos-x-dry)">
             {X_STROKES.map(({ a, b, delay }, i) => (
               <path
                 key={i} d={`M${a.x} ${a.y}Q${(a.x + b.x) / 2 + (i ? 2 : -2)} ${(a.y + b.y) / 2 + 1} ${b.x} ${b.y}`}
-                pathLength={1} className="lab-x-stroke" style={{ animationDelay: `${delay}s` }}
+                pathLength={1} className="chaos-x-stroke" style={{ animationDelay: `${delay}s` }}
               />
             ))}
           </g>
@@ -1077,7 +1077,7 @@ function Chest({ chest, view }: { chest: NonNullable<Fx['chest']>; view: GameVie
             const d = 110 + ((i * 53) % 80);
             return (
               <circle
-                key={i} r="11" className="lab-coin" fill="#ffd34d" stroke="#8a5a00" strokeWidth="3.5"
+                key={i} r="11" className="chaos-coin" fill="#ffd34d" stroke="#8a5a00" strokeWidth="3.5"
                 style={css({ '--dx': `${Math.cos(a) * d}px`, '--dy': `${Math.sin(a) * d - 130}px`, animationDelay: `${450 + (i % 6) * 40}ms` })}
               />
             );
@@ -1114,8 +1114,8 @@ function Heat({ scores, view }: { scores: Record<number, number>; view: GameView
 function Crown() {
   return (
     <g transform="translate(0 -62)">
-      <g className="lab-crown">
-        <g className="lab-crown-shine">
+      <g className="chaos-crown">
+        <g className="chaos-crown-shine">
           {Array.from({ length: 6 }, (_, i) => <path key={i} d="M0-30 3-24 0-18-3-24z" fill="#fff6c8" transform={`rotate(${i * 60})`} />)}
         </g>
         <g transform="scale(.42) translate(-50 -62)"><ChaosArt kind="crown" size={100} /></g>
@@ -1136,7 +1136,7 @@ function GoldAura({ until }: { until: number }) {
   if (over) return null;
   return (
     <g transform="translate(0 -10)">
-      <g className="lab-gold">
+      <g className="chaos-gold">
         {Array.from({ length: 8 }, (_, i) => (
           <path key={i} d="M0-56 5-48 0-40-5-48z" fill="#ffe27a" transform={`rotate(${i * 45})`} />
         ))}
@@ -1151,8 +1151,8 @@ function Boom({ at, size }: { at: Point; size: number }) {
   const scale = 0.55 + size * 0.35;
   return (
     <g transform={`translate(${at.x} ${at.y}) scale(${scale})`}>
-      <circle r="260" className="lab-shock" />
-      <g className="lab-fireball">
+      <circle r="260" className="chaos-shock" />
+      <g className="chaos-fireball">
         <circle r="200" fill="#ff5a3d" />
         <circle r="150" cx="-40" cy="-20" fill="#ff8a3d" />
         <circle r="110" cx="30" cy="10" fill="#ffc94d" />
@@ -1162,11 +1162,11 @@ function Boom({ at, size }: { at: Point; size: number }) {
         const a = (i / 14) * Math.PI * 2;
         const d = 260 + ((i * 47) % 120);
         return (
-          <path key={i} d="M-14-10 16-4 4 16z" className="lab-debris-shard" fill={i % 2 ? '#2a2a2a' : '#ff8a3d'}
+          <path key={i} d="M-14-10 16-4 4 16z" className="chaos-debris-shard" fill={i % 2 ? '#2a2a2a' : '#ff8a3d'}
             style={css({ '--dx': `${Math.cos(a) * d}px`, '--dy': `${Math.sin(a) * d}px` })} />
         );
       })}
-      <text className="lab-boom-text lab-boom-small" y="30" textAnchor="middle">BOOM!</text>
+      <text className="chaos-boom-text chaos-boom-small" y="30" textAnchor="middle">BOOM!</text>
     </g>
   );
 }
@@ -1177,7 +1177,7 @@ function Poof({ at, color }: { at: Point; color: string }) {
       {[0, 1, 2, 3, 4, 5].map((i) => {
         const a = (i / 6) * Math.PI * 2;
         return (
-          <circle key={i} r="18" fill={i % 2 ? '#fff' : color} className="lab-poof"
+          <circle key={i} r="18" fill={i % 2 ? '#fff' : color} className="chaos-poof"
             style={css({ '--dx': `${Math.cos(a) * 44}px`, '--dy': `${Math.sin(a) * 26 + 8}px` })} />
         );
       })}
@@ -1190,7 +1190,7 @@ function Swirl({ a, b }: { a: Point; b: Point }) {
   const nx = -(b.y - a.y) * 0.45;
   const ny = (b.x - a.x) * 0.45;
   return (
-    <g className="lab-swirl">
+    <g className="chaos-swirl">
       <path d={`M${a.x} ${a.y}Q${mid.x + nx} ${mid.y + ny} ${b.x} ${b.y}`} pathLength={1} />
       <path d={`M${b.x} ${b.y}Q${mid.x - nx} ${mid.y - ny} ${a.x} ${a.y}`} pathLength={1} />
     </g>

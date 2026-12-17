@@ -279,7 +279,7 @@ export function ChaosCard({ kind, className }: { kind: ChaosKind; className?: st
   const { name, card, text, color, dark, bonus } = CHAOS[kind];
   return (
     <span
-      className={cn('game-card', bonus ? 'lab-card-bonus' : 'lab-card-event', className)}
+      className={cn('game-card', bonus ? 'chaos-card-bonus' : 'chaos-card-event', className)}
       style={{ '--card-color': color, '--card-dark': dark } as React.CSSProperties}
     >
       <span className="game-card-face">
@@ -287,14 +287,14 @@ export function ChaosCard({ kind, className }: { kind: ChaosKind; className?: st
         <span className="game-card-name">{name}</span>
         <span className="game-card-text">{card ?? text}</span>
       </span>
-      <span className="lab-card-tag">{bonus ? 'Bonus' : 'Chaos'}</span>
+      <span className="chaos-card-tag">{bonus ? 'Bonus' : 'Chaos'}</span>
     </span>
   );
 }
 
 // Rückseite des Chaos-Stapels: ein Strudel mit Blitz
 export const ChaosBack = ({ className, style }: { className?: string; style?: React.CSSProperties }) => (
-  <span className={cn('game-card lab-chaos-back', className)} style={style} aria-hidden>
+  <span className={cn('game-card chaos-chaos-back', className)} style={style} aria-hidden>
     <svg viewBox="0 0 70 98" className="size-full">
       <path
         d="M35 49m0-3a3 3 0 1 1-3 3 7 7 0 0 1 7-7 11 11 0 0 1 11 11 15 15 0 0 1-15 15 19 19 0 0 1-19-19 23 23 0 0 1 23-23 27 27 0 0 1 27 27"
