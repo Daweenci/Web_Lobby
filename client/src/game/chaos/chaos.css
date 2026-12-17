@@ -56,12 +56,11 @@
 
 /* ---------- Ziehen ---------- */
 .chaos-show { position: fixed; inset: 0; z-index: 35; pointer-events: none; }
-.chaos-show-dim { position: absolute; inset: 0; background: radial-gradient(circle, transparent 10%, rgb(0 0 0 / 0.65)); animation: chaos-show-dim var(--show, 3s) both; }
 .chaos-show-fly { position: absolute; left: 0; top: 0; width: 7em; height: 9.8em; font-size: 0.85rem; }
 .chaos-show-turn { position: relative; width: 100%; height: 100%; }
 .game-card:is(.chaos-show-front, .chaos-show-back), .chaos-show-front, .chaos-show-back { position: absolute; inset: 0; }
 .chaos-show-rays {
-  position: absolute; inset: -6em; border-radius: 50%;
+  position: absolute; inset: -3em; border-radius: 50%;
   background: repeating-conic-gradient(var(--glow) 0 10deg, transparent 10deg 24deg);
   mask: radial-gradient(circle, #000 20%, transparent 68%); opacity: 0; animation: chaos-spin 3s linear infinite, chaos-rays var(--show, 3s) both;
 }
@@ -69,8 +68,7 @@
   position: absolute; left: 50%; top: 14%; translate: -50% 0; white-space: nowrap; font-size: clamp(2rem, 5vw, 4rem); font-weight: 950;
   -webkit-text-stroke: 0.07em #120a25; paint-order: stroke fill; text-shadow: 0 0.1em 0 #000a; animation: chaos-shout var(--show, 3s) both;
 }
-@keyframes chaos-show-dim { 0%, 100% { opacity: 0; } 12%, 86% { opacity: 1; } }
-@keyframes chaos-rays { 0%, 16% { opacity: 0; scale: 0.3; } 26%, 82% { opacity: 0.9; scale: 1; } 92%, 100% { opacity: 0; } }
+@keyframes chaos-rays { 0%, 16% { opacity: 0; scale: 0.3; } 26%, 82% { opacity: 0.5; scale: 1; } 92%, 100% { opacity: 0; } }
 @keyframes chaos-shout {
   0%, 17% { opacity: 0; scale: 3; rotate: -8deg; }
   24% { opacity: 1; scale: 0.9; rotate: 3deg; }

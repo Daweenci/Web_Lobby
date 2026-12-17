@@ -226,6 +226,20 @@ func TestStopRightAfterLeavingHome(t *testing.T) {
 	wantPos(t, g, 0, 0, 0)
 }
 
+// Ein Gegner mit Schild auf dem Startfeld hält es zu, bis das Schild abläuft.
+func TestShieldBlocksTheStart(t *testing.T) {
+	g := newGame(4)
+	g.seats[2].figures[0].pos = 20 // Startfeld von Platz 0
+	g.seats[2].figures[0].shieldUntil = g.now.Add(time.Second)
+	six := g.give(0, "6")
+	wantErr(t, g.Play(0, Move{Card: six}, g.now), ErrNotPossible)
+	g.after(time.Second)
+	mustPlay(t, g, 0, Move{Card: six})
+	g.after(g.cfg.Step)
+	wantPos(t, g, 0, 0, 0)
+	wantPos(t, g, 2, 0, Home)
+}
+
 func TestShieldThrowsTheAttackerBack(t *testing.T) {
 	g := newGame(4)
 	g.seats[0].figures[0].pos = 8

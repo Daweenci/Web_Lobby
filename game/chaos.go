@@ -283,6 +283,7 @@ func (g *Game) beginChaos(kind Kind) {
 		g.banner(Nuke, nukeTime)
 		c.after(g.now, nukeTime, func() {
 			c.nukeBoom = true
+			g.emit(Event{Type: EventNukeBoom, Seat: -1, Victim: -1, To: c.nukeHalf})
 			c.after(g.now, 250*time.Millisecond, func() {
 				var hit []spot
 				for _, s := range g.onTrack() {

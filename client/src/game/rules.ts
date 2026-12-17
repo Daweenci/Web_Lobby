@@ -11,9 +11,17 @@ export function targetOf(view: GameView, figure: number, n: number): number | nu
   const figures = view.seats[view.you].figures;
   const { pos, walkAt, stopUntil } = figures[figure];
   if (pos === HOME && n !== LEAVE_ON || stopUntil > 0) return null;
+  if (pos === HOME && startShielded(view)) return null;
   const to = pos === HOME ? 0 : pos + n;
   const taken = figures.some((f) => !f.walkAt && f.pos === to);
   return walkAt || taken || to >= view.lap + FIGURES ? null : to;
+}
+
+// Steht auf dem eigenen Startfeld ein Gegner mit Schild, kommt keiner raus, bis es abläuft
+function startShielded(view: GameView) {
+  const start = fieldOf(view, view.you, 0);
+  return view.seats.some((s, seat) => seat !== view.you &&
+    s.figures.some((f) => !f.walkAt && f.shieldUntil > 0 && fieldOf(view, seat, f.pos) === start));
 }
 
 export const isWalking = (view: GameView, seat: number) => view.seats[seat].figures.some((f) => f.walkAt > 0);

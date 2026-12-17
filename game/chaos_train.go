@@ -28,6 +28,7 @@ func (g *Game) trainLeg(leg int) {
 	c := &g.chaos
 	t := c.train
 	t.leg, t.state, t.since, t.ms = leg, "wait", g.now, trainWait
+	g.boardWaiting()
 	c.after(g.now, trainWait, func() {
 		// Wer drinsitzt, fährt unsichtbar mit zur nächsten Station
 		next := (leg + 1) % 4
@@ -80,5 +81,17 @@ func (g *Game) release(s spot) {
 	if f.pos == Home {
 		g.emit(Event{Type: EventSentHome, Seat: s.seat, Victim: s.seat, Figure: s.fig, From: pos, To: Home})
 		g.lost(s, nil)
+	}
+}
+
+// boardWaiting: Wer schon auf der Station wartet, wenn der Zug einfährt, steigt gleich ein.
+// Eine angehaltene Figur bleibt stehen.
+func (g *Game) boardWaiting() {
+	t := g.chaos.train
+	for _, s := range g.onTrack() {
+		f := g.fig(s)
+		if f.walk == nil && !f.held && !g.stopped(f) && g.figField(s) == t.stations[t.leg] {
+			g.board(s)
+		}
 	}
 }

@@ -81,6 +81,27 @@ function ArrivalRing() {
 }
 
 // Karte fliegt vom Stapel in die Mitte, dreht sich um, ruft ihren Namen und fliegt in die Leiste
+// Die gezogene Karte zeigt sich groß neben dem Brett, damit kein Feld verdeckt wird.
+// Nur wenn daneben kein Platz ist, bleibt sie klein in der freien Brettmitte
+// (so hoch ist die Lücke zwischen den Zielfeldern und den Eckfeldern der Bahn).
+const BESIDE = 0.5; // Höhe neben dem Brett, Anteil der Bretthöhe
+const BESIDE_MIN = 0.3; // kleiner lohnt sich nicht, dann lieber in die Mitte
+const FREE_MIDDLE = 0.15;
+
+// Wo und wie hoch die Karte gezeigt wird
+function showSpot(box: DOMRect, ratio: number) {
+  const left = box.left;
+  const right = window.innerWidth - box.right;
+  const room = Math.max(left, right) - 48; // etwas Abstand zu Brett und Fensterrand
+  const height = Math.min(box.height * BESIDE, room / ratio);
+  const y = box.top + box.height / 2;
+  if (height >= box.height * BESIDE_MIN) {
+    const x = right >= left ? box.right + right / 2 : left / 2;
+    return { at: { x, y }, height };
+  }
+  return { at: { x: box.left + box.width / 2, y }, height: box.height * FREE_MIDDLE };
+}
+
 export function DrawShow() {
   const show = useChaos((s) => s.show);
   const fly = useRef<HTMLDivElement>(null);
@@ -93,20 +114,24 @@ export function DrawShow() {
     const box = document.querySelector('.chaos-board')?.getBoundingClientRect();
     if (!pile || !box) return;
     const from = { x: pile.left + pile.width / 2, y: pile.top + pile.height / 2 };
-    const mid = { x: box.left + box.width / 2, y: box.top + box.height / 2 };
     // ans Ende fliegt sie in die Leiste, wo es eine gibt
     const slot = document.querySelector('[data-banner]')?.getBoundingClientRect();
     const end = slot ? { x: slot.left + slot.width / 2, y: slot.top + slot.height / 2 } : { x: box.left + box.width / 2, y: box.top - 30 };
+    const spot = showSpot(box, el.offsetWidth / el.offsetHeight);
+    const mid = spot.at;
+    const big = spot.height / el.offsetHeight;
+    // Sie startet so groß wie die Karten im Stapel, sonst springt sie im ersten Bild
+    const small = pile.height / el.offsetHeight;
     const at = (p: { x: number; y: number }, s: number, r = 0) => ({ transform: `translate(${p.x}px, ${p.y}px) translate(-50%, -50%) scale(${s}) rotate(${r}deg)` });
     // Zeitpunkte in ms: Flug, Umdrehen, kurz lesen, dann zügig in die Leiste
     const total = TIMES.reveal;
     const o = (ms: number) => ms / total;
     const a = el.animate([
-      { ...at(from, 1, 0), opacity: 1, offset: 0 },
-      { ...at({ x: (from.x + mid.x) / 2, y: mid.y - 140 }, 1.6, -25), offset: o(200) },
-      { ...at(mid, 2.4, 6), offset: o(420) },
-      { ...at(mid, 2.5, -2), offset: o(700) },
-      { ...at(mid, 2.4, 0), opacity: 1, offset: o(total - 320) },
+      { ...at(from, small, 0), opacity: 1, offset: 0 },
+      { ...at({ x: (from.x + mid.x) / 2, y: mid.y - box.height * 0.1 }, (small + big) / 2, -25), offset: o(200) },
+      { ...at(mid, big, 6), offset: o(420) },
+      { ...at(mid, big * 1.04, -2), offset: o(700) },
+      { ...at(mid, big, 0), opacity: 1, offset: o(total - 320) },
       { ...at(end, 0.35, 0), opacity: 0, offset: 1 },
     ], { duration: total, easing: 'cubic-bezier(.3,.7,.3,1)', fill: 'forwards' });
     // Umdrehen als flaches Zusammenklappen: bis zur Mitte Rückseite, danach Vorderseite
@@ -126,7 +151,6 @@ export function DrawShow() {
   const info = CHAOS[show.kind];
   return (
     <div className="chaos-show" style={{ '--glow': info.color, '--show': `${TIMES.reveal}ms` } as React.CSSProperties}>
-      <div className="chaos-show-dim" />
       <div ref={fly} className="chaos-show-fly">
         <div className="chaos-show-rays" />
         <div ref={turn} className="chaos-show-turn">

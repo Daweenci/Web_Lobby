@@ -30,6 +30,7 @@ const (
 	EventChaosDraw    EventType = "chaosDraw"   // Card wird aufgedeckt
 	EventChaosEnd     EventType = "chaosEnd"    // Card ist vorbei
 	EventChaosFizzle  EventType = "chaosFizzle" // Card findet nichts, womit es etwas anfangen kann
+	EventNukeBoom     EventType = "nukeBoom"    // Nuke schlägt ein, eigenes Ereignis, damit alle es sofort sehen
 	EventBlown        EventType = "blown"       // Figur von Victim ohne direkten Gegner heim (Nuke, Bombe)
 	EventBoom         EventType = "boom"        // Explosion auf Feld To
 	EventPoof         EventType = "poof"        // etwas verschwindet oder landet auf Feld To, Card sagt was

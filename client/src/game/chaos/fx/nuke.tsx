@@ -45,12 +45,13 @@ export function Nuke({ nuke }: { nuke: NonNullable<Fx['nuke']> }) {
           </g>
           {/* Schatten der Bombe wird größer, je näher sie kommt. Beim Aufschlag ist er so breit wie die Bombe */}
           <ellipse cx={mid.x} cy={mid.y + 40} rx={20 + fall * 55} ry={7 + fall * 17} fill="#000" opacity={0.12 + fall * 0.38} />
-          <text key={s} className="chaos-nuke-count" x={mid.x} y={mid.y - 150} textAnchor="middle">{s}</text>
           {drop > 0 && (
             <g transform={`translate(${mid.x} ${mid.y - 42 - (1 - drop ** 2) * 900}) scale(${0.42 + drop * 0.18})`}>
               <g className="chaos-nuke-wobble"><NukeBomb /></g>
             </g>
           )}
+          {/* Der Countdown liegt über der fallenden Bombe */}
+          <text key={s} className="chaos-nuke-count" x={mid.x} y={mid.y - 150} textAnchor="middle">{s}</text>
         </>
       )}
       {nuke.boom && (

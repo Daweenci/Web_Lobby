@@ -278,12 +278,16 @@ func (g *Game) isStart(field int) bool {
 }
 
 // target liefert, wo eine Figur mit n Schritten ankommt. Aus dem Haus geht es nur
-// mit einer 6 und nur bis aufs Startfeld. Das Ziel muss genau passen.
+// mit einer 6 und nur bis aufs Startfeld. Steht dort ein Gegner mit Schild, ist es zu,
+// bis das Schild abläuft. Das Ziel muss genau passen.
 func (g *Game) target(seat, fig, n int) (to int, ok bool) {
 	f := &g.seats[seat].figures[fig]
 	to = f.pos + n
 	if f.pos == Home {
 		if n != LeaveOn {
+			return Home, false
+		}
+		if other, victim, taken := g.standing(g.field(seat, 0)); taken && other != seat && g.shielded(&g.seats[other].figures[victim]) {
 			return Home, false
 		}
 		to = 0

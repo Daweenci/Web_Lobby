@@ -77,7 +77,7 @@ export type ChaosView = {
 
 export type GameEvent = {
   type: 'played' | 'landed' | 'captured' | 'blocked' | 'trapped' | 'trapBroken' | 'unstopped' | 'sentHome' | 'goal' | 'refill' | 'newHand' | 'unshielded' | 'win'
-    | 'chaosArrive' | 'chaosDraw' | 'chaosEnd' | 'chaosFizzle' | 'blown' | 'boom' | 'poof' | 'boarded' | 'trainMoves' | 'tornado'
+    | 'chaosArrive' | 'chaosDraw' | 'chaosEnd' | 'chaosFizzle' | 'blown' | 'nukeBoom' | 'boom' | 'poof' | 'boarded' | 'trainMoves' | 'tornado'
     | 'chestOpened' | 'bonus' | 'crownStolen' | 'crownLost' | 'potatoPassed' | 'potatoLost' | 'swapped';
   seat: number;
   victim: number;

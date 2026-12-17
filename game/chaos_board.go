@@ -141,16 +141,23 @@ func (g *Game) landedChaos(s spot, exact bool) {
 		g.emit(Event{Type: EventChestOpened, Seat: s.seat, Victim: s.seat, Figure: s.fig, To: field})
 		g.award(s.seat, field)
 	}
-	if t := c.train; t != nil && t.state == "wait" && t.stations[t.leg] == field && !slices.Contains(t.used, s.seat) {
-		// Die Fahrt geht ein Viertel weiter, am eigenen Ziel vorbei geht es nicht
-		if f.pos+rideFields+1 >= lap {
-			return
-		}
-		f.held = true
-		t.riders = append(t.riders, rider{s, (t.leg + 1) % 4})
-		t.used = append(t.used, s.seat)
-		g.emit(Event{Type: EventBoarded, Seat: s.seat, Victim: s.seat, Figure: s.fig, From: f.pos, To: f.pos})
+	if t := c.train; t != nil && t.state == "wait" && t.stations[t.leg] == field {
+		g.board(s)
 	}
+}
+
+// board: Jeder Spieler darf einmal pro Zug mitfahren. Die Fahrt geht ein Viertel weiter,
+// am eigenen Ziel vorbei geht es nicht.
+func (g *Game) board(s spot) {
+	t := g.chaos.train
+	f := g.fig(s)
+	if slices.Contains(t.used, s.seat) || f.pos+rideFields+1 >= lap {
+		return
+	}
+	f.held = true
+	t.riders = append(t.riders, rider{s, (t.leg + 1) % 4})
+	t.used = append(t.used, s.seat)
+	g.emit(Event{Type: EventBoarded, Seat: s.seat, Victim: s.seat, Figure: s.fig, From: f.pos, To: f.pos})
 }
 
 // award gibt eine zufällige Bonuskarte. Ist der Platz voll, ersetzt sie die alte.

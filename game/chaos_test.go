@@ -114,6 +114,35 @@ func TestTrainRide(t *testing.T) {
 	wantPos(t, g, seat, 0, pos+rideFields+1)
 }
 
+// Wer schon auf der nächsten Station wartet, steigt ein, sobald der Zug dort hält.
+// Wer dabei am eigenen Ziel vorbeiführe, bleibt stehen.
+func TestTrainPicksUpWaiting(t *testing.T) {
+	g := newGame(2)
+	g.startChaos(Train)
+	station := g.chaos.train.stations[1]
+	rides, stays := 0, 1
+	if g.posOf(0, station)+rideFields+1 >= lap {
+		rides, stays = 1, 0
+	}
+	place(g, rides, 0, g.posOf(rides, station))
+	g.after(trainWait + trainRide)
+	if !g.seats[rides].figures[0].held || !hasEvent(g, EventBoarded) {
+		t.Fatal("waiting figure did not board")
+	}
+
+	g = newGame(2)
+	g.startChaos(Train)
+	station = g.chaos.train.stations[1]
+	if g.posOf(stays, station)+rideFields+1 < lap {
+		return // für diese Station fährt keiner am Ziel vorbei
+	}
+	place(g, stays, 0, g.posOf(stays, station))
+	g.after(trainWait + trainRide)
+	if g.seats[stays].figures[0].held {
+		t.Fatal("boarded past its goal")
+	}
+}
+
 func TestTrapRainLeavesNeutralTraps(t *testing.T) {
 	g := newGame(2)
 	g.startChaos(TrapRain)
