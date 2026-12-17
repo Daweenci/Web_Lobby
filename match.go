@@ -9,6 +9,18 @@ import (
 	"github.com/Daweenci/Web_Lobby/game"
 )
 
+// Das laufende Spiel: Züge, Zuschauen, Emotes. Die Züge selbst sind die von Card Ludo,
+// ein weiteres Spiel bekäme hier seine eigenen.
+func gameRoutes(r router) {
+	on(r, RequestPlayCard, playCardHandler)
+	on(r, RequestNewHand, newHandHandler)
+	on(r, RequestLeaveGame, leaveGameHandler)
+	on(r, RequestReturnToGame, returnToGameHandler)
+	on(r, RequestWatchGame, watchGameHandler)
+	onEmpty(r, RequestStopWatching, stopWatchingHandler)
+	on(r, RequestEmote, emoteHandler)
+}
+
 // Hier treffen sich Lobby und Spiel: Die Regeln stehen im Paket game, das weder
 // Lobby noch Verbindungen kennt. Ein Spiel gehört zu seiner Lobby und wird wie sie
 // von lobby.Lock geschützt. Es lebt nur im Speicher, nach einem Neustart des

@@ -9,6 +9,14 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 )
 
+// Private Chats zwischen Freunden
+func privateChatRoutes(r router) {
+	on(r, RequestSendPrivateMessage, sendPrivateMessageHandler)
+	on(r, RequestOpenPrivateChat, openPrivateChatHandler)
+	on(r, RequestReadPrivateChat, readPrivateChatHandler)
+	on(r, RequestPrivateTyping, privateTypingHandler)
+}
+
 // Private Nachrichten zwischen Freunden. Sie liegen nur in der Datenbank, dadurch
 // kommen sie auch an, wenn der andere gerade offline ist.
 

@@ -220,8 +220,6 @@ type RegisterRequest struct {
 type JoinLobbyRequest struct {
 	Type     MessageType `json:"type"`
 	LobbyID  string      `json:"lobbyID"`
-	PlayerID string      `json:"playerID"`
-	Name     string      `json:"name"`
 	Password string      `json:"password"`
 }
 
@@ -231,8 +229,6 @@ type CreateLobbyRequest struct {
 	MaxPlayers int         `json:"maxPlayers"`
 	IsPrivate  bool        `json:"isPrivate"`
 	Password   string      `json:"password"`
-	PlayerID   string      `json:"playerID"`
-	PlayerName string      `json:"playerName"`
 }
 
 // UpdateLobbyRequest ändert eine bestehende Lobby. Ein leeres Passwort heißt bei
@@ -298,74 +294,55 @@ type PrivateChatResponse struct {
 }
 
 type LeaveLobbyRequest struct {
-	Type     MessageType `json:"type"`
-	LobbyID  string      `json:"lobbyID"`
-	PlayerID string      `json:"playerID"`
+	Type    MessageType `json:"type"`
+	LobbyID string      `json:"lobbyID"`
 }
 
 type AddFriendRequest struct {
 	Type       MessageType `json:"type"`
 	FriendName string      `json:"friendName"`
-	PlayerID   string      `json:"playerID"`
 }
 
 type RemoveFriendRequest struct {
 	Type     MessageType `json:"type"`
 	FriendID string      `json:"friendID"`
-	PlayerID string      `json:"playerID"`
-}
-
-type GetPendingFriendRequestsRequest struct {
-	Type     MessageType `json:"type"`
-	PlayerID string      `json:"playerID"`
 }
 
 type AcceptFriendRequestRequest struct {
 	Type          MessageType `json:"type"`
 	FriendID      string      `json:"friendID"` //person that requested in the first place
 	AcceptRequest bool        `json:"acceptRequest"`
-	PlayerID      string      `json:"playerID"`
 }
 
 type SendLobbyChatMessageRequest struct {
-	Type     MessageType `json:"type"`
-	LobbyID  string      `json:"lobbyID"`
-	PlayerID string      `json:"playerID"`
-	Content  string      `json:"content"`
-	InGame   bool        `json:"inGame"`
+	Type    MessageType `json:"type"`
+	LobbyID string      `json:"lobbyID"`
+	Content string      `json:"content"`
+	InGame  bool        `json:"inGame"`
 }
 
 type InviteToLobbyRequest struct {
 	Type     MessageType `json:"type"`
 	LobbyID  string      `json:"lobbyID"`
-	PlayerID string      `json:"playerID"`
 	FriendID string      `json:"friendID"`
 }
 
 type DeclineInviteRequest struct {
-	Type     MessageType `json:"type"`
-	LobbyID  string      `json:"lobbyID"`
-	PlayerID string      `json:"playerID"`
+	Type    MessageType `json:"type"`
+	LobbyID string      `json:"lobbyID"`
 }
 
 type TypingRequest struct {
 	Type     MessageType `json:"type"`
 	LobbyID  string      `json:"lobbyID"`
-	PlayerID string      `json:"playerID"`
 	IsTyping bool        `json:"isTyping"`
 	InGame   bool        `json:"inGame"`
 }
 
-type StartGame struct { //TODO: Why StartGame not response or request?
-	Type     MessageType `json:"type"`
-	LobbyID  string      `json:"lobbyID"`
-	PlayerID string      `json:"playerID"`
-}
-
-type CancelGame struct { //TODO: Why CancelGame not response or request?
-	Type     MessageType `json:"type"`
-	LobbyID  string      `json:"lobbyID"`
-	PlayerID string      `json:"playerID"`
+// Bereit zum Start und wieder zurück
+type ReadyRequest struct {
+	Type    MessageType `json:"type"`
+	LobbyID string      `json:"lobbyID"`
 }
 
 type Lobby struct {
@@ -538,22 +515,19 @@ type LobbyJoinFailedResponse struct {
 }
 
 type AddBotToLobbyRequest struct {
-	Type     MessageType `json:"type"`
-	LobbyID  string      `json:"lobbyID"`
-	PlayerID string      `json:"playerID"`
+	Type    MessageType `json:"type"`
+	LobbyID string      `json:"lobbyID"`
 }
 
 type RemoveBotFromLobbyRequest struct {
-	Type     MessageType `json:"type"`
-	LobbyID  string      `json:"lobbyID"`
-	BotID    string      `json:"botID"`
-	PlayerID string      `json:"playerID"`
+	Type    MessageType `json:"type"`
+	LobbyID string      `json:"lobbyID"`
+	BotID   string      `json:"botID"`
 }
 
 type CreateCustomBotRequest struct {
-	Type     MessageType `json:"type"`
-	LobbyID  string      `json:"lobbyId"`
-	PlayerID string      `json:"playerID"`
+	Type    MessageType `json:"type"`
+	LobbyID string      `json:"lobbyId"`
 
 	ArchetypeID string `json:"archetypeId"`
 	EnergyLevel int    `json:"energy"`

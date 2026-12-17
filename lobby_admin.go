@@ -6,6 +6,14 @@ import (
 	"unicode/utf8"
 )
 
+// Was nur der Admin einer Lobby darf
+func lobbyAdminRoutes(r router) {
+	on(r, RequestUpdateLobby, updateLobbyHandler)
+	on(r, RequestKickPlayer, kickPlayerHandler)
+	on(r, RequestTransferAdmin, transferAdminHandler)
+	on(r, RequestSelectGame, selectGameHandler)
+}
+
 // Was nur der Admin einer Lobby darf: Einstellungen ändern, Spieler kicken und
 // die Rolle weitergeben.
 
