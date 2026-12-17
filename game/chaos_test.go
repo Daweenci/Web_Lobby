@@ -202,7 +202,7 @@ func TestChestStaysUntilReplaced(t *testing.T) {
 	place(g, 1, 0, 2)
 	g.startChaos(Chest)
 	first := g.chaos.chest.seat
-	if station(first) {
+	if isStation(first) {
 		t.Fatal("chest on a train station")
 	}
 	g.after(chestPlace + time.Second)
