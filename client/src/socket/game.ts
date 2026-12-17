@@ -1,0 +1,68 @@
+import { toast } from 'sonner';
+import { useGame } from '@/game/gameStore';
+import type { Move } from '@/game/types';
+import { MessageTypes } from '@/structs';
+import type { Handlers, Send } from './types';
+
+// Das laufende Spiel: Stand, Emotes, Zuschauer. Ein weiteres Spiel bekäme eine eigene Datei.
+
+export const gameHandlers: Handlers = {
+  [MessageTypes.ResponseGameUpdate]: (data) => {
+    useGame.getState().update(data.state, data.events, data.players, data.chat);
+  },
+
+  [MessageTypes.ResponseGameEmote]: (data) => {
+    if (data.seat < 0) useGame.getState().spectatorEmote(data.name, data.emote);
+    else useGame.getState().emote(data.seat, data.emote);
+  },
+
+  [MessageTypes.ResponseGameSpectators]: (data) => {
+    useGame.getState().setSpectators(data.count);
+  },
+
+  [MessageTypes.ResponseGameNotice]: (data) => {
+    // Oben und kurz, damit es nicht über der Hand liegt
+    toast(data.message, { position: 'top-center', duration: 3000 });
+  },
+
+  [MessageTypes.ResponseGameLeft]: () => {
+    useGame.getState().reset();
+  },
+
+  [MessageTypes.ResponseGameRejected]: (data) => {
+    useGame.getState().reject(data.message);
+  },
+
+  [MessageTypes.ResponseGameEnded]: (data) => {
+    useGame.getState().reset();
+    toast(data.message);
+  },
+};
+
+export const gameRequests = (sendMessage: Send) => ({
+  playCard: (lobbyID: string, move: Move) =>
+    sendMessage({ type: MessageTypes.RequestPlayCard, lobbyID, ...move }),
+
+  newHand: (lobbyID: string) =>
+    sendMessage({ type: MessageTypes.RequestNewHand, lobbyID }),
+
+  sendEmote: (lobbyID: string, emote: string) =>
+    sendMessage({ type: MessageTypes.RequestEmote, lobbyID, emote }),
+
+  leaveGame: (lobbyID: string) =>
+    sendMessage({ type: MessageTypes.RequestLeaveGame, lobbyID }),
+
+  returnToGame: (lobbyID: string) =>
+    sendMessage({ type: MessageTypes.RequestReturnToGame, lobbyID }),
+
+  // Zuschauen von außen, ohne der Lobby beizutreten
+  watchGame: (lobbyID: string, password: string) => {
+    useGame.getState().watch(lobbyID);
+    sendMessage({ type: MessageTypes.RequestWatchGame, lobbyID, password });
+  },
+
+  stopWatching: () => {
+    useGame.getState().reset();
+    sendMessage({ type: MessageTypes.RequestStopWatching });
+  },
+});
