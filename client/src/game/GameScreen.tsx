@@ -25,15 +25,17 @@ type GameScreenProps = LobbyChatProps & {
   newHand: () => void;
   sendEmote: (emote: Emote) => void;
   leaveGame: () => void;
+  noChat?: boolean; // allein gegen Bots (Playtest-exe)
 };
 
 const NOTHING: Aim = { figures: [], fields: false };
 
-export function GameScreen({ playCard, newHand, sendEmote, leaveGame, ...chat }: GameScreenProps) {
+export function GameScreen({ playCard, newHand, sendEmote, leaveGame, noChat = false, ...chat }: GameScreenProps) {
   const view = useGame((state) => state.view);
   const players = useGame((state) => state.players);
   const rejected = useGame((state) => state.rejected);
   const watching = useGame((state) => state.watching !== null); // von außen, ohne Chat
+  const chatless = watching || noChat;
   const messageCount = useGame((state) => state.chat.length); // nur der Spiel-Chat
 
   const [selectedID, setSelectedID] = useState<number | null>(null);
@@ -117,13 +119,13 @@ export function GameScreen({ playCard, newHand, sendEmote, leaveGame, ...chat }:
       </div>
 
       <nav className="game-menu">
-        {!watching && (
+        {!chatless && (
           <MenuButton label={unread ? `Chat, ${unread} new` : 'Chat'} onClick={toggleChat}>
             <MessageCircle />
             {unread > 0 && <b className="game-menu-count">{unread}</b>}
           </MenuButton>
         )}
-        <Spectators />
+        {!noChat && <Spectators />}
         <EmoteMenu onEmote={sendEmote} keys={kind !== 'joker'} />
         <FullscreenButton />
         <MenuButton label={watching ? 'Stop watching' : 'Leave game'} onClick={leaveGame}><DoorOpen /></MenuButton>
@@ -132,7 +134,7 @@ export function GameScreen({ playCard, newHand, sendEmote, leaveGame, ...chat }:
       <CardShow dimOwn={selected !== null} />
       <ChaosOverlays />
 
-      {chatOpen && !watching && (
+      {chatOpen && !chatless && (
         <aside className="game-chat">
           <div className="flex items-center justify-between border-b py-2 pr-2 pl-4 font-bold">
             Game chat
