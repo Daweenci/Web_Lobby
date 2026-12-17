@@ -6,9 +6,10 @@ import { useCheckedInput } from '@/useCheckedInput';
 type JoinPasswordModalProps = {
   onClose: () => void;
   onJoinLobby: (password: string) => void;
+  submitLabel?: string;
 };
 
-export function JoinPasswordModal({ onClose, onJoinLobby }: JoinPasswordModalProps) {
+export function JoinPasswordModal({ onClose, onJoinLobby, submitLabel = 'Join' }: JoinPasswordModalProps) {
   const { value, error, onChange, submit } = useCheckedInput('joinPassword');
 
   return (
@@ -26,7 +27,7 @@ export function JoinPasswordModal({ onClose, onJoinLobby }: JoinPasswordModalPro
         />
         <div className="flex justify-end gap-2">
           <Button type="button" variant="soft" onClick={onClose}>Cancel</Button>
-          <Button type="submit">Join</Button>
+          <Button type="submit">{submitLabel}</Button>
         </div>
       </form>
     </Modal>

@@ -20,13 +20,13 @@ export function Way({ view, seat, figure }: WayProps) {
   return (
     <g className="game-way" style={{ color: SEAT_COLORS[seat].main }} data-way={`${seat}-${figure}`} aria-hidden>
       {points.slice(1).map((p, i) => (
-        <g key={i} className="game-way-step" style={{ animationDelay: `${(i + 1) * view.stepMs - elapsed}ms` }}>
+        <g key={i} className="game-way-step" data-at={`${p.x} ${p.y}`} style={{ animationDelay: `${(i + 1) * view.stepMs - elapsed}ms` }}>
           <path d={`M${points[i].x} ${points[i].y}L${p.x} ${p.y}`} stroke="#fff" strokeWidth="22" strokeLinecap="round" />
           <path d={`M${points[i].x} ${points[i].y}L${p.x} ${p.y}`} stroke="currentColor" strokeWidth="14" strokeLinecap="round" />
           {i < points.length - 2 && <circle cx={p.x} cy={p.y} r="17" fill="currentColor" stroke="#fff" strokeWidth="5" />}
         </g>
       ))}
-      {!hits && <g transform={`translate(${end.x} ${end.y})`}>
+      {!hits && <g transform={`translate(${end.x} ${end.y})`} data-at={`${end.x} ${end.y}`}>
         <g className="game-way-end">
           <circle r="48" fill="currentColor" fillOpacity=".85" stroke="#fff" strokeWidth="15" />
           <circle r="48" fill="none" stroke="currentColor" strokeWidth="8" />

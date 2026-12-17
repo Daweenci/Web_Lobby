@@ -9,9 +9,9 @@ const NUMBER_COLORS = [
 ];
 
 const ABILITIES: Record<AbilityKind, CardInfo> = {
-  stop: { name: 'Stop', text: 'Freeze a moving figure on the spot', color: '#e0474c', dark: '#4a0d14' },
+  stop: { name: 'Stop', text: 'A figure stops where it is and can\'t move for 5 seconds', color: '#e0474c', dark: '#4a0d14' },
   shield: { name: 'Shield', text: 'One of your figures is safe for 5 seconds', color: '#49b6f2', dark: '#0c2f52' },
-  trap: { name: 'Springboard', text: 'Whoever lands on it is launched 5 fields back', color: '#9a6bdb', dark: '#2a1449' },
+  trap: { name: 'Trap', text: 'Whoever lands on it is launched 5 fields back', color: '#9a6bdb', dark: '#2a1449' },
   lock: { name: 'Lock', text: 'A random card of an opponent is blocked for 6 seconds', color: '#94a3b8', dark: '#222b3a' },
   joker: { name: 'Joker', text: 'Be any number from 1 to 6', color: '#e667b1', dark: '#48133f' },
   echo: { name: 'Echo', text: 'Play your last card again', color: '#38c6c0', dark: '#0b3b3d' },

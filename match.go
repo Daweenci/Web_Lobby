@@ -1,8 +1,8 @@
 package main
 
 import (
-	"log"
 	"math/rand"
+	"os"
 	"slices"
 	"time"
 
@@ -28,6 +28,23 @@ type match struct {
 	players []MatchPlayerDTO  // in der Reihenfolge der Plätze
 	wake    chan struct{}     // der nächste Termin hat sich geändert
 	emoted  map[int]time.Time // letztes Emote je Platz
+	moods   map[int]*botMood  // Laune der Bots je Platz
+
+	// Wer gerade wo ist (spectate.go)
+	away          map[string]bool      // Mitglieder, die die Lobby statt des Spiels sehen
+	offline       map[string]bool      // Mitglieder ohne Verbindung
+	gone          map[string]bool      // haben die Lobby verlassen, ihr Platz gehört dem Computer
+	watchers      []*Player            // schauen von außen zu
+	watcherEmoted map[string]time.Time // letztes Emote je Zuschauer
+
+	// Spiel-Chat (game_chat.go)
+	chat []LobbyChatMessage
+	log  []logEntry // was zuletzt passiert ist, für die Bots
+
+	outburstAt map[int]time.Time // letzter ungefragter Ausbruch je Platz
+
+	started  time.Time
+	recorder roundRecorder // nil, wenn das Spiel keinen hat
 }
 
 // canStart erwartet, dass der Aufrufer lobby.Lock hält. Alle in der Lobby müssen
@@ -69,7 +86,14 @@ func (lobby *Lobby) updateCountdown() {
 
 // startMatch erwartet, dass der Aufrufer lobby.Lock hält.
 func (lobby *Lobby) startMatch() {
-	m := &match{wake: make(chan struct{}, 1)}
+	m := &match{
+		wake:    make(chan struct{}, 1),
+		away:    map[string]bool{},
+		offline: map[string]bool{},
+		gone:    map[string]bool{},
+
+		watcherEmoted: map[string]time.Time{},
+	}
 	var seats []game.Seat
 	for _, p := range lobby.Players {
 		seats = append(seats, game.Seat{ID: p.ID, Style: game.Style{Speed: 0.5, Temper: 0.5, Mistake: 0.3}})
@@ -85,7 +109,16 @@ func (lobby *Lobby) startMatch() {
 		m.players[i], m.players[j] = m.players[j], m.players[i]
 	})
 	m.game = game.New(matchConfig, seats, rand.New(rand.NewSource(rand.Int63())), time.Now())
+	if os.Getenv("CHAOS_NOW") == "1" {
+		m.game.ChaosAt(5 * time.Second) // nur zum Testen: der Chaos-Stapel kommt kurz nach dem Start
+	}
+	m.started = time.Now()
+	if rec := gameInfo(lobby.Game).recorder; rec != nil {
+		m.recorder = rec(m)
+	}
 	lobby.match = m
+	lobby.switchBotChat()
+	lobby.startMoods(m)
 	for _, p := range lobby.Players {
 		lobby.sendMatch(p)
 	}
@@ -135,7 +168,10 @@ func (lobby *Lobby) endMatch() {
 		return
 	}
 	lobby.match.poke()
+	lobby.remember(lobby.match, lobby.match.started, time.Now())
+	lobby.match.forgetWatchers()
 	lobby.match = nil
+	lobby.switchBotChat()
 	lobby.GameStart = nil
 }
 
@@ -173,9 +209,14 @@ func (lobby *Lobby) sendMatch(player *Player) {
 	lobby.broadcastMatch(nil)
 	sendResponse(player, GameUpdateResponse{
 		BaseResponse: newBaseResponse(ResponseGameUpdate),
-		State:        m.game.View(m.game.SeatOf(player.ID)),
+		State:        m.game.View(m.seatOf(player.ID)),
 		Events:       []game.Event{},
 		Players:      m.players,
+		Chat:         slices.Clone(m.chat),
+	})
+	sendResponse(player, GameSpectatorsResponse{
+		BaseResponse: newBaseResponse(ResponseGameSpectators),
+		Count:        lobby.spectatorCount(),
 	})
 }
 
@@ -189,12 +230,14 @@ func (lobby *Lobby) broadcastMatch(events []game.Event) {
 	if events == nil {
 		return
 	}
+	m.recordEvents(events, time.Now())
 	lobby.botEmotes(events)
-	for _, p := range lobby.Players {
+	for _, p := range lobby.viewers() {
+		seat := m.seatOf(p.ID)
 		sendResponse(p, GameUpdateResponse{
 			BaseResponse: newBaseResponse(ResponseGameUpdate),
-			State:        m.game.View(m.game.SeatOf(p.ID)),
-			Events:       events,
+			State:        m.game.View(seat),
+			Events:       m.game.EventsFor(seat, events), // Bonuskarten und Nebel
 		})
 	}
 }
@@ -211,8 +254,8 @@ func matchAction(player *Player, lobbyID string, action func(g *game.Game, seat 
 		return // gerade zu Ende gegangen
 	}
 	m := lobby.match
-	seat := m.game.SeatOf(player.ID)
-	if seat < 0 {
+	seat := m.seatOf(player.ID)
+	if seat < 0 || m.away[player.ID] {
 		return
 	}
 	err := action(m.game, seat)
@@ -236,27 +279,4 @@ func newHandHandler(player *Player, msg GameRequest) {
 	matchAction(player, msg.LobbyID, func(g *game.Game, seat int) error {
 		return g.NewHand(seat, time.Now())
 	})
-}
-
-// endGameHandler bricht das Spiel für alle ab. Das darf nur der Admin.
-func endGameHandler(player *Player, msg GameRequest) {
-	lobby, ok := getLobby(msg.LobbyID)
-	if !ok {
-		return
-	}
-	lobby.Lock.Lock()
-	if lobby.AdminID != player.ID {
-		lobby.Lock.Unlock()
-		sendErrorToPlayer(player, "Only the lobby admin can do that")
-		return
-	}
-	running := lobby.match != nil
-	lobby.endMatch()
-	players := append([]*Player{}, lobby.Players...)
-	lobby.Lock.Unlock()
-
-	if running {
-		log.Printf("Game in lobby %s was ended by the admin", lobby.ID)
-		sendToAll(players, GameEndedResponse{BaseResponse: newBaseResponse(ResponseGameEnded), Message: "The lobby admin ended the game"})
-	}
 }

@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import type { ReactNode } from 'react';
 import { Lock, RefreshCw } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { cardInfo } from './cards';
@@ -13,29 +13,21 @@ type HandProps = {
   selected: number | null;
   onSelect: (card: HandCard) => void;
   onNewHand: () => void;
+  bonus?: ReactNode; // Plätze für Bonuskarten vom Chaos-Stapel
+  quick?: boolean; // Schnellziehen: die Hand glüht
 };
 
 const HAND_SIZE = 6;
 
-export function Hand({ view, players, selected, onSelect, onNewHand }: HandProps) {
+export function Hand({ view, players, selected, onSelect, onNewHand, bonus, quick }: HandProps) {
   const own = view.seats[view.you];
   const refill = useTimeLeft(own.refillAt);
   const waiting = own.refillAt > 0;
 
-  // Karten auch mit 1 bis 9, in der Reihenfolge der Hand
-  useEffect(() => {
-    const handleKey = (e: KeyboardEvent) => {
-      if (e.target instanceof HTMLInputElement || e.ctrlKey || e.metaKey || e.altKey) return;
-      const card = view.hand[Number(e.key) - 1];
-      if (card) onSelect(card);
-    };
-    window.addEventListener('keydown', handleKey);
-    return () => window.removeEventListener('keydown', handleKey);
-  }, [view.hand, onSelect]);
-
   return (
     <div className="game-hand-row">
-      <div className="game-hand">
+      {bonus}
+      <div className={quick ? 'game-hand game-hand-quick' : 'game-hand'}>
         {waiting && view.hand.length === 0 ? (
           <>
             {Array.from({ length: HAND_SIZE }, (_, i) => (

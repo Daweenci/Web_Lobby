@@ -70,7 +70,7 @@ func sendLobbyList(player *Player) {
 	})
 }
 
-func broadcastTyping(lobby *Lobby, playerID string, playerName string, isTyping bool) {
+func broadcastTyping(lobby *Lobby, playerID string, playerName string, isTyping bool, inGame bool) {
 	lobby.Lock.RLock()
 	playersCopy := make([]*Player, len(lobby.Players))
 	copy(playersCopy, lobby.Players)
@@ -81,6 +81,7 @@ func broadcastTyping(lobby *Lobby, playerID string, playerName string, isTyping 
 		PlayerID:     playerID,
 		PlayerName:   playerName,
 		IsTyping:     isTyping,
+		InGame:       inGame,
 	}
 
 	for _, player := range playersCopy {

@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"slices"
 	"strings"
+	"time"
 )
 
 // Ein Skript ist das, was die Bots als Nächstes sagen. Gemini schreibt es mit einer
@@ -124,9 +125,13 @@ func newScriptRequest(lobby *Lobby, round botRound, newMessages int, unsent []sc
 		fmt.Fprintf(&system, "\n## %s\n%s\n", bot.Name, buildBotPersonality(bot.Personality))
 	}
 	system.WriteString("\n" + directorInstructions)
+	if lobby.match != nil {
+		system.WriteString("\n\n" + gameChatInstructions)
+	}
 
-	lines := make([]string, len(lobby.ChatHistory))
-	for i, m := range lobby.ChatHistory {
+	history := lobby.botChat()
+	lines := make([]string, len(history))
+	for i, m := range history {
 		lines[i] = chatLine(m)
 	}
 	size, start := 0, len(lines)
@@ -136,7 +141,15 @@ func newScriptRequest(lobby *Lobby, round botRound, newMessages int, unsent []sc
 	}
 
 	var chat strings.Builder
-	chat.WriteString("The whole chat so far, oldest first:\n")
+	if memories := lobby.describeMemories(time.Now()); memories != "" {
+		chat.WriteString(memories + "\n")
+	}
+	if lobby.match != nil {
+		chat.WriteString(lobby.describeMatch(time.Now()) + "\n")
+		chat.WriteString("The whole game chat so far, oldest first:\n")
+	} else {
+		chat.WriteString("The whole chat so far, oldest first:\n")
+	}
 	chat.WriteString(strings.Join(lines[start:], ""))
 	chat.WriteString("\nNew since the bots last looked at the chat:\n")
 	newMessages = min(newMessages, maxRepeatedChat, len(lines)-start)

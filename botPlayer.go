@@ -19,10 +19,11 @@ var availableGames = []struct {
 	Title       string
 	Description string
 }{
-	{Title: gameTitle, Description: "A real-time race for 2 to 4 players, like Ludo but with cards instead of dice and without turns. " +
-		"Everyone has 4 figures to bring home. Number cards 1 to 6 move a figure, landing on someone sends them back to start. " +
-		"Ability cards: Stop freezes a moving figure, Shield protects one of yours, Trap throws whoever lands on it back, " +
-		"Lock blocks a card of an opponent, Thief steals one, Joker is any number."},
+	{Title: "Card Ludo", Description: "A real-time race for 2 to 4 players, like Ludo but with cards instead of dice and without turns: everyone plays at the same time. " +
+		"Everyone has 4 figures to bring once around the board and into their goal. Number cards 1 to 6 move a figure, only a 6 brings one out of the house. " +
+		"Landing on someone sends their figure back into the house. Used cards come back over time, and a player can throw away the whole hand for a new one. " +
+		"Ability cards: Stop freezes a figure of someone else for a few seconds, Shield makes one of your own figures safe for 5 seconds, " +
+		"Trap throws whoever lands on that field 5 fields back, Joker is any number, Echo plays your last card again."},
 }
 
 func pickArchetype(lobby *Lobby) BotArchetype {
@@ -60,7 +61,17 @@ func newBot(name string, personality BotPersonality) *Bot {
 }
 
 func (bot *Bot) toDTO() BotDTO {
-	return BotDTO{ID: bot.ID, Name: bot.Name, Avatar: bot.Avatar}
+	dto := BotDTO{
+		ID: bot.ID, Name: bot.Name, Avatar: bot.Avatar,
+		Energy: bot.Personality.EnergyLevel, Tilt: bot.Personality.TiltLevel,
+		Chaos: bot.Personality.ChaosLevel, Humor: bot.Personality.HumorLevel,
+	}
+	for _, a := range botArchetypes {
+		if a.ID == bot.Personality.ArchetypeID {
+			dto.Archetype = a.DisplayName
+		}
+	}
+	return dto
 }
 
 // stop bricht alles ab, worauf der Bot gerade wartet.

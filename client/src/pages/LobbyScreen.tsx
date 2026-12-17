@@ -2,7 +2,8 @@ import { useState } from 'react';
 import {
   Bot, Check, Crown, DoorOpen, LoaderCircle, Lock, Play, Settings, SlidersHorizontal, X,
 } from 'lucide-react';
-import type { CustomBotConfig, LobbyPlayer, LobbySettings } from '@/structs';
+import type { Bot as BotInfo, CustomBotConfig, LobbyPlayer, LobbySettings } from '@/structs';
+import { LEVELS } from '@/components/botLevels';
 import { resolveAvatar } from '@/avatars';
 import { Avatar } from '@/components/Avatar';
 import { Button } from '@/components/ui/button';
@@ -22,6 +23,7 @@ type LobbyScreenProps = {
   startGame: () => void;
   cancelGame: () => void;
   leaveLobby: () => void;
+  returnToGame: () => void;
   addBotToLobby: () => void;
   removeBotFromLobby: (botID: string) => void;
   sendLobbyChatMessage: (content: string) => void;
@@ -39,6 +41,7 @@ export function LobbyScreen({
   startGame,
   cancelGame,
   leaveLobby,
+  returnToGame,
   addBotToLobby,
   removeBotFromLobby,
   sendLobbyChatMessage,
@@ -63,6 +66,10 @@ export function LobbyScreen({
   const isReady = (id: string) => lobby.gameStart?.some((p) => p.playerID === id) ?? false;
   const gameStarting = isReady(currentPlayer.id);
   const isAdmin = lobby.adminID === currentPlayer.id;
+  // Während eines Spiels bleibt die Lobby, wie sie ist. Mit Platz geht es zurück, sonst zum Zuschauen
+  const playing = lobby.playing;
+  const seated = lobby.seated?.includes(currentPlayer.id) ?? false;
+  const canManageBots = !playing && (!lobby.botsLocked || isAdmin);
   const [showCustomBot, setShowCustomBot] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
 
@@ -85,21 +92,25 @@ export function LobbyScreen({
             {lobby.isPrivate && <Lock className="size-4 shrink-0 text-highlight" aria-label="Private" />}
           </h1>
         </div>
-        {isAdmin && (
+        {isAdmin && !playing && (
           <Button variant="ghost" onClick={() => setShowSettings(true)} aria-label="Lobby settings" title="Lobby settings">
             <Settings /> <span className="max-sm:hidden">Lobby settings</span>
           </Button>
         )}
         <Button variant="ghost" onClick={leaveLobby}><DoorOpen /> Leave</Button>
-        <Button
-          variant={gameStarting ? 'soft' : 'default'}
-          onClick={handleToggleGameStart}
-          disabled={totalOccupied < 2 && !gameStarting}
-          title={totalOccupied < 2 ? 'You need at least one more player or a bot' : undefined}
-        >
-          {gameStarting ? <X /> : <Play />}
-          {gameStarting ? 'Cancel start' : 'Start game'} ({lobby.gameStart?.length ?? 0}/{totalOccupied})
-        </Button>
+        {playing ? (
+          <Button onClick={returnToGame}><Play /> {seated ? 'Back to game' : 'Watch game'}</Button>
+        ) : (
+          <Button
+            variant={gameStarting ? 'soft' : 'default'}
+            onClick={handleToggleGameStart}
+            disabled={totalOccupied < 2 && !gameStarting}
+            title={totalOccupied < 2 ? 'You need at least one more player or a bot' : undefined}
+          >
+            {gameStarting ? <X /> : <Play />}
+            {gameStarting ? 'Cancel start' : 'Start game'} ({lobby.gameStart?.length ?? 0}/{totalOccupied})
+          </Button>
+        )}
       </header>
 
       <div className="flex min-h-0 flex-1 flex-col-reverse lg:flex-row">
@@ -111,7 +122,7 @@ export function LobbyScreen({
 
         {/* Mitspieler */}
         <aside className="flex max-h-[45%] shrink-0 flex-col gap-5 overflow-y-auto bg-sidebar p-3 lg:max-h-none lg:w-72">
-          <GamePicker selected={lobby.game} canChoose={isAdmin} onSelect={selectGame} />
+          <GamePicker selected={lobby.game} canChoose={isAdmin && !playing} onSelect={selectGame} />
 
           <div>
             <h2 className="mb-1.5 px-2 text-sm font-semibold text-muted-foreground">
@@ -124,7 +135,7 @@ export function LobbyScreen({
                   player={player}
                   isAdmin={player.id === lobby.adminID}
                   ready={isReady(player.id)}
-                  canManage={isAdmin && player.id !== currentPlayer.id}
+                  canManage={isAdmin && !playing && player.id !== currentPlayer.id}
                   onMakeAdmin={() => transferAdmin(player.id)}
                   onKick={() => kickPlayer(player.id)}
                 />
@@ -134,16 +145,19 @@ export function LobbyScreen({
                   <Avatar avatar={bot.avatar} name={bot.name} />
                   <div className="min-w-0 flex-1 leading-tight">
                     <p className="truncate font-medium">{bot.name}</p>
-                    <MemberStatus ready={isReady(bot.id)} prefix="Bot · " />
+                    <MemberStatus ready={isReady(bot.id)} prefix={bot.archetype ? `${bot.archetype} · ` : 'Bot · '} />
+                    <BotStats bot={bot} />
                   </div>
-                  <button
-                    onClick={() => removeBotFromLobby(bot.id)}
-                    className={cn(rowButton, 'hover:text-destructive')}
-                    title="Remove bot"
-                    aria-label={`Remove ${bot.name}`}
-                  >
-                    <X className="size-4" />
-                  </button>
+                  {canManageBots && (
+                    <button
+                      onClick={() => removeBotFromLobby(bot.id)}
+                      className={cn(rowButton, 'hover:text-destructive')}
+                      title="Remove bot"
+                      aria-label={`Remove ${bot.name}`}
+                    >
+                      <X className="size-4" />
+                    </button>
+                  )}
                 </li>
               ))}
               {Array.from({ length: Math.max(0, lobby.maxPlayers - totalOccupied) }, (_, i) => (
@@ -157,7 +171,11 @@ export function LobbyScreen({
             </ul>
           </div>
 
-          {totalOccupied < lobby.maxPlayers && (
+          {playing ? (
+            <p className="px-2 text-sm text-muted-foreground">A game is running. Players, bots and settings can change again after it.</p>
+          ) : !canManageBots && totalOccupied < lobby.maxPlayers ? (
+            <p className="px-2 text-sm text-muted-foreground">Only the lobby admin can add bots.</p>
+          ) : totalOccupied < lobby.maxPlayers && (
             <div className="flex gap-2 px-2">
               <Button size="sm" variant="secondary" className="flex-1" disabled={botCreating} onClick={addBotToLobby}>
                 <Bot /> Random bot
@@ -174,7 +192,7 @@ export function LobbyScreen({
               <Label className="cursor-pointer leading-snug text-foreground">
                 <Checkbox
                   checked={lobby.shareAdminKey}
-                  disabled={!hasApiKey && !lobby.shareAdminKey}
+                  disabled={playing || (!hasApiKey && !lobby.shareAdminKey)}
                   title={hasApiKey ? undefined : 'Add your Gemini API key in the settings first'}
                   onCheckedChange={(checked) => shareApiKey(checked === true)}
                 />
@@ -216,6 +234,36 @@ export function LobbyScreen({
 }
 
 const rowButton = 'rounded-md p-1 text-muted-foreground transition hover:bg-accent';
+
+// Die Regler des Bots, nur zum Ansehen. Was sie bedeuten, steht beim Drüberfahren.
+function BotStats({ bot }: { bot: BotInfo }) {
+  return (
+    <div className="relative mt-1 flex gap-3 text-xs text-muted-foreground">
+      {LEVELS.map(({ key, label, icon: Icon, hint }) => (
+        <span key={key} tabIndex={0} className="group/stat flex cursor-default items-center gap-1 rounded outline-none focus-visible:ring-2 focus-visible:ring-ring">
+          <Icon className="size-3.5" aria-label={label} />
+          <span className="w-2 font-semibold tabular-nums text-foreground">{bot[key]}</span>
+          {/* Hängt an der ganzen Zeile, damit es nicht über den Rand der Liste ragt */}
+          <span
+            role="tooltip"
+            className="pointer-events-none invisible absolute bottom-full left-0 z-20 mb-2 w-56 translate-y-1 rounded-lg border bg-popover p-2.5 text-foreground opacity-0 shadow-xl transition duration-100 group-hover/stat:visible group-hover/stat:translate-y-0 group-hover/stat:opacity-100 group-focus-visible/stat:visible group-focus-visible/stat:translate-y-0 group-focus-visible/stat:opacity-100"
+          >
+            <span className="mb-1 flex items-center gap-1.5 font-semibold">
+              <Icon className="size-4 text-highlight" />
+              {label}
+              <span className="ml-auto flex gap-0.5">
+                {[1, 2, 3, 4, 5].map((n) => (
+                  <span key={n} className={cn('h-1.5 w-3 rounded-full', n <= bot[key] ? 'bg-highlight' : 'bg-muted')} />
+                ))}
+              </span>
+            </span>
+            <span className="block leading-snug text-muted-foreground">{hint}</span>
+          </span>
+        </span>
+      ))}
+    </div>
+  );
+}
 
 function MemberStatus({ ready, prefix = '' }: { ready: boolean; prefix?: string }) {
   return (

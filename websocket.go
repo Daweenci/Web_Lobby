@@ -364,13 +364,28 @@ func handleWebSocket(w http.ResponseWriter, r *http.Request) {
 			}
 			newHandHandler(player, msg)
 
-		case RequestEndGame:
+		case RequestLeaveGame, RequestReturnToGame:
 			var msg GameRequest
 			if err := json.Unmarshal(msgBytes, &msg); err != nil {
 				sendErrorToPlayer(player, "Invalid message format")
 				continue
 			}
-			endGameHandler(player, msg)
+			if base.Type == RequestLeaveGame {
+				leaveGameHandler(player, msg)
+			} else {
+				returnToGameHandler(player, msg)
+			}
+
+		case RequestWatchGame:
+			var msg WatchGameRequest
+			if err := json.Unmarshal(msgBytes, &msg); err != nil {
+				sendErrorToPlayer(player, "Invalid message format")
+				continue
+			}
+			watchGameHandler(player, msg)
+
+		case RequestStopWatching:
+			stopWatchingHandler(player)
 
 		case RequestEmote:
 			var msg EmoteRequest

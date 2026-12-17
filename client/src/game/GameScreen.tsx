@@ -1,54 +1,58 @@
-import { useCallback, useEffect, useState, type ReactNode } from 'react';
-import { DoorOpen, Flag, Maximize, MessageCircle, Minimize, Smile, X } from 'lucide-react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { DoorOpen, Eye, EyeOff, Maximize, MessageCircle, Minimize, Smile, X } from 'lucide-react';
 import { LobbyChat, type LobbyChatProps } from '@/components/LobbyChat';
 import { Button } from '@/components/ui/button';
-import { Modal } from '@/components/ui/modal';
-import { useStore } from '@/store';
 import { Board, type Aim } from './Board';
 import { CardShow } from './CardShow';
-import { serverNow, useGame } from './gameStore';
+import { FEED_LIFE, serverNow, useGame } from './gameStore';
 import { Hand } from './Hand';
 import { JokerPicker } from './JokerPicker';
 import { Result } from './Result';
+import { fieldOf } from './geometry';
 import { isWalking, targetOf, threatsOf, usableFigures } from './rules';
 import { SeatCorner } from './SeatCorner';
 import { EMOTE_TEXT, EMOTES, type Emote } from './emotes';
 import { Sticker } from './Stickers';
 import { effectOf, HOME, numberOf, type CardKind, type GameView, type HandCard, type Move } from './types';
 import { useTimeLeft } from './useTimeLeft';
+import { BonusSlots, ChaosOnBoard, ChaosOverlays } from '@/lab/LiveChaos';
+import { useChaosBoard, useQuickdraw } from '@/lab/live';
+import { cancelPick } from '@/lab/lab';
 import './game.css';
 
 type GameScreenProps = LobbyChatProps & {
   playCard: (move: Move) => void;
   newHand: () => void;
   sendEmote: (emote: Emote) => void;
-  endGame: () => void;
-  leaveLobby: () => void;
+  leaveGame: () => void;
 };
 
 const NOTHING: Aim = { figures: [], fields: false };
 
-export function GameScreen({ playCard, newHand, sendEmote, endGame, leaveLobby, ...chat }: GameScreenProps) {
+export function GameScreen({ playCard, newHand, sendEmote, leaveGame, ...chat }: GameScreenProps) {
   const view = useGame((state) => state.view);
   const players = useGame((state) => state.players);
   const rejected = useGame((state) => state.rejected);
-  const isAdmin = useStore((state) => state.lobby.adminID === state.player.id);
-  const messageCount = useStore((state) => state.chatMessages.length);
+  const watching = useGame((state) => state.watching !== null); // von außen, ohne Chat
+  const messageCount = useGame((state) => state.chat.length); // nur der Spiel-Chat
 
   const [selectedID, setSelectedID] = useState<number | null>(null);
   const [jokerValue, setJokerValue] = useState(0);
-  const [confirmEnd, setConfirmEnd] = useState(false);
   const [chatOpen, setChatOpen] = useState(false);
   const [seenMessages, setSeenMessages] = useState(messageCount);
+  const [screen, tight] = useTightMenu();
+  const chaos = useChaosBoard();
+  const quick = useQuickdraw();
 
   const selectCard = useCallback((card: HandCard) => {
     if (card.lockedUntil > serverNow()) return;
+    cancelPick();
     setJokerValue(0);
     setSelectedID((current) => (current === card.id ? null : card.id));
   }, []);
 
   useEffect(() => {
-    const cancel = (e: KeyboardEvent) => { if (e.key === 'Escape') setSelectedID(null); };
+    const cancel = (e: KeyboardEvent) => { if (e.key === 'Escape') { setSelectedID(null); cancelPick(); } };
     window.addEventListener('keydown', cancel);
     return () => window.removeEventListener('keydown', cancel);
   }, []);
@@ -75,9 +79,9 @@ export function GameScreen({ playCard, newHand, sendEmote, endGame, leaveLobby, 
   };
 
   return (
-    <div className="game-screen">
-      <div className="game-table">
-        <div className="game-board-box">
+    <div ref={screen} className={tight ? 'game-screen game-screen-tight' : 'game-screen'}>
+      <div className={chaos.inPlay ? 'game-table game-table-chaos' : 'game-table'}>
+        <div ref={chaos.board} className={`game-board-box ${chaos.className}`}>
           <Board
             view={view} aim={aim}
             onFigure={(seat, figure) => play({ seat, figure, value: jokerValue })}
@@ -89,44 +93,49 @@ export function GameScreen({ playCard, newHand, sendEmote, endGame, leaveLobby, 
               onPick={needsOpponent && seat !== view.you && s.cards > 0 ? () => play({ seat }) : undefined}
             />
           ))}
+          <ChaosOnBoard />
           <Countdown startAt={view.startAt} />
         </div>
       </div>
 
       <div className="game-bottom">
         {view.you < 0 ? (
-          <p className="py-4 text-center text-white/75">You are watching. You can play in the next round.</p>
+          <p className="py-4 text-center text-white/75">{watching ? 'You are watching this game.' : 'You are watching. You can play in the next round.'}</p>
         ) : (
           <>
             <Hint key={rejected?.id ?? 0} error={rejected?.message} text={hintFor(view, selected, kind, jokerValue, aim)} />
             {kind === 'joker' ? (
               <JokerPicker view={view} value={jokerValue} onPick={setJokerValue} onCancel={() => setSelectedID(null)} />
             ) : (
-              <Hand view={view} players={players} selected={selected?.id ?? null} onSelect={selectCard} onNewHand={newHand} />
+              <Hand
+                view={view} players={players} selected={selected?.id ?? null} onSelect={selectCard} onNewHand={newHand} quick={quick}
+                bonus={<BonusSlots play={playCard} onPick={() => setSelectedID(null)} />}
+              />
             )}
           </>
         )}
       </div>
 
       <nav className="game-menu">
-        <MenuButton label={unread ? `Chat, ${unread} new` : 'Chat'} onClick={toggleChat}>
-          <MessageCircle />
-          {unread > 0 && <b className="game-menu-count">{unread}</b>}
-        </MenuButton>
-        {view.you >= 0 && <EmoteMenu onEmote={sendEmote} />}
-        <FullscreenButton />
-        {isAdmin && view.winner < 0 && (
-          <MenuButton label="End game" onClick={() => setConfirmEnd(true)}><Flag /></MenuButton>
+        {!watching && (
+          <MenuButton label={unread ? `Chat, ${unread} new` : 'Chat'} onClick={toggleChat}>
+            <MessageCircle />
+            {unread > 0 && <b className="game-menu-count">{unread}</b>}
+          </MenuButton>
         )}
-        <MenuButton label="Leave" onClick={leaveLobby}><DoorOpen /></MenuButton>
+        <Spectators />
+        <EmoteMenu onEmote={sendEmote} keys={kind !== 'joker'} />
+        <FullscreenButton />
+        <MenuButton label={watching ? 'Stop watching' : 'Leave game'} onClick={leaveGame}><DoorOpen /></MenuButton>
       </nav>
 
       <CardShow dimOwn={selected !== null} />
+      <ChaosOverlays />
 
-      {chatOpen && (
+      {chatOpen && !watching && (
         <aside className="game-chat">
           <div className="flex items-center justify-between border-b py-2 pr-2 pl-4 font-bold">
-            Chat
+            Game chat
             <Button variant="ghost" size="icon" onClick={toggleChat} aria-label="Close chat"><X /></Button>
           </div>
           <LobbyChat {...chat} compact />
@@ -134,15 +143,6 @@ export function GameScreen({ playCard, newHand, sendEmote, endGame, leaveLobby, 
       )}
 
       {view.winner >= 0 && <Result view={view} players={players} />}
-      {confirmEnd && (
-        <Modal title="End the game?" onClose={() => setConfirmEnd(false)}>
-          <p className="text-muted-foreground">It ends for everyone and nobody wins. You all go back to the lobby.</p>
-          <div className="mt-5 flex justify-end gap-2">
-            <Button variant="soft" onClick={() => setConfirmEnd(false)}>Keep playing</Button>
-            <Button variant="destructive" onClick={() => { setConfirmEnd(false); endGame(); }}>End game</Button>
-          </div>
-        </Modal>
-      )}
     </div>
   );
 }
@@ -153,7 +153,11 @@ function aimOf(view: GameView, kind: CardKind, steps: number): Aim {
       return {
         fields: false,
         figures: view.seats.flatMap((s, seat) =>
-          s.figures.flatMap((f, figure) => (f.walkAt ? [{ seat, figure, to: null }] : []))),
+          s.figures.flatMap((f, figure) => {
+            // Laufende Figuren immer, stehende nur auf der Rundstrecke
+            const on = f.walkAt > 0 || fieldOf(view, seat, f.pos) >= 0;
+            return on && !f.stopUntil ? [{ seat, figure, to: null }] : [];
+          })),
       };
     case 'trap':
       return { figures: [], fields: true };
@@ -172,7 +176,7 @@ function hintFor(view: GameView, card: HandCard | null, kind: CardKind | null, j
   if (!card) return threatsOf(view).some((t) => t.seat === view.you) ? 'Watch out, your figure is about to be captured!' : 'Pick a card';
   if (!kind) return 'Play another card first, Echo repeats your last one';
   switch (kind) {
-    case 'stop': return aim.figures.length ? 'Click a moving figure to stop it' : 'Wait until a figure moves, then click it';
+    case 'stop': return aim.figures.length ? 'Click a figure to stop it for 5 seconds' : 'No figure on the track to stop';
     case 'trap': return 'Choose a field. Best is where someone is about to land';
     case 'lock': return 'Whose card do you want to lock?';
     case 'thief': return 'Who do you want to steal from?';
@@ -204,6 +208,47 @@ function Hint({ error, text }: { error?: string; text: string }) {
   );
 }
 
+// Das Auge im Menü zeigt, wie viele zuschauen. Darüber laufen ihre Emotes durch wie
+// in einem Stream-Chat: Neue kommen unten dazu, ältere rutschen hoch. Jedes bleibt so
+// lange wie ein Emote der Spieler, bei viel Betrieb verschwindet es früher.
+function Spectators() {
+  const count = useGame((state) => state.spectators);
+  const feed = useGame((state) => state.feed);
+  const dropFeed = useGame((state) => state.dropFeed);
+  const [shown, setShown] = useState(true);
+
+  // Auch zugeklappt laufen die Emotes ab, sonst stünden beim Aufklappen alte da
+  const oldest = feed[0];
+  useEffect(() => {
+    if (!oldest) return;
+    const timer = setTimeout(() => dropFeed(oldest.id), oldest.at + FEED_LIFE - Date.now());
+    return () => clearTimeout(timer);
+  }, [oldest, dropFeed]);
+
+  if (count === 0 && feed.length === 0) return null;
+  const label = `${count} ${count === 1 ? 'spectator' : 'spectators'}, emotes ${shown ? 'shown' : 'hidden'}`;
+  return (
+    <>
+      <button
+        className={shown ? 'game-menu-button game-watchers-eye game-watchers-on' : 'game-menu-button game-watchers-eye'}
+        onClick={() => setShown(!shown)} title={`${label}. Click to ${shown ? 'hide' : 'show'} them`} aria-label={label} aria-pressed={shown}
+      >
+        {shown ? <Eye /> : <EyeOff />} {Math.min(count, 99)}
+      </button>
+      {shown && (
+        <ol className="game-feed" aria-label="Emotes of spectators">
+          {feed.map((e) => (
+            <li key={e.id} className="game-feed-row" style={{ animationDelay: `0s, ${FEED_LIFE - 400}ms` }}>
+              <Sticker emote={e.emote} />
+              <span>{e.name}</span>
+            </li>
+          ))}
+        </ol>
+      )}
+    </>
+  );
+}
+
 function MenuButton({ label, onClick, children }: { label: string; onClick: () => void; children: ReactNode }) {
   return <button className="game-menu-button" onClick={onClick} title={label} aria-label={label}>{children}</button>;
 }
@@ -211,7 +256,8 @@ function MenuButton({ label, onClick, children }: { label: string; onClick: () =
 const EMOTE_COOLDOWN = 3000; // wie auf dem Server
 
 // Ein kleines Fach mit den Stickern. Danach ist kurz Pause, damit keiner nervt
-function EmoteMenu({ onEmote }: { onEmote: (emote: Emote) => void }) {
+// Mit 1 bis 6 geht es auch ohne das Fach. Beim Joker wählen die Zahlen den Wert
+function EmoteMenu({ onEmote, keys }: { onEmote: (emote: Emote) => void; keys: boolean }) {
   const [open, setOpen] = useState(false);
   const [resting, setResting] = useState(false);
 
@@ -228,19 +274,31 @@ function EmoteMenu({ onEmote }: { onEmote: (emote: Emote) => void }) {
     return () => window.removeEventListener('keydown', close);
   }, [open]);
 
-  const send = (emote: Emote) => {
+  const send = useCallback((emote: Emote) => {
     onEmote(emote);
     setOpen(false);
     setResting(true);
-  };
+  }, [onEmote]);
+
+  useEffect(() => {
+    if (!keys || resting) return;
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement || e.ctrlKey || e.metaKey || e.altKey) return;
+      const emote = EMOTES[Number(e.key) - 1];
+      if (emote && e.key !== '0') send(emote);
+    };
+    window.addEventListener('keydown', handleKey);
+    return () => window.removeEventListener('keydown', handleKey);
+  }, [keys, resting, send]);
 
   return (
     <div className="relative">
       {open && (
         <div className="game-emote-menu" role="menu" aria-label="Emotes">
-          {EMOTES.map((emote) => (
-            <button key={emote} role="menuitem" onClick={() => send(emote)} disabled={resting} aria-label={EMOTE_TEXT[emote]}>
+          {EMOTES.map((emote, i) => (
+            <button key={emote} role="menuitem" onClick={() => send(emote)} disabled={resting} aria-label={EMOTE_TEXT[emote]} title={`Key ${i + 1}`}>
               <Sticker emote={emote} />
+              <kbd>{i + 1}</kbd>
             </button>
           ))}
         </div>
@@ -251,6 +309,34 @@ function EmoteMenu({ onEmote }: { onEmote: (emote: Emote) => void }) {
       </MenuButton>
     </div>
   );
+}
+
+// Stößt das Menü unten rechts an die Hand, bekommt es oben eine eigene Zeile. Die
+// Hand hängt nur von der Fensterhöhe ab, das kann also nicht hin- und herspringen.
+function useTightMenu() {
+  const screen = useRef<HTMLDivElement>(null);
+  const [tight, setTight] = useState(false);
+  useLayoutEffect(() => {
+    const root = screen.current;
+    if (!root) return;
+    const check = () => {
+      const menu = root.querySelector('.game-menu');
+      const bottom = root.querySelector('.game-bottom');
+      if (!menu || !bottom) return;
+      // In der eigenen Zeile ist das Menü so breit wie der Bildschirm, es zählen die Knöpfe
+      const buttons = [...menu.children].map((c) => c.getBoundingClientRect());
+      const width = Math.max(...buttons.map((r) => r.right)) - Math.min(...buttons.map((r) => r.left));
+      // Die Zeilen selbst sind so breit wie der Bildschirm, es zählt ihr Inhalt
+      const right = Math.max(0, ...[...bottom.querySelectorAll(':scope > * > *')].map((c) => c.getBoundingClientRect().right));
+      setTight(right > root.clientWidth - width - 32);
+    };
+    check();
+    const observer = new ResizeObserver(check);
+    observer.observe(root);
+    root.querySelectorAll('.game-bottom > * > *').forEach((c) => observer.observe(c));
+    return () => observer.disconnect();
+  });
+  return [screen, tight] as const;
 }
 
 // Auch die Leisten des Browsers weg. iPhones können das nicht, dort fehlt der Knopf

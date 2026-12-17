@@ -30,6 +30,7 @@ export function App() {
   const lobby = useStore((state) => (state.lobby));
   const currentPage = useStore((state) => (state.currentPage));
   const playing = useGame((state) => state.view !== null);
+  const watching = useGame((state) => state.watching !== null);
   const notifications = useStore((state) =>
     state.pendingFriendRequests.length + state.pendingInvites.length
     + Object.values(state.unreadMessages).reduce((sum, count) => sum + count, 0));
@@ -71,7 +72,10 @@ export function App() {
     playCard,
     newHand,
     sendEmote,
-    endGame,
+    leaveGame,
+    returnToGame,
+    watchGame,
+    stopWatching,
   } = useWebSocket();
 
   const handleConnectWebSocket = (isNewPlayer = false) => { connect(isNewPlayer); };
@@ -99,16 +103,16 @@ export function App() {
       <Toaster style={TOAST_STYLE} mobileOffset={{ bottom: 80 }} />
       {currentPage === Page.Auth ? (
         <Auth connectWebSocket={handleConnectWebSocket} />
-      ) : currentPage === Page.InLobby && playing ? (
+      ) : playing && (currentPage === Page.InLobby || watching) ? (
         <GameScreen
           playCard={(move) => playCard(lobby.id, move)}
           newHand={() => newHand(lobby.id)}
-          sendEmote={(emote) => sendEmote(lobby.id, emote)}
-          endGame={() => endGame(lobby.id)}
-          leaveLobby={handleLeaveLobby}
-          sendLobbyChatMessage={handleSendLobbyChatMessage}
-          startedTyping={handleStartedTyping}
-          stoppedTyping={handleStoppedTyping}
+          sendEmote={(emote) => sendEmote(useGame.getState().watching ?? lobby.id, emote)}
+          leaveGame={currentPage === Page.InLobby ? () => leaveGame(lobby.id) : stopWatching}
+          sendLobbyChatMessage={(content) => sendLobbyChatMessage(lobby.id, content, true)}
+          startedTyping={() => startedTyping(lobby.id, true)}
+          stoppedTyping={() => stoppedTyping(lobby.id, true)}
+          inGame
         />
       ) : (
         <div className="flex h-dvh">
@@ -140,6 +144,7 @@ export function App() {
                 startGame={handleStartGame}
                 cancelGame={handleCancelGame}
                 leaveLobby={handleLeaveLobby}
+                returnToGame={() => returnToGame(lobby.id)}
                 addBotToLobby={handleAddBotToLobby}
                 removeBotFromLobby={handleRemoveBotFromLobby}
                 sendLobbyChatMessage={handleSendLobbyChatMessage}
@@ -153,7 +158,7 @@ export function App() {
                 selectGame={(game) => selectGame(lobby.id, game)}
               />
             ) : (
-              <MainMenu createLobby={createLobby} joinLobby={joinLobby} />
+              <MainMenu createLobby={createLobby} joinLobby={joinLobby} watchGame={watchGame} />
             )}
           </main>
           {chatFriend && (

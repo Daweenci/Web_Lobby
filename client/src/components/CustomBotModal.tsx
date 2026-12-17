@@ -1,5 +1,4 @@
 import { useId, useState } from 'react';
-import { Angry, Dices, Laugh, Zap, type LucideIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Hint } from '@/components/ui/hint';
@@ -7,16 +6,9 @@ import { Label } from '@/components/ui/label';
 import { Modal } from '@/components/ui/modal';
 import { useStore } from '@/store';
 import type { BotPreset, CustomBotConfig } from '@/structs';
+import { LEVELS } from './botLevels';
 
-type LevelKey = 'energy' | 'tilt' | 'chaos' | 'humor';
 type TraitKey = 'usesEmojis' | 'usesGamingSlang' | 'usesMemes' | 'asksQuestions';
-
-const LEVELS: { key: LevelKey; label: string; icon: LucideIcon; hint: string }[] = [
-  { key: 'energy', label: 'Energy', icon: Zap, hint: 'How lively the bot is. 1: calm, short messages. 5: always hyped and a bit more talkative.' },
-  { key: 'tilt', label: 'Tilt', icon: Angry, hint: 'How easily the bot gets annoyed. 1: almost never. 5: complains all the time.' },
-  { key: 'chaos', label: 'Chaos', icon: Dices, hint: 'How unpredictable the bot is. 1: stays on topic. 5: derails every conversation.' },
-  { key: 'humor', label: 'Humor', icon: Laugh, hint: 'How often the bot jokes. 1: rarely. 5: constantly.' },
-];
 
 const TRAITS: { key: TraitKey; label: string; hint: string }[] = [
   { key: 'usesEmojis', label: 'Uses emojis', hint: 'Adds an emoji now and then.' },

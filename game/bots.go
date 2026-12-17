@@ -46,6 +46,13 @@ func (g *Game) think(i int) {
 			}
 		}
 	}
+	for _, c := range s.bonus {
+		for _, o := range g.bonusOptions(i, c) {
+			if o.score += (g.rng.Float64() - 0.5) * (6 + 30*s.Style.Mistake); o.score > bestScore {
+				best, bestScore = o.move, o.score
+			}
+		}
+	}
 	if best.Card != 0 && g.play(i, best) == nil {
 		s.idle = 0
 		return
@@ -81,8 +88,14 @@ func (g *Game) options(i int, c *card) []option {
 	case Stop:
 		for j, other := range g.seats {
 			for f := range other.figures {
-				if j != i && other.figures[f].walk != nil {
+				fig := &other.figures[f]
+				if j == i || g.stopped(fig) {
+					continue
+				}
+				if fig.walk != nil {
 					add(Move{Seat: j, Figure: f}, g.stopScore(i, j, f))
+				} else if g.field(j, fig.pos) >= 0 {
+					add(Move{Seat: j, Figure: f}, g.holdScore(i, j, f))
 				}
 			}
 		}
@@ -107,7 +120,8 @@ func (g *Game) options(i int, c *card) []option {
 					spot, score = fig.walk.to, 18
 				}
 				field := g.field(j, spot)
-				if _, _, taken := g.standing(field); field >= 0 && !taken && g.trapAt(field) < 0 && !g.isStart(field) && !g.shielded(fig) {
+				if _, _, taken := g.standing(field); field >= 0 && !taken && g.trapAt(field) < 0 && !g.isStart(field) && !g.shielded(fig) &&
+					g.trapAllowed(field) && (!g.fogged() || g.seen(i)[field]) {
 					add(Move{Field: field}, score+14*float64(spot)/float64(lap))
 				}
 			}
@@ -140,6 +154,69 @@ func (g *Game) options(i int, c *card) []option {
 		for f := range s.figures {
 			add(Move{Figure: f}, g.walkScore(i, f, kind.number()))
 		}
+	}
+	return found
+}
+
+// bonusOptions bewertet die Bonuskarten. Sie sind selten, also nur, wenn es sich lohnt.
+func (g *Game) bonusOptions(i int, c *card) []option {
+	s := g.seats[i]
+	var found []option
+	add := func(m Move, score float64) {
+		m.Card = c.id
+		found = append(found, option{m, score})
+	}
+	switch c.kind {
+	case GoldenJoker:
+		if g.walking(i) >= g.cfg.MaxWalking {
+			break
+		}
+		for n := 1; n <= 12; n++ {
+			for f := range s.figures {
+				add(Move{Figure: f, Value: n}, g.walkScore(i, f, n)+float64(n)-8)
+			}
+		}
+	case SuperShield:
+		for f := range s.figures {
+			fig := &s.figures[f]
+			if !fig.held && g.field(i, fig.pos) >= 0 && !g.shielded(fig) {
+				add(Move{Seat: i, Figure: f}, g.danger(i, fig.pos)*(0.8+float64(fig.pos)/float64(lap)))
+			}
+		}
+	case MiniBomb:
+		for field := range lap {
+			score := -5.0
+			for _, t := range g.onTrack() {
+				if distance(g.figField(t), field) > blastSize || g.shielded(g.fig(t)) {
+					continue
+				}
+				if t.seat == i {
+					score -= 30
+				} else {
+					score += 12 + 10*float64(g.fig(t).pos)/float64(lap)*(0.5+s.Style.Temper)
+				}
+			}
+			add(Move{Field: field}, score)
+		}
+	case Swap:
+		for f := range s.figures {
+			if other, ok := g.swapTarget(spot{i, f}); ok {
+				gain := g.posOf(i, g.field(other.seat, g.fig(other).pos)) - s.figures[f].pos
+				add(Move{Figure: f}, float64(gain)*1.6+4*s.Style.Temper)
+			}
+		}
+	case BigStop:
+		score := 0.0
+		for _, t := range g.onTrack() {
+			if t.seat == i || g.shielded(g.fig(t)) {
+				continue
+			}
+			score += 4
+			if g.fig(t).walk != nil {
+				score += g.stopScore(i, t.seat, t.fig)/2 + 4
+			}
+		}
+		add(Move{}, score)
 	}
 	return found
 }
@@ -199,6 +276,9 @@ func (g *Game) danger(i, pos int) float64 {
 			continue
 		}
 		for _, f := range other.figures {
+			if g.stopped(&f) {
+				continue // die darf gerade nicht ziehen
+			}
 			at := max(f.pos, 0)
 			if f.walk != nil {
 				at = f.walk.to
@@ -228,6 +308,23 @@ func (g *Game) stopScore(i, j, f int) float64 {
 	}
 	if to >= lap && now < lap {
 		score += 35 + 10*float64(g.goals(j))
+	}
+	return score
+}
+
+// holdScore bewertet, eine stehende Figur festzuhalten: Das lohnt sich, wenn sie eine
+// eigene Figur bedroht oder kurz vor dem Ziel steht.
+func (g *Game) holdScore(i, j, f int) float64 {
+	fig := &g.seats[j].figures[f]
+	from := g.field(j, fig.pos)
+	score := 0.0
+	for _, own := range g.seats[i].figures {
+		if gap := (g.field(i, own.pos) - from + lap) % lap; own.walk == nil && g.field(i, own.pos) >= 0 && gap >= 1 && gap <= 6 {
+			score = max(score, 12+6*g.seats[i].Style.Temper+10*float64(own.pos)/float64(lap))
+		}
+	}
+	if fig.pos >= lap-8 {
+		score += 8
 	}
 	return score
 }

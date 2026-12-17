@@ -49,7 +49,10 @@ const (
 	RequestPrivateTyping        MessageType = "private_typing"
 	RequestPlayCard             MessageType = "play_card"
 	RequestNewHand              MessageType = "new_hand"
-	RequestEndGame              MessageType = "end_game"
+	RequestLeaveGame            MessageType = "leave_game"
+	RequestReturnToGame         MessageType = "return_to_game"
+	RequestWatchGame            MessageType = "watch_game"
+	RequestStopWatching         MessageType = "stop_watching"
 	RequestEmote                MessageType = "emote"
 
 	ResponseWelcome               MessageType = "welcome"
@@ -94,6 +97,9 @@ const (
 	ResponseGameRejected          MessageType = "game_rejected"
 	ResponseGameEnded             MessageType = "game_ended" // abgebrochen, ohne Ergebnis
 	ResponseGameEmote             MessageType = "game_emote"
+	ResponseGameLeft              MessageType = "game_left"       // zurück in der Lobby, das Spiel läuft weiter
+	ResponseGameNotice            MessageType = "game_notice"     // kurzer Hinweis an alle im Spiel
+	ResponseGameSpectators        MessageType = "game_spectators" // so viele schauen gerade zu
 )
 
 // BotArchetype ist eine Vorlage: ein Charakter und die Werte, die dazu passen.
@@ -147,9 +153,14 @@ type Bot struct {
 }
 
 type BotDTO struct {
-	ID     string `json:"id"`
-	Name   string `json:"name"`
-	Avatar string `json:"avatar"`
+	ID        string `json:"id"`
+	Name      string `json:"name"`
+	Avatar    string `json:"avatar"`
+	Archetype string `json:"archetype"` // Name der Vorlage, damit man in der Lobby sieht, wer da sitzt
+	Energy    int    `json:"energy"`
+	Tilt      int    `json:"tilt"`
+	Chaos     int    `json:"chaos"`
+	Humor     int    `json:"humor"`
 }
 
 type LobbyChatMessage struct {
@@ -157,6 +168,7 @@ type LobbyChatMessage struct {
 	SenderName string `json:"senderName"`
 	IsBot      bool   `json:"isBot"`
 	Content    string `json:"content"`
+	InGame     bool   `json:"inGame,omitempty"` // Spiel-Chat, getrennt vom Lobby-Chat
 }
 
 type Player struct {
@@ -232,6 +244,7 @@ type UpdateLobbyRequest struct {
 	MaxPlayers int         `json:"maxPlayers"`
 	IsPrivate  bool        `json:"isPrivate"`
 	Password   string      `json:"password"`
+	BotsLocked bool        `json:"botsLocked"`
 }
 
 // LobbyMemberRequest betrifft einen anderen Spieler in der Lobby (kicken, zum Admin machen).
@@ -319,6 +332,7 @@ type SendLobbyChatMessageRequest struct {
 	LobbyID  string      `json:"lobbyID"`
 	PlayerID string      `json:"playerID"`
 	Content  string      `json:"content"`
+	InGame   bool        `json:"inGame"`
 }
 
 type InviteToLobbyRequest struct {
@@ -339,6 +353,7 @@ type TypingRequest struct {
 	LobbyID  string      `json:"lobbyID"`
 	PlayerID string      `json:"playerID"`
 	IsTyping bool        `json:"isTyping"`
+	InGame   bool        `json:"inGame"`
 }
 
 type StartGame struct { //TODO: Why StartGame not response or request?
@@ -373,8 +388,12 @@ type Lobby struct {
 	directing  bool          // der Regisseur läuft
 	interrupt  chan struct{} // unterbricht das laufende Skript
 	planTimes  []time.Time   // Anfragen der letzten Minute, nur für den Regisseur
+	botRoom    *match        // Spiel, in dessen Chat die Bots zuletzt geplant haben, nil = Lobby-Chat
+	outburst   *outburst     // ein Bot will ungefragt etwas loswerden (game_chat.go)
+	Memories   []RoundMemory // die letzten Spiele, für die Bots (round_memory.go)
 
 	Game          string // ausgewähltes Spiel (games.go)
+	BotsLocked    bool   // nur der Admin darf Bots hinzufügen und entfernen
 	AdminID       string // Ersteller, nach dessen Weggang der nächste Spieler
 	ShareAdminKey bool   // Bots antworten allen auf Kosten des Admins
 
@@ -433,8 +452,14 @@ type LobbyDTO struct {
 	Game          string `json:"game"`
 	AdminID       string `json:"adminID"`
 	ShareAdminKey bool   `json:"shareAdminKey"`
+	BotsLocked    bool   `json:"botsLocked"`
 	Playing       bool   `json:"playing"`
 	StartsIn      int64  `json:"startsIn,omitempty"` // Millisekunden, nur während des Countdowns
+
+	// Nur während eines Spiels: wer mitspielt, in der Reihenfolge der Plätze, und
+	// welche Mitglieder ihren Platz noch haben und zurück ins Spiel können
+	MatchPlayers []MatchPlayerDTO `json:"matchPlayers,omitempty"`
+	Seated       []string         `json:"seated,omitempty"`
 }
 
 type GameRequest struct {
@@ -454,9 +479,10 @@ type MatchPlayerDTO struct {
 
 type GameUpdateResponse struct {
 	BaseResponse
-	State   game.View        `json:"state"`
-	Events  []game.Event     `json:"events"`
-	Players []MatchPlayerDTO `json:"players,omitempty"` // nur beim ersten Mal
+	State   game.View          `json:"state"`
+	Events  []game.Event       `json:"events"`
+	Players []MatchPlayerDTO   `json:"players,omitempty"` // nur beim ersten Mal
+	Chat    []LobbyChatMessage `json:"chat,omitempty"`    // Spiel-Chat, ebenfalls nur beim ersten Mal
 }
 
 type GameRejectedResponse struct {
@@ -467,6 +493,21 @@ type GameRejectedResponse struct {
 type GameEndedResponse struct {
 	BaseResponse
 	Message string `json:"message"`
+}
+
+type GameNoticeResponse struct {
+	BaseResponse
+	Message string `json:"message"`
+}
+
+type GameSpectatorsResponse struct {
+	BaseResponse
+	Count int `json:"count"`
+}
+
+type WatchGameRequest struct {
+	GameRequest
+	Password string `json:"password"`
 }
 
 type LobbyUpdatedResponse struct {
@@ -591,6 +632,7 @@ type LobbyChatMessageResponse struct {
 	SenderID   string `json:"senderID"`
 	IsBot      bool   `json:"isBot"`
 	Content    string `json:"content"`
+	InGame     bool   `json:"inGame,omitempty"`
 }
 
 type PlayerTypingResponse struct {
@@ -598,6 +640,7 @@ type PlayerTypingResponse struct {
 	PlayerID   string `json:"playerID"`
 	PlayerName string `json:"playerName"`
 	IsTyping   bool   `json:"isTyping"`
+	InGame     bool   `json:"inGame,omitempty"`
 }
 
 type InviteSentResponse struct {

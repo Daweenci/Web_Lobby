@@ -20,7 +20,7 @@ export function Piece({ view, seat, figure, color, selectable, onSelect, onHover
   const body = useRef<SVGGElement>(null);
   const shown = useRef<Point | null>(null);
   const seenEvent = useRef(0);
-  const { pos, to, walkAt, shieldUntil } = view.seats[seat].figures[figure];
+  const { pos, to, walkAt, shieldUntil, stopUntil } = view.seats[seat].figures[figure];
 
   // Der Stand kommt mehrmals pro Sekunde neu, die Bewegung darf deshalb nur neu
   // beginnen, wenn sich an dieser Figur etwas geändert hat
@@ -98,6 +98,8 @@ export function Piece({ view, seat, figure, color, selectable, onSelect, onHover
         {/* Ob die Kuppel da ist, sagt nur der Server: solange er shieldUntil schickt, ist die Figur sicher */}
         <ShieldSlot until={shieldUntil} total={view.shieldMs} />
       </g>
+      {/* Das Schild steht neben dem Feld und hüpft nicht mit */}
+      <StopSlot until={stopUntil} total={view.stoppedMs} />
       {/* Größere Fläche zum Antippen, eine laufende Figur trifft man sonst schlecht */}
       {selectable && <circle r="62" cy="-10" fill="transparent" />}
     </g>
@@ -172,6 +174,64 @@ function ShieldDome({ until, total, leaving }: { until: number; total: number; l
           ref={ring} className="game-shield-time" r="58" fill="none" stroke="#b5ecff" strokeWidth="8"
           strokeDasharray={SHIELD_RING} transform="rotate(-90)"
         />
+      </g>
+    </g>
+  );
+}
+
+const STOP_LEAVE = 300;
+
+// Wie beim Schild: Das Ende sagt der Server, danach klappt das Schild noch kurz weg
+function StopSlot({ until, total }: { until: number; total: number }) {
+  const [last, setLast] = useState(until);
+  if (until > 0 && until !== last) setLast(until);
+  useEffect(() => {
+    if (until > 0 || !last) return;
+    const timer = setTimeout(() => setLast(0), STOP_LEAVE);
+    return () => clearTimeout(timer);
+  }, [until, last]);
+  if (!last) return null;
+  return <StopSign key={last} until={last} total={total} leaving={until === 0} />;
+}
+
+// "Du wartest hier": ein Stoppschild auf einem Pfosten neben der Figur. Der helle Rand
+// läuft ab, solange sie warten muss.
+function StopSign({ until, total, leaving }: { until: number; total: number; leaving: boolean }) {
+  const sign = useRef<SVGGElement>(null);
+  const rim = useRef<SVGPathElement>(null);
+  useLayoutEffect(() => {
+    const done = Math.max(0, total - (until - serverNow()));
+    const drain = rim.current?.animate(
+      [{ strokeDashoffset: 0 }, { strokeDashoffset: 1 }],
+      { duration: total, easing: 'linear', fill: 'forwards' },
+    );
+    if (drain) drain.currentTime = done;
+    const pop = done < 300 ? sign.current?.animate(
+      [{ transform: 'scale(0, 0)' }, { transform: 'scale(1.15, 0.9)', offset: 0.6 }, { transform: 'scale(1, 1)' }],
+      { duration: 380, easing: 'ease-out' },
+    ) : undefined;
+    return () => { drain?.cancel(); pop?.cancel(); };
+  }, [until, total]);
+  useLayoutEffect(() => {
+    if (!leaving) return;
+    const gone = sign.current?.animate(
+      [{ transform: 'scale(1, 1)', opacity: 1 }, { transform: 'scale(0, 1)', opacity: 0 }],
+      { duration: STOP_LEAVE, easing: 'ease-in', fill: 'forwards' },
+    );
+    return () => gone?.cancel();
+  }, [leaving]);
+  const octagon = 'M-9-22h18l13 13v18L9 22H-9L-22 9V-9z';
+  return (
+    <g transform="translate(46 26) scale(1.3)" className="pointer-events-none">
+      <g ref={sign} className="game-stop-sign">
+        <ellipse cx="0" cy="0" rx="12" ry="5" fill="#000" opacity=".35" />
+        <rect x="-3" y="-58" width="6" height="58" rx="2" fill="#c9ccd6" stroke="#3a3f4f" strokeWidth="2" />
+        <g transform="translate(0 -72)">
+          <path d={octagon} fill="#c3242c" stroke="#5a0c12" strokeWidth="3" transform="scale(1.12)" />
+          <path d={octagon} fill="#e8454b" />
+          <path ref={rim} d={octagon} fill="none" stroke="#fff" strokeWidth="3.5" pathLength={1} strokeDasharray="1" transform="scale(0.86)" />
+          <text y="5" textAnchor="middle" fontSize="13" fontWeight="900" fill="#fff" letterSpacing=".5">STOP</text>
+        </g>
       </g>
     </g>
   );

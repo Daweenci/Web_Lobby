@@ -23,6 +23,16 @@ type BoardProps = {
 };
 
 const FIELD_RADIUS = 41;
+const GOAL_RADIUS = 38; // Zielfelder stehen enger
+
+// Was der Chaos-Stapel für Fallen sperrt: Bahnhöfe, die Truhe und im Nebel alles, was man nicht sieht
+function trapAllowed(view: GameView, field: number) {
+  const c = view.chaos;
+  if (!c) return true;
+  if (c.train?.stations.includes(field) || (c.chest && !c.chest.opened && c.chest.field === field)) return false;
+  return !c.seen || c.seen.includes(field);
+}
+const NEUTRAL_TRAP = '#7c8597'; // Fallen ohne Besitzer, etwa aus dem Fallenregen
 
 export function Board({ view, aim, onFigure, onField }: BoardProps) {
   const [hovered, setHovered] = useState('');
@@ -33,7 +43,8 @@ export function Board({ view, aim, onFigure, onField }: BoardProps) {
   // Aus dem Haus geht es für alle aufs selbe Feld, eine davon steht für das ganze Haus
   const leaving = aim.figures.find((f) => f.to !== null && view.seats[f.seat].figures[f.figure].pos === HOME);
   const starts = new Map(view.seats.map((s, seat) => [ringIndex(view, s.start), seat]));
-  const pieces = view.seats.flatMap((s, seat) => s.figures.map((f, figure) => ({ seat, figure, walking: f.walkAt > 0 })));
+  // Im Nebel schickt der Server fremde Figuren, die man nicht sieht, als versteckt
+  const pieces = view.seats.flatMap((s, seat) => s.figures.flatMap((f, figure) => (f.hidden ? [] : [{ seat, figure, walking: f.walkAt > 0 }])));
   pieces.sort((a, b) => Number(a.walking) - Number(b.walking)); // Laufende liegen oben
 
   return (
@@ -69,8 +80,8 @@ export function Board({ view, aim, onFigure, onField }: BoardProps) {
           ))}
           {goalFields(arm).map((p, i) => (
             <g key={i}>
-              <circle cx={p.x} cy={p.y + 4} r={FIELD_RADIUS} fill="#000" opacity=".35" />
-              <circle cx={p.x} cy={p.y} r={FIELD_RADIUS} fill="currentColor" stroke="#f3dca4" strokeWidth="4" />
+              <circle cx={p.x} cy={p.y + 4} r={GOAL_RADIUS} fill="#000" opacity=".35" />
+              <circle cx={p.x} cy={p.y} r={GOAL_RADIUS} fill="currentColor" stroke="#f3dca4" strokeWidth="4" />
               <path d="m0-20 6 13 14 1-11 9 4 14-13-8-13 8 4-14-11-9 14-1z" fill="#fff" opacity=".4" transform={`translate(${p.x} ${p.y})`} />
             </g>
           ))}
@@ -94,16 +105,17 @@ export function Board({ view, aim, onFigure, onField }: BoardProps) {
         );
       })}
 
-      {/* Mitte */}
-      <g transform={`translate(${BOARD / 2} ${BOARD / 2})`}>
+      {/* Mitte. Sobald der Chaos-Stapel im Spiel ist, liegt er hier */}
+      {!view.chaos?.stage && <g transform={`translate(${BOARD / 2} ${BOARD / 2})`}>
         <circle r="44" fill="#1a1e30" stroke="#c9a35a" strokeWidth="6" />
         <path d="m0-30 8 20 22 2-17 14 6 21L0 15l-19 12 6-21-17-14 22-2z" fill="#f3c65a" />
-      </g>
+      </g>}
 
       {aim.fields && ringFields.map((_, i) => {
         const field = (i + view.seats[view.you].start + 10) % view.lap; // Umkehrung von ringIndex
         const p = ringFields[ringIndex(view, field)];
         if (isTaken(view, field) || hasTrap(view, field) || starts.has(i)) return null; // nicht auf Startfelder
+        if (!trapAllowed(view, field)) return null;
         return (
           <circle
             key={i} cx={p.x} cy={p.y} r="46" className="game-pick-field" data-field={field}
@@ -147,7 +159,7 @@ export function Board({ view, aim, onFigure, onField }: BoardProps) {
         const p = ringFields[ringIndex(view, field)];
         return (
           <g key={field} transform={`translate(${p.x} ${p.y})`} data-trap={field}>
-            <Springboard angle={backAngle(view, field)} color={SEAT_COLORS[owner].main} />
+            <Springboard angle={backAngle(view, field)} color={SEAT_COLORS[owner]?.main ?? NEUTRAL_TRAP} />
           </g>
         );
       })}

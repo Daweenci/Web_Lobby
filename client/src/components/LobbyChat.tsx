@@ -7,24 +7,29 @@ import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
 import { useStore, type Store } from '@/store';
 import { useShallow } from 'zustand/react/shallow';
+import { useGame } from '@/game/gameStore';
 
 export type LobbyChatProps = {
   sendLobbyChatMessage: (content: string) => void;
   startedTyping: () => void;
   stoppedTyping: () => void;
   compact?: boolean; // neben dem Spiel ist weniger Platz
+  inGame?: boolean; // der eigene Chat des laufenden Spiels
 };
 
-export function LobbyChat({ sendLobbyChatMessage, startedTyping, stoppedTyping, compact = false }: LobbyChatProps) {
-  const { lobby, currentPlayer, chatMessages, typingPlayers, memberAvatars } = useStore(
+export function LobbyChat({ sendLobbyChatMessage, startedTyping, stoppedTyping, compact = false, inGame = false }: LobbyChatProps) {
+  const { lobby, currentPlayer, lobbyChat, allTyping, memberAvatars } = useStore(
     useShallow((state: Store) => ({
       lobby: state.lobby,
       currentPlayer: state.player,
-      chatMessages: state.chatMessages,
-      typingPlayers: state.typingPlayers,
+      lobbyChat: state.chatMessages,
+      allTyping: state.typingPlayers,
       memberAvatars: state.memberAvatars,
     }))
   );
+  const gameChat = useGame((state) => state.chat);
+  const chatMessages = inGame ? gameChat : lobbyChat;
+  const typingPlayers = allTyping.filter((p) => !!p.inGame === inGame);
   // Auch für Mitglieder, die schon gegangen sind. Nach einem Reload sind die nicht mehr bekannt
   const senderAvatar = (msg: ChatMessage) => memberAvatars[msg.senderID] ?? null;
   const [chatInput, setChatInput] = useState('');
@@ -129,7 +134,7 @@ export function LobbyChat({ sendLobbyChatMessage, startedTyping, stoppedTyping, 
             value={chatInput}
             onChange={handleChatInput}
             onKeyDown={handleChatKeyDown}
-            placeholder={`Message ${lobby.name}`}
+            placeholder={inGame ? 'Message the game' : `Message ${lobby.name}`}
             aria-label="Message"
             className="h-11"
           />

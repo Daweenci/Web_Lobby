@@ -8,6 +8,11 @@ export type Bot = {
   id: string;
   name: string;
   avatar: string;
+  archetype: string; // Name der Vorlage
+  energy: number;
+  tilt: number;
+  chaos: number;
+  humor: number;
 };
 
 export type CustomBotConfig = {
@@ -34,6 +39,7 @@ export type LobbySettings = {
   maxPlayers: number;
   isPrivate: boolean;
   password: string;
+  botsLocked?: boolean; // nur beim Ändern, neue Lobbys sind immer gesperrt
 };
 
 export type PrivateMessage = {
@@ -59,9 +65,15 @@ export type yourLobby = {
   game: string; // ausgewähltes Spiel, siehe games.ts
   adminID: string;
   shareAdminKey: boolean;
+  botsLocked: boolean; // nur der Admin darf Bots hinzufügen und entfernen
   playing: boolean;
   startsIn?: number; // Millisekunden bis zum Spiel, nur während des Countdowns
+  matchPlayers?: MatchPlayer[]; // nur während eines Spiels
+  seated?: string[]; // Mitglieder, die ihren Platz im Spiel noch haben
 };
+
+// Wer im laufenden Spiel sitzt, in der Reihenfolge der Plätze
+export type MatchPlayer = Player & { isBot: boolean };
 
 export type broadcastedLobby = {
   id: string;
@@ -72,7 +84,9 @@ export type broadcastedLobby = {
   bots: Bot[];
   gameStart: PlayersStarted[];
   adminID: string;
+  game: string;
   playing: boolean;
+  matchPlayers?: MatchPlayer[];
 };
 
 export type friendRequest = Player;
@@ -89,11 +103,13 @@ export type ChatMessage = {
   senderName: string;
   content: string;
   isBot: boolean;
+  inGame?: boolean; // Spiel-Chat, getrennt vom Lobby-Chat
 };
 
 export type TypingPlayer = {
   playerID: string;
   playerName: string;
+  inGame?: boolean;
 };
 
 export const MessageTypes = {
@@ -129,7 +145,10 @@ export const MessageTypes = {
   RequestPrivateTyping: "private_typing",
   RequestPlayCard: "play_card",
   RequestNewHand: "new_hand",
-  RequestEndGame: "end_game",
+  RequestLeaveGame: "leave_game",
+  RequestReturnToGame: "return_to_game",
+  RequestWatchGame: "watch_game",
+  RequestStopWatching: "stop_watching",
   RequestEmote: "emote",
 
   // Responses (sent from server)
@@ -173,6 +192,9 @@ export const MessageTypes = {
   ResponseGameRejected: "game_rejected",
   ResponseGameEnded: "game_ended",
   ResponseGameEmote: "game_emote",
+  ResponseGameLeft: "game_left",
+  ResponseGameNotice: "game_notice",
+  ResponseGameSpectators: "game_spectators",
 } as const;
 
 // Jede Nachricht hat einen bekannten Typ, die übrigen Felder hängen von ihm ab

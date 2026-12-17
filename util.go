@@ -120,6 +120,7 @@ func disconnectPlayer(player *Player) bool {
 	delete(pendingInvites, player.ID)
 	pendingInvitesLock.Unlock()
 
+	stopWatching(player)
 	markDisconnected(player)
 	return true
 }

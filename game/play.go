@@ -27,7 +27,7 @@ func (g *Game) play(seat int, m Move) error {
 	}
 	i := slices.IndexFunc(s.hand, func(c *card) bool { return c.id == m.Card })
 	if i < 0 {
-		return ErrNoCard
+		return g.playBonusCard(seat, m)
 	}
 	c := s.hand[i]
 	if c.lockedUntil.After(g.now) {
@@ -52,15 +52,33 @@ func (g *Game) play(seat int, m Move) error {
 	var effect func() // erst nach dem Ausspielen, sonst stimmt die Reihenfolge der Ereignisse nicht
 	switch kind {
 	case Stop:
+		// Jede Figur auf der Rundstrecke, ob sie läuft oder steht. Eine laufende bleibt
+		// auf dem Feld stehen, das sie gerade erreicht hat, mit allem, was dort liegt.
 		f := &g.seats[m.Seat].figures[m.Figure]
-		if f.walk == nil {
-			return ErrTooLate
+		if g.stopped(f) {
+			return ErrStopped
 		}
-		played.To = g.reached(f)
-		effect = func() { g.halt(m.Seat, m.Figure, played.To) }
+		if f.held {
+			return ErrNoFigure
+		}
+		played.To = f.pos
+		if f.walk != nil {
+			played.To = g.reached(f)
+		}
+		if g.field(m.Seat, played.To) < 0 {
+			return ErrNoFigure
+		}
+		effect = func() {
+			if f.walk != nil {
+				g.halt(m.Seat, m.Figure, played.To)
+			}
+			if f.pos != Home { // die Falle kann sie bis nach Hause schleudern
+				f.stopUntil = g.now.Add(g.cfg.Stopped)
+			}
+		}
 	case Shield:
 		f := &s.figures[m.Figure]
-		if g.field(seat, f.pos) < 0 && f.walk == nil {
+		if g.field(seat, f.pos) < 0 && f.walk == nil || f.held {
 			return ErrNotPossible
 		}
 		played.Victim = seat
@@ -70,8 +88,11 @@ func (g *Game) play(seat int, m Move) error {
 			return ErrNotPossible
 		}
 		// Auf dem Weg oder Ziel einer laufenden Figur ist sie erlaubt, das ist der Witz daran
-		if _, _, taken := g.standing(m.Field); taken || g.trapAt(m.Field) >= 0 || g.isStart(m.Field) {
+		if _, _, taken := g.standing(m.Field); taken || g.trapAt(m.Field) >= 0 || g.isStart(m.Field) || !g.trapAllowed(m.Field) {
 			return ErrNotPossible
+		}
+		if g.fogged() && !g.seen(seat)[m.Field] {
+			return ErrFogged
 		}
 		played.Victim, played.Figure = seat, 0
 		effect = func() { g.traps = append(g.traps, trap{owner: seat, field: m.Field}) }
@@ -121,8 +142,43 @@ func (g *Game) play(seat int, m Move) error {
 	s.last = kind
 	g.emit(played)
 	effect()
+	if g.chaos.quick {
+		g.deal(s) // Schnellziehen: sofort eine neue Karte
+	}
 	g.refillIfEmpty(s)
 	return nil
+}
+
+// playBonusCard spielt eine der Bonuskarten neben der Hand.
+func (g *Game) playBonusCard(seat int, m Move) error {
+	s := g.seats[seat]
+	i := slices.IndexFunc(s.bonus, func(c *card) bool { return c.id == m.Card })
+	if i < 0 {
+		return ErrNoCard
+	}
+	if m.Figure < 0 || m.Figure >= Figures || m.Seat < 0 || m.Seat >= len(g.seats) {
+		return ErrNotPossible
+	}
+	c := s.bonus[i]
+	played := Event{Type: EventPlayed, Seat: seat, Card: c.kind, Victim: m.Seat, Figure: m.Figure}
+	effect, err := g.playBonus(seat, c, m, &played)
+	if err != nil {
+		return err
+	}
+	s.bonus = slices.Delete(s.bonus, i, i+1)
+	s.played++
+	g.emit(played)
+	effect()
+	return nil
+}
+
+// trapAllowed: nicht auf Stationen des Zugs und nicht auf die Truhe
+func (g *Game) trapAllowed(field int) bool {
+	c := &g.chaos
+	if c.train != nil && slices.Contains(c.train.stations, field) {
+		return false
+	}
+	return c.chest == nil || c.chest.seat != field
 }
 
 // NewHand wirft die ganze Hand ab. Die neue kostet dieselbe Pause wie eine leere Hand.

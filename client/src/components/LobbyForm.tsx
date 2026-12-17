@@ -23,12 +23,13 @@ export function LobbyForm({ initial, occupiedSeats = 0, hasPassword = false, sub
   const [name, setName] = useState(initial.name);
   const [maxPlayers, setMaxPlayers] = useState(initial.maxPlayers);
   const [isPrivate, setIsPrivate] = useState(initial.isPrivate);
+  const [botsLocked, setBotsLocked] = useState(initial.botsLocked);
   const [password, setPassword] = useState('');
   const [errors, setErrors] = useState<{ name?: string; password?: string }>({});
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    const settings = { name: name.trim(), maxPlayers, isPrivate, password: isPrivate ? password.trim() : '' };
+    const settings = { name: name.trim(), maxPlayers, isPrivate, password: isPrivate ? password.trim() : '', botsLocked };
     const keepsPassword = hasPassword && !settings.password;
     const found = {
       name: settings.name ? undefined : 'Please enter a lobby name',
@@ -96,6 +97,13 @@ export function LobbyForm({ initial, occupiedSeats = 0, hasPassword = false, sub
           />
         )}
       </div>
+
+      {botsLocked !== undefined && (
+        <Label className="cursor-pointer">
+          <Checkbox checked={botsLocked} onCheckedChange={(checked) => setBotsLocked(checked === true)} />
+          Only I can add and remove bots
+        </Label>
+      )}
 
       <div className="flex justify-end gap-2">
         <Button type="button" variant="soft" onClick={onCancel}>Cancel</Button>

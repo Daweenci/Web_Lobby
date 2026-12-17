@@ -19,7 +19,7 @@ const DROP = (x: number, y: number) => (
 
 const STICKERS: Record<Emote, StickerInfo> = {
   hi: {
-    fill: '#3f9bff', edge: '#0c2e66', size: 34, at: [116, 112], place: 'translate(10 10) scale(.8)',
+    fill: '#3f9bff', edge: '#0c2e66', size: 34, at: [116, 109], place: 'translate(10 10) scale(.8)',
     figure: (
       <>
         <path d="M26 60L24 18l26 18zM102 60l2-42-26 18z" fill="#23232d" />
@@ -41,7 +41,7 @@ const STICKERS: Record<Emote, StickerInfo> = {
     ),
   },
   oops: {
-    fill: '#ffc933', edge: '#6b4a00', size: 32, at: [110, 112], place: 'translate(14 6) scale(.82)',
+    fill: '#ffc933', edge: '#6b4a00', size: 32, at: [106, 109], place: 'translate(14 6) scale(.82)',
     figure: (
       <>
         <path d="M26 112V62c0-24 16-42 38-42s38 18 38 42v50l-13-10-12 12-13-11-13 11-12-12z" fill="#f2f4ff" />
@@ -54,7 +54,7 @@ const STICKERS: Record<Emote, StickerInfo> = {
     ),
   },
   sorry: {
-    fill: '#c38bff', edge: '#3a1a6b', size: 30, at: [114, 112], place: 'translate(12 6) scale(.8)',
+    fill: '#c38bff', edge: '#3a1a6b', size: 30, at: [108, 109], place: 'translate(12 6) scale(.8)',
     figure: (
       <>
         <path d="M26 66c0-26 16-42 38-42s38 16 38 42-16 44-38 44-38-18-38-44z" fill="#1d1e27" />
@@ -71,7 +71,7 @@ const STICKERS: Record<Emote, StickerInfo> = {
     ),
   },
   wow: {
-    fill: '#4cd07d', edge: '#0e4a26', size: 32, at: [112, 112], place: 'translate(16 4) scale(.82)',
+    fill: '#4cd07d', edge: '#0e4a26', size: 32, at: [108, 109], place: 'translate(16 4) scale(.82)',
     figure: (
       <>
         <path d="M64 16c28 0 44 18 44 40 0 28-26 58-44 58S20 84 20 56c0-22 16-40 44-40z" fill="#8fe36b" />
@@ -87,7 +87,7 @@ const STICKERS: Record<Emote, StickerInfo> = {
     ),
   },
   'well-played': {
-    fill: '#ffc933', edge: '#7a3a00', size: 26, at: [92, 114], place: 'translate(26 4) scale(.8)',
+    fill: '#ffc933', edge: '#7a3a00', size: 23, at: [84, 110], place: 'translate(26 4) scale(.8)',
     figure: (
       <>
         <path d="M64 6c12 2 24 10 28 22-10-5-19-5-28-2z" fill="#e2503f" />
@@ -103,7 +103,7 @@ const STICKERS: Record<Emote, StickerInfo> = {
     ),
   },
   revenge: {
-    fill: '#ff5a4a', edge: '#4a0a06', size: 28, at: [106, 112], place: 'translate(16 4) scale(.82)',
+    fill: '#ff5a4a', edge: '#4a0a06', size: 26, at: [96, 109], place: 'translate(16 4) scale(.82)',
     figure: (
       <>
         <path d="M36 40C22 34 18 22 22 10c6 10 14 14 26 18zM92 40c14-6 18-18 14-30-6 10-14 14-26 18z" fill="#f0dfb8" />
@@ -125,7 +125,7 @@ export function Sticker({ emote, className }: { emote: Emote; className?: string
   const [x, y] = s.at;
   const text = EMOTE_TEXT[emote];
   return (
-    <svg viewBox="0 0 160 130" className={className} role="img" aria-label={text}>
+    <svg viewBox="0 0 160 130" overflow="visible" className={className} role="img" aria-label={text}>
       <g className="game-sticker-figure"><g transform={s.place}>{s.figure}</g></g>
       {/* Die Animation braucht eine eigene Gruppe, sonst ersetzt sie die Drehung */}
       <g className="game-sticker-text">

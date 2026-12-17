@@ -9,8 +9,8 @@ const LEAVE_ON = 6; // nur damit kommt eine Figur aus dem Haus
 // Wo eine eigene Figur mit n Schritten ankommt, oder null, wenn es nicht geht
 export function targetOf(view: GameView, figure: number, n: number): number | null {
   const figures = view.seats[view.you].figures;
-  const { pos, walkAt } = figures[figure];
-  if (pos === HOME && n !== LEAVE_ON) return null;
+  const { pos, walkAt, stopUntil } = figures[figure];
+  if (pos === HOME && n !== LEAVE_ON || stopUntil > 0) return null;
   const to = pos === HOME ? 0 : pos + n;
   const taken = figures.some((f) => !f.walkAt && f.pos === to);
   return walkAt || taken || to >= view.lap + FIGURES ? null : to;

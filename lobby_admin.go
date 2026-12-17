@@ -54,6 +54,8 @@ func updateLobbyHandler(player *Player, msg UpdateLobbyRequest) {
 	switch {
 	case lobby.AdminID != player.ID:
 		failure = notAdminMessage
+	case lobby.match != nil:
+		failure = frozenMessage
 	case msg.MaxPlayers < len(lobby.Players)+len(lobby.Bots):
 		failure = "There are more players in the lobby than that"
 	case msg.IsPrivate && !newPassword && lobby.PasswordHash == "":
@@ -67,6 +69,7 @@ func updateLobbyHandler(player *Player, msg UpdateLobbyRequest) {
 	lobby.Name = name
 	lobby.MaxPlayers = msg.MaxPlayers
 	lobby.IsPrivate = msg.IsPrivate
+	lobby.BotsLocked = msg.BotsLocked
 	if newPassword || !msg.IsPrivate {
 		lobby.PasswordHash = passwordHash
 	}
@@ -83,11 +86,17 @@ func kickPlayerHandler(player *Player, msg LobbyMemberRequest) {
 		return
 	}
 	// Die Bedingung läuft unter dem Lock der Lobby
+	frozen := false
 	kicked := lobby.removeMember(func(p *Player) bool {
-		return lobby.AdminID == player.ID && p.ID == msg.TargetID
+		frozen = lobby.match != nil
+		return lobby.AdminID == player.ID && p.ID == msg.TargetID && !frozen
 	})
 	if !kicked {
-		sendErrorToPlayer(player, "This player can't be kicked")
+		message := "This player can't be kicked"
+		if frozen {
+			message = frozenMessage
+		}
+		sendErrorToPlayer(player, message)
 		return
 	}
 
@@ -111,6 +120,8 @@ func transferAdminHandler(player *Player, msg LobbyMemberRequest) {
 	switch {
 	case lobby.AdminID != player.ID:
 		failure = notAdminMessage
+	case lobby.match != nil:
+		failure = frozenMessage
 	case !lobby.hasPlayer(msg.TargetID): // Bots stehen nicht in Players
 		failure = "This player is not in the lobby"
 	}
@@ -124,4 +135,22 @@ func transferAdminHandler(player *Player, msg LobbyMemberRequest) {
 
 	broadcastLobbyUpdate(lobby)
 	saveLobby(lobby)
+}
+
+// botChangeFailure erwartet, dass der Aufrufer lobby.Lock hält. Das Ergebnis ist
+// eine Fehlermeldung oder leer.
+func (lobby *Lobby) botChangeFailure(playerID string) string {
+	switch {
+	case lobby.match != nil:
+		return frozenMessage
+	case lobby.BotsLocked && lobby.AdminID != playerID:
+		return "Only the lobby admin can manage bots"
+	}
+	return ""
+}
+
+func sendErrorToID(playerID, message string) {
+	if player, ok := getActivePlayer(playerID); ok {
+		sendErrorToPlayer(player, message)
+	}
 }

@@ -6,18 +6,29 @@ import "slices"
 // Beschreibung und Bild kennt der Client (client/src/games.ts), der Server nur die ID.
 type GameInfo struct {
 	ID         string
+	Name       string // für die Bots, der Client hat seinen eigenen
 	MinPlayers int
 	MaxPlayers int
+	recorder   func(m *match) roundRecorder // was nach dem Spiel in Erinnerung bleibt (round_memory.go)
 }
 
 // games sind alle Spiele, das erste ist die Vorauswahl einer neuen Lobby.
 var games = []GameInfo{
-	{ID: "card-ludo", MinPlayers: 2, MaxPlayers: 4},
+	{ID: "card-ludo", Name: "Card Ludo", MinPlayers: 2, MaxPlayers: 4, recorder: newLudoRecorder},
 }
 
 func knownGame(id string) bool {
 	return slices.ContainsFunc(games, func(g GameInfo) bool { return g.ID == id })
 }
+
+func gameInfo(id string) GameInfo {
+	if i := slices.IndexFunc(games, func(g GameInfo) bool { return g.ID == id }); i >= 0 {
+		return games[i]
+	}
+	return games[0]
+}
+
+func gameName(id string) string { return gameInfo(id).Name }
 
 // gameOrDefault macht aus einem unbekannten Spiel, etwa aus einer alten Lobby, das erste.
 func gameOrDefault(id string) string {

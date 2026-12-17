@@ -117,6 +117,8 @@ export function useWebSocket() {
         case MessageTypes.ResponseWelcome:
           useStore.getState().setPlayer(data.player);
           toast.dismiss(CONNECTION_TOAST);
+          // Ein Spiel, das inzwischen vorbei ist oder bei dem man von außen zugeschaut hat, ist weg
+          if (!data.lobby?.playing) useGame.getState().reset();
           if (data.lobby) {
             useStore.getState().enterLobby({ lobby: data.lobby, chatMessages: data.chatHistory });
           } else {
@@ -172,6 +174,7 @@ export function useWebSocket() {
           break;
 
         case MessageTypes.ResponseJoinLobbyFailed:
+          useGame.getState().watch(null);
           if (data.wrongPassword) useStore.getState().setFormError('joinPassword', data.message);
           else toast(data.message || 'Failed to join lobby');
           break;
@@ -195,13 +198,16 @@ export function useWebSocket() {
             newLobby.players
           );
 
-          leftPlayers.forEach((p) => {
-            toast(`${p.name} left the lobby`);
-          });
+          // Während eines Spiels meldet der Server selbst, wer geht und wer zuschaut
+          if (!prevLobby.playing && !newLobby.playing) {
+            leftPlayers.forEach((p) => {
+              toast(`${p.name} left the lobby`);
+            });
 
-          joinedPlayers.forEach((p) => {
-            toast(`${p.name} joined the lobby`);
-          });
+            joinedPlayers.forEach((p) => {
+              toast(`${p.name} joined the lobby`);
+            });
+          }
 
           if (newLobby.adminID !== prevLobby.adminID) {
             const admin = newLobby.players.find((p: Player) => p.id === newLobby.adminID);
@@ -213,6 +219,7 @@ export function useWebSocket() {
         }
 
         case MessageTypes.ResponseLobbyLeft:
+          useGame.getState().reset();
           useStore.getState().resetLobbyState(Page.MainMenu);
           if (data.message) toast(data.message);
           break;
@@ -311,19 +318,17 @@ export function useWebSocket() {
           toast(`${data.botName} left the lobby`);
           break;
 
-        case MessageTypes.ResponseLobbyChatMessage:
-          useStore.getState().addChatMessage({
-            senderID: data.senderID,
-            senderName: data.senderName,
-            content: data.content,
-            isBot: data.isBot,
-          });
+        case MessageTypes.ResponseLobbyChatMessage: {
+          const msg = { senderID: data.senderID, senderName: data.senderName, content: data.content, isBot: data.isBot, inGame: data.inGame };
+          if (data.inGame) useGame.getState().addChat(msg);
+          else useStore.getState().addChatMessage(msg);
           useStore.getState().removeTypingPlayer(data.senderID);
           break;
+        }
 
         case MessageTypes.ResponsePlayerTyping:
           if (data.isTyping) {
-            useStore.getState().addTypingPlayer({ playerID: data.playerID, playerName: data.playerName });
+            useStore.getState().addTypingPlayer({ playerID: data.playerID, playerName: data.playerName, inGame: data.inGame });
           } else {
             useStore.getState().removeTypingPlayer(data.playerID);
           }
@@ -345,16 +350,33 @@ export function useWebSocket() {
         case MessageTypes.ResponseBotKeyMissing: {
           const { lobby, player } = useStore.getState();
           const hint = lobby?.adminID === player?.id ? '' : ', or ask the lobby admin to turn on bot replies for everyone';
-          toast(`Bots can't answer you yet. Add your Gemini API key in the settings${hint}`, { id: 'bot-key-missing' });
+          toast(`Bots can't answer you yet. Add your Gemini API key in the settings${hint}`, {
+            id: 'bot-key-missing',
+            position: useGame.getState().view ? 'top-center' : undefined, // im Spiel nicht über dem Menü
+          });
           break;
         }
 
         case MessageTypes.ResponseGameUpdate:
-          useGame.getState().update(data.state, data.events, data.players);
+          useGame.getState().update(data.state, data.events, data.players, data.chat);
           break;
 
         case MessageTypes.ResponseGameEmote:
-          useGame.getState().emote(data.seat, data.emote);
+          if (data.seat < 0) useGame.getState().spectatorEmote(data.name, data.emote);
+          else useGame.getState().emote(data.seat, data.emote);
+          break;
+
+        case MessageTypes.ResponseGameSpectators:
+          useGame.getState().setSpectators(data.count);
+          break;
+
+        case MessageTypes.ResponseGameNotice:
+          // Oben und kurz, damit es nicht über der Hand liegt
+          toast(data.message, { position: 'top-center', duration: 3000 });
+          break;
+
+        case MessageTypes.ResponseGameLeft:
+          useGame.getState().reset();
           break;
 
         case MessageTypes.ResponseGameRejected:
@@ -441,8 +463,22 @@ export function useWebSocket() {
   const sendEmote = (lobbyID: string, emote: string) =>
     sendMessage({ type: MessageTypes.RequestEmote, lobbyID, emote });
 
-  const endGame = (lobbyID: string) =>
-    sendMessage({ type: MessageTypes.RequestEndGame, lobbyID });
+  const leaveGame = (lobbyID: string) =>
+    sendMessage({ type: MessageTypes.RequestLeaveGame, lobbyID });
+
+  const returnToGame = (lobbyID: string) =>
+    sendMessage({ type: MessageTypes.RequestReturnToGame, lobbyID });
+
+  // Zuschauen von außen, ohne der Lobby beizutreten
+  const watchGame = (lobbyID: string, password: string) => {
+    useGame.getState().watch(lobbyID);
+    sendMessage({ type: MessageTypes.RequestWatchGame, lobbyID, password });
+  };
+
+  const stopWatching = () => {
+    useGame.getState().reset();
+    sendMessage({ type: MessageTypes.RequestStopWatching });
+  };
 
   const sendPrivateMessage = (friendID: string, content: string) =>
     sendMessage({ type: MessageTypes.RequestSendPrivateMessage, friendID, content });
@@ -493,14 +529,15 @@ export function useWebSocket() {
   const removeBotFromLobby = (lobbyID: string, botID: string) =>
     sendMessage({ type: MessageTypes.RequestRemoveBotFromLobby, lobbyID, botID });
 
-  const sendLobbyChatMessage = (lobbyID: string, content: string) =>
-    sendMessage({ type: MessageTypes.RequestSendLobbyChatMessage, lobbyID, content });
+  // inGame: im Chat des laufenden Spiels statt im Lobby-Chat
+  const sendLobbyChatMessage = (lobbyID: string, content: string, inGame = false) =>
+    sendMessage({ type: MessageTypes.RequestSendLobbyChatMessage, lobbyID, content, inGame });
 
-  const startedTyping = (lobbyID: string) =>
-    sendMessage({ type: MessageTypes.RequestStartedTyping, lobbyID, isTyping: true });
+  const startedTyping = (lobbyID: string, inGame = false) =>
+    sendMessage({ type: MessageTypes.RequestStartedTyping, lobbyID, isTyping: true, inGame });
 
-  const stoppedTyping = (lobbyID: string) =>
-    sendMessage({ type: MessageTypes.RequestStartedTyping, lobbyID, isTyping: false });
+  const stoppedTyping = (lobbyID: string, inGame = false) =>
+    sendMessage({ type: MessageTypes.RequestStartedTyping, lobbyID, isTyping: false, inGame });
 
   const setApiKey = (apiKey: string) =>
     sendMessage({ type: MessageTypes.RequestSetAPIKey, apiKey });
@@ -600,6 +637,9 @@ export function useWebSocket() {
     playCard,
     newHand,
     sendEmote,
-    endGame,
+    leaveGame,
+    returnToGame,
+    watchGame,
+    stopWatching,
   };
 }

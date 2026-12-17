@@ -182,7 +182,41 @@ func TestStopCatchesWhoeverStandsThere(t *testing.T) {
 	mustPlay(t, g, 2, Move{Card: stop, Seat: 0})
 	wantPos(t, g, 0, 0, 10)
 	wantPos(t, g, 1, 0, Home)
-	wantErr(t, g.Play(1, Move{Card: g.give(1, Stop), Seat: 0}, g.now), ErrTooLate)
+	wantErr(t, g.Play(1, Move{Card: g.give(1, Stop), Seat: 0}, g.now), ErrStopped)
+}
+
+func TestStopHoldsAStandingFigure(t *testing.T) {
+	g := newGame(4)
+	g.seats[0].figures[0].pos = 8
+	mustPlay(t, g, 1, Move{Card: g.give(1, Stop), Seat: 0})
+	wantErr(t, g.Play(0, Move{Card: g.give(0, "3")}, g.now), ErrNotPossible)
+	// Ein Schild geht, aber der Stopp bleibt
+	mustPlay(t, g, 0, Move{Card: g.give(0, Shield)})
+	wantErr(t, g.Play(0, Move{Card: g.give(0, "3")}, g.now), ErrNotPossible)
+	g.after(g.cfg.Stopped)
+	if !hasEvent(g, EventUnstopped) {
+		t.Error("nobody heard that the stop ended")
+	}
+	mustPlay(t, g, 0, Move{Card: g.give(0, "3")})
+}
+
+func TestNoStopForFiguresOffTheTrack(t *testing.T) {
+	g := newGame(4)
+	wantErr(t, g.Play(1, Move{Card: g.give(1, Stop), Seat: 0, Figure: 1}, g.now), ErrNoFigure)
+	g.seats[0].figures[0].pos = lap + 1
+	wantErr(t, g.Play(1, Move{Card: g.give(1, Stop), Seat: 0}, g.now), ErrNoFigure)
+}
+
+func TestOwnFigurePushesBackAndStillCaptures(t *testing.T) {
+	g := newGame(4)
+	g.seats[0].figures[0].pos = 8
+	g.seats[0].figures[1].pos = 10
+	g.seats[1].figures[0].pos = lap - 1 // Feld 9
+	mustPlay(t, g, 0, Move{Card: g.give(0, "4")})
+	g.after(2 * g.cfg.Step)
+	mustPlay(t, g, 2, Move{Card: g.give(2, Stop), Seat: 0})
+	wantPos(t, g, 0, 0, 9)
+	wantPos(t, g, 1, 0, Home)
 }
 
 func TestStopRightAfterLeavingHome(t *testing.T) {
@@ -213,7 +247,7 @@ func TestShieldThrowsTheAttackerBack(t *testing.T) {
 	}
 }
 
-func TestShieldWhileWalkingIgnoresTraps(t *testing.T) {
+func TestShieldBreaksTheTrap(t *testing.T) {
 	g := newGame(4)
 	g.seats[0].figures[0].pos = 10
 	g.give(0, "1")
@@ -222,8 +256,8 @@ func TestShieldWhileWalkingIgnoresTraps(t *testing.T) {
 	mustPlay(t, g, 0, Move{Card: g.give(0, Shield)})
 	g.after(time.Second)
 	wantPos(t, g, 0, 0, 12)
-	if len(g.traps) != 1 {
-		t.Error("the trap should still be there")
+	if len(g.traps) != 0 || !hasEvent(g, EventTrapBroken) {
+		t.Error("the trap should break on the shield")
 	}
 }
 
@@ -448,7 +482,7 @@ func checkGame(t *testing.T, g *Game) {
 			}
 		}
 		for _, f := range s.figures {
-			if f.walk != nil || f.pos == Home {
+			if f.walk != nil || f.pos == Home || f.held {
 				continue
 			}
 			key := [2]int{-1, g.field(i, f.pos)}

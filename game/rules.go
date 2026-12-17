@@ -11,6 +11,7 @@ type Config struct {
 	Refill    time.Duration // Pause, bis es neue Handkarten gibt
 	Shield    time.Duration
 	Lock      time.Duration
+	Stopped   time.Duration // so lange darf eine gestoppte Figur nicht ziehen
 
 	HandSize   int
 	MaxWalking int // so viele eigene Figuren dürfen gleichzeitig laufen
@@ -23,6 +24,7 @@ var DefaultConfig = Config{
 	Refill:     4 * time.Second,
 	Shield:     5 * time.Second,
 	Lock:       6 * time.Second,
+	Stopped:    5 * time.Second,
 	HandSize:   6,
 	MaxWalking: 1,
 	TrapBack:   5,
@@ -35,13 +37,14 @@ const (
 	lap      = 40 // Länge der Rundstrecke
 	Home     = -1 // Position einer Figur, die noch nicht draußen ist
 	LeaveOn  = 6  // nur damit kommt eine Figur aus dem Haus
+	Lap      = lap
 )
 
 // Kind ist die Art einer Karte. Die Zahlkarten heißen "1" bis "6".
 type Kind string
 
 const (
-	Stop   Kind = "stop"   // eine laufende Figur bleibt sofort stehen
+	Stop   Kind = "stop"   // eine Figur bleibt stehen und darf kurz nicht ziehen
 	Shield Kind = "shield" // eine eigene Figur ist kurz unangreifbar
 	Trap   Kind = "trap"   // Sprungbrett: schleudert zurück, wer auf dem Feld landet
 	Lock   Kind = "lock"   // sperrt einem Gegner kurz eine zufällige Karte

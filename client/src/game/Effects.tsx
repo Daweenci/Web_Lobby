@@ -19,7 +19,7 @@ const LIFETIME = 1800;
 // Was man zu einem Ereignis auf dem Brett sieht. Den Auftritt der Karte davor macht CardShow
 function effectsOf(view: GameView, e: LoggedEvent): EffectData[] {
   const spot = (pos: number) => pointOf(view, e.victim, e.figure, pos);
-  const color = SEAT_COLORS[e.seat].main;
+  const color = SEAT_COLORS[e.seat]?.main ?? '#7c8597'; // ohne Besitzer: Falle aus dem Fallenregen
 
   switch (e.type) {
     case 'played': {
@@ -41,6 +41,7 @@ function effectsOf(view: GameView, e: LoggedEvent): EffectData[] {
     case 'landed':
       return [{ kind: 'ripple', at: spot(e.to), color }];
     case 'captured':
+    case 'blown':
       return [
         { kind: 'burst', at: spot(e.from), color: SEAT_COLORS[e.victim].main },
         { kind: 'wave', at: spot(e.from), color: '#fff' },
@@ -54,6 +55,13 @@ function effectsOf(view: GameView, e: LoggedEvent): EffectData[] {
       return [
         { kind: 'spring', at: spot(e.from), angle: backAngle(view, fieldOf(view, e.victim, e.from)), color },
         { kind: 'burst', at: spot(e.from), color: '#ffc933' },
+      ];
+    case 'trapBroken':
+      // Die Falle schnappt zu und zersplittert am Schild
+      return [
+        { kind: 'spring', at: spot(e.from), angle: backAngle(view, fieldOf(view, e.victim, e.from)), color },
+        { kind: 'wave', at: spot(e.from), color: '#7fd6ff', delay: 250 },
+        { kind: 'burst', at: spot(e.from), color: '#ffc933', delay: 250 },
       ];
     case 'goal':
       return [{ kind: 'sparkle', at: spot(e.to), color: '#ffd166' }, { kind: 'wave', at: spot(e.to), color: '#ffd166' }];

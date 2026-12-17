@@ -4,7 +4,7 @@ import { pointOf, ringFields, ringIndex, type Point } from './geometry';
 import { AbilityArt, Card, CardBack, EchoOf } from './GameCard';
 import { useGame } from './gameStore';
 import { IMPACT, SHOW_TIME } from './timing';
-import { numberOf, type AbilityKind, type CardKind, type GameView, type LoggedEvent } from './types';
+import { isCardKind, numberOf, type AbilityKind, type CardKind, type GameView, type LoggedEvent } from './types';
 
 // Der Auftritt einer Karte, für alle sichtbar: Sie fliegt aus der Hand auf den Platz
 // ihres Spielers, deckt sich auf, schickt einen Strahl zum Ziel und vergeht. Das liegt
@@ -67,7 +67,7 @@ function showOf(view: GameView, before: GameView, e: LoggedEvent): Show | null {
     const from = own ? find('.game-hand') ?? small : small;
     return { id: e.id, own, from, stage, card: null, count: before.seats[e.seat]?.cards ?? 0 };
   }
-  if (e.type !== 'played' || !e.card) return null;
+  if (e.type !== 'played' || !e.card || !isCardKind(e.card)) return null; // Bonuskarten zeigt der Chaos-Stapel selbst
   // Die eigene Karte liegt in diesem Moment noch in der Hand auf der Seite
   const gone = own ? before.hand.find((c) => !view.hand.some((h) => h.id === c.id)) : undefined;
   const from = (gone && find(`[data-card-id="${gone.id}"]`)) ?? small;

@@ -11,6 +11,7 @@ const HEAD = 'pb-1 pl-3 text-right font-medium whitespace-nowrap';
 
 export function Result({ view, players }: { view: GameView; players: GamePlayer[] }) {
   const reset = useGame((state) => state.reset);
+  const watching = useGame((state) => state.watching !== null);
   const inGoal = (seat: number) => view.seats[seat].figures.filter((f) => f.pos >= view.lap).length;
 
   return (
@@ -62,7 +63,7 @@ export function Result({ view, players }: { view: GameView; players: GamePlayer[
             })}
           </tbody>
         </table>
-        <Button size="lg" className="mt-6 w-full" autoFocus onClick={reset}>Back to the lobby</Button>
+        <Button size="lg" className="mt-6 w-full" autoFocus onClick={reset}>{watching ? 'Back to the lobbies' : 'Back to the lobby'}</Button>
       </div>
     </div>
   );

@@ -75,11 +75,25 @@ func (lobby *Lobby) memberNames() []string {
 
 // addChatMessage erwartet, dass der Aufrufer lobby.Lock hält. Nur die letzten
 // Nachrichten bleiben, sonst wächst eine lange offene Lobby unbegrenzt.
+// Der Spiel-Chat lebt nur so lange wie das Spiel und wird nicht gespeichert.
 func (lobby *Lobby) addChatMessage(msg LobbyChatMessage) {
-	lobby.ChatHistory = trimChat(append(lobby.ChatHistory, msg))
-	lobby.unsavedChat = trimChat(append(lobby.unsavedChat, msg))
-	lobby.chatSeq++
-	saveLobby(lobby)
+	if msg.InGame {
+		if lobby.match == nil {
+			return
+		}
+		lobby.match.chat = append(lobby.match.chat, msg)
+		if extra := len(lobby.match.chat) - maxShownChat; extra > 0 {
+			lobby.match.chat = slices.Delete(lobby.match.chat, 0, extra)
+		}
+	} else {
+		lobby.ChatHistory = trimChat(append(lobby.ChatHistory, msg))
+		lobby.unsavedChat = trimChat(append(lobby.unsavedChat, msg))
+		saveLobby(lobby)
+	}
+	// Die Bots zählen nur den Chat, in dem sie gerade schreiben (game_chat.go)
+	if msg.InGame == (lobby.match != nil) {
+		lobby.chatSeq++
+	}
 }
 
 func trimChat(chat []LobbyChatMessage) []LobbyChatMessage {
@@ -128,7 +142,7 @@ func (lobby *Lobby) toDTO() LobbyDTO {
 	if lobby.startTimer != nil {
 		startsIn = max(1, time.Until(lobby.startAt).Milliseconds())
 	}
-	return LobbyDTO{
+	dto := LobbyDTO{
 		ID:         lobby.ID,
 		Name:       lobby.Name,
 		MaxPlayers: lobby.MaxPlayers,
@@ -140,9 +154,15 @@ func (lobby *Lobby) toDTO() LobbyDTO {
 		Game:          lobby.Game,
 		AdminID:       lobby.AdminID,
 		ShareAdminKey: lobby.ShareAdminKey,
+		BotsLocked:    lobby.BotsLocked,
 		Playing:       lobby.match != nil,
 		StartsIn:      startsIn,
 	}
+	if m := lobby.match; m != nil {
+		dto.MatchPlayers = slices.Clone(m.players)
+		dto.Seated = lobby.seated()
+	}
+	return dto
 }
 
 // removePlayer entfernt den Spieler samt Bereit-Status. Eine leere Lobby wird
@@ -160,6 +180,9 @@ func (lobby *Lobby) removeMember(match func(*Player) bool) bool {
 		return false
 	}
 	playerID := lobby.Players[i].ID
+	if lobby.match != nil {
+		lobby.leaveSeat(lobby.Players[i])
+	}
 	lobby.Players = slices.Delete(lobby.Players, i, i+1)
 	lobby.setReady(playerID, false)
 	lobby.setAutoplay(playerID, true)
@@ -167,7 +190,7 @@ func (lobby *Lobby) removeMember(match func(*Player) bool) bool {
 	empty := len(lobby.Players) == 0
 	if empty {
 		lobby.Closed = true
-		lobby.endMatch()
+		lobby.endIfAbandoned() // die Zuschauer von außen erfahren es so
 		for _, bot := range lobby.Bots {
 			bot.stop()
 		}
@@ -176,6 +199,10 @@ func (lobby *Lobby) removeMember(match func(*Player) bool) bool {
 	}
 	if !empty {
 		lobby.updateBotVotes()
+		if lobby.match != nil {
+			lobby.endIfAbandoned()
+			lobby.sendSpectators()
+		}
 	}
 	lobby.Lock.Unlock()
 
@@ -225,6 +252,9 @@ func markDisconnected(player *Player) {
 	lobby.Lock.Lock()
 	lobby.setReady(player.ID, false)
 	lobby.setAutoplay(player.ID, true)
+	if lobby.match != nil {
+		lobby.lostConnection(player)
+	}
 	lobby.updateBotVotes()
 	lobby.Lock.Unlock()
 	broadcastLobbyUpdate(lobby)
@@ -250,8 +280,7 @@ func welcomePlayer(player *Player, welcome WelcomeResponse) {
 			welcome.Lobby = &dto
 			welcome.ChatHistory = lobby.shownChat()
 			sendResponse(player, welcome)
-			lobby.setAutoplay(player.ID, false)
-			lobby.sendMatch(player)
+			lobby.welcomeBack(player)
 			lobby.Lock.Unlock()
 
 			broadcastLobbyUpdate(lobby)

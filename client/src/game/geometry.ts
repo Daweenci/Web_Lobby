@@ -12,8 +12,8 @@ const cell = (x: number, y: number): Point => ({ x: (x + 0.5) * CELL, y: (y + 0.
 const QUARTER: [number, number][] = [
   [0, 4], [1, 4], [2, 4], [3, 4], [4, 4], [4, 3], [4, 2], [4, 1], [4, 0], [5, 0],
 ];
-const GOAL: [number, number][] = [[1, 5], [2, 5], [3, 5], [4, 5]];
-const YARD: [number, number][] = [[0.95, 1.75], [2.05, 1.75], [0.95, 2.85], [2.05, 2.85]];
+// Die Zielfelder liegen etwas enger, damit in der Mitte Platz für den Chaos-Stapel bleibt
+const GOAL: [number, number][] = [[1, 5], [1.86, 5], [2.72, 5], [3.58, 5]];
 
 const turn = ([x, y]: [number, number], times: number): [number, number] =>
   times === 0 ? [x, y] : turn([10 - y, x], times - 1);
@@ -31,9 +31,17 @@ const ring = Array.from({ length: 40 }, (_, i) => {
   return cell(x, y);
 });
 const goals = [0, 1, 2, 3].map((arm) => GOAL.map((g) => cell(...turn(g, arm))));
-// Das Haus wird nicht mitgedreht, sonst läge es je nach Ecke anders zum Namen
-const yards = [0, 1, 2, 3].map((arm) => YARD.map(([x, y]) =>
-  cell(arm === 1 || arm === 2 ? x + 7 : x, arm >= 2 ? y + 5.4 : y)));
+// Das Haus sitzt in jeder Ecke gleich weit von beiden Armen weg (an der Brettmitte
+// gespiegelt). Die Reihenfolge der Figuren wird nicht mitgedreht, sonst läge sie je
+// nach Ecke anders zum Namen.
+// Mitte der freien Ecke zwischen Brettrand und Bahnfeldern (Feldrand bei 4 * CELL + 9)
+const YARD_MID = (4 * CELL + 9) / 2;
+const YARD_GAP = 55; // halber Abstand zwischen zwei Hausfeldern
+const yards = [0, 1, 2, 3].map((arm) => {
+  const x = arm === 1 || arm === 2 ? BOARD - YARD_MID : YARD_MID;
+  const y = arm >= 2 ? BOARD - YARD_MID : YARD_MID;
+  return [[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([dx, dy]) => ({ x: x + dx * YARD_GAP, y: y + dy * YARD_GAP }));
+});
 
 export const ringFields = ring;
 export const goalFields = (arm: number) => goals[arm];

@@ -34,6 +34,7 @@ type botTurn struct {
 type botRound struct {
 	turns  []botTurn // in der Reihenfolge, in der sie schreiben
 	extras int
+	note   string // was Gemini sonst noch wissen muss, zum Beispiel ein Wutausbruch
 }
 
 // rollRound erwartet, dass der Aufrufer lobby.Lock hält.
@@ -42,7 +43,8 @@ func rollRound(lobby *Lobby) botRound {
 	closest, closestGap := -1, 0.0
 	anyTalkative := false
 	for i, bot := range lobby.Bots {
-		gap := rand.Float64() - talkChance(bot, lobby.ChatHistory)
+		// Wer sich im Spiel gerade ärgert, redet eher
+		gap := rand.Float64() - talkChance(bot, lobby.botChat()) - angerTalk*lobby.botAnger(bot)
 		if closest < 0 || gap < closestGap {
 			closest, closestGap = i, gap
 		}
@@ -148,6 +150,9 @@ func (round botRound) describe() string {
 			sb.WriteString(". If it answers, it sends two very short messages in a row instead of one")
 		}
 		sb.WriteString("\n")
+	}
+	if round.note != "" {
+		sb.WriteString(round.note + "\n")
 	}
 	switch round.extras {
 	case 0:

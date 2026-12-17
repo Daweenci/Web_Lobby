@@ -20,11 +20,15 @@ type figure struct {
 	pos         int
 	walk        *walk
 	shieldUntil time.Time
+	stopUntil   time.Time // bis dahin darf sie nicht ziehen, ein Schild ändert daran nichts
+	held        bool      // sitzt im Zug oder fliegt im Sturm: steht nirgends und zieht nicht
 }
 
 type walk struct {
-	to    int
-	start time.Time
+	to      int
+	start   time.Time
+	passed  int // so viele Zwischenfelder sind schon geprüft, für die Kartoffel
+	spotted int // im Nebel: bis zu diesem Schritt ist der Stand schon neu geschickt
 }
 
 type card struct {
@@ -38,6 +42,7 @@ type seat struct {
 	Seat
 	figures  [Figures]figure
 	hand     []*card
+	bonus    []*card // aus dem Chaos-Stapel, höchstens zwei
 	draw     []*card
 	discard  []*card
 	refillAt time.Time // leer, solange keine Pause läuft
@@ -63,7 +68,9 @@ type Game struct {
 	seats   []*seat
 	traps   []trap
 	events  []Event
-	winner  int // -1, solange gespielt wird
+	resend  bool // neuer Stand ohne Ereignis, wenn im Nebel jemand in Sicht läuft
+	winner  int  // -1, solange gespielt wird
+	chaos   chaos
 }
 
 // Fehler, die der Spieler zu sehen bekommt
@@ -73,10 +80,12 @@ var (
 	ErrLocked      = errors.New("That card is locked")
 	ErrNotPossible = errors.New("That move is not possible")
 	ErrWalking     = errors.New("One of your figures is still moving")
-	ErrTooLate     = errors.New("Too late, that figure already stopped")
+	ErrStopped     = errors.New("That figure is stopped")
+	ErrNoFigure    = errors.New("That figure is not on the track")
 	ErrNoTarget    = errors.New("That player has no card you could hit")
 	ErrRefilling   = errors.New("Your new cards are already on the way")
 	ErrNoEcho      = errors.New("Play another card first, Echo repeats your last one")
+	ErrFogged      = errors.New("In the fog you can only place it where you can see")
 )
 
 func New(cfg Config, seats []Seat, rng *rand.Rand, now time.Time) *Game {
@@ -173,11 +182,17 @@ func (g *Game) nextDue() (at time.Time, run func()) {
 	}
 	for i, s := range g.seats {
 		for f := range s.figures {
-			if until := s.figures[f].shieldUntil; until.After(g.now) {
-				consider(until, func() { // ohne Ereignis würde der Server keinen neuen Stand schicken
-					g.emit(Event{Type: EventUnshielded, Seat: i, Victim: i, Figure: f})
-				})
-			}
+			// Ohne Ereignis würde der Server keinen neuen Stand schicken. Gelöscht wird der
+			// Termin erst dabei, sonst ginge einer verloren, wenn zwei gleichzeitig ablaufen.
+			fig := &s.figures[f]
+			consider(fig.shieldUntil, func() {
+				fig.shieldUntil = time.Time{}
+				g.emit(Event{Type: EventUnshielded, Seat: i, Victim: i, Figure: f})
+			})
+			consider(fig.stopUntil, func() {
+				fig.stopUntil = time.Time{}
+				g.emit(Event{Type: EventUnstopped, Seat: i, Victim: i, Figure: f})
+			})
 			if w := s.figures[f].walk; w != nil {
 				arrival := w.start.Add(time.Duration(w.to-s.figures[f].pos) * g.cfg.Step)
 				consider(arrival, func() { g.halt(i, f, w.to) })
@@ -189,6 +204,8 @@ func (g *Game) nextDue() (at time.Time, run func()) {
 		})
 		consider(s.thinkAt, func() { g.think(i) })
 	}
+	g.chaosDue(consider)
+	g.fogDue(consider)
 	return at, run
 }
 
@@ -224,7 +241,7 @@ func (g *Game) standing(field int) (seat, fig int, ok bool) {
 	}
 	for i, s := range g.seats {
 		for f := range s.figures {
-			if s.figures[f].walk == nil && g.field(i, s.figures[f].pos) == field {
+			if s.figures[f].walk == nil && !s.figures[f].held && g.field(i, s.figures[f].pos) == field {
 				return i, f, true
 			}
 		}
@@ -239,7 +256,7 @@ func (g *Game) trapAt(field int) int {
 
 func (g *Game) ownAt(seat, pos int) bool {
 	for _, f := range g.seats[seat].figures {
-		if f.walk == nil && f.pos == pos && pos != Home {
+		if f.walk == nil && !f.held && f.pos == pos && pos != Home {
 			return true
 		}
 	}
@@ -247,6 +264,8 @@ func (g *Game) ownAt(seat, pos int) bool {
 }
 
 func (g *Game) shielded(f *figure) bool { return f.shieldUntil.After(g.now) }
+
+func (g *Game) stopped(f *figure) bool { return f.stopUntil.After(g.now) }
 
 // isStart sagt, ob auf dem Feld jemand ins Spiel kommt. Dort sind keine Fallen erlaubt.
 func (g *Game) isStart(field int) bool {
@@ -269,7 +288,7 @@ func (g *Game) target(seat, fig, n int) (to int, ok bool) {
 		}
 		to = 0
 	}
-	return to, f.walk == nil && to < lap+Figures && !g.ownAt(seat, to)
+	return to, f.walk == nil && !f.held && !g.stopped(f) && to < lap+Figures && !g.ownAt(seat, to)
 }
 
 func (g *Game) walking(seat int) int {
@@ -290,17 +309,30 @@ func (g *Game) reached(f *figure) int {
 }
 
 // halt beendet den Lauf einer Figur und klärt, was auf dem Feld passiert.
-func (g *Game) halt(seat, fig, pos int) {
+func (g *Game) halt(seat, fig, pos int) { g.settle(seat, fig, pos, false, true) }
+
+// settle stellt eine Figur auf pos. thrown: sie schlägt niemanden und braucht ein freies
+// Feld, wie nach dem Sprungbrett. walked: sie kommt aus einem gewöhnlichen Lauf.
+func (g *Game) settle(seat, fig, pos int, thrown, walked bool) {
 	f := &g.seats[seat].figures[fig]
 	from := f.pos
+	walkedTo := pos
+	if f.walk != nil {
+		walkedTo = f.walk.to
+	}
 	f.walk = nil
 	f.pos = Home // zählt beim Suchen nicht mit
 	reached := pos
-	thrown := false // vom Sprungbrett geschleudert
 	for {
-		pos = g.freeSpot(seat, pos, thrown)
+		pos = g.freeSpot(seat, fig, pos, thrown)
 		i := g.trapAt(g.field(seat, pos))
-		if i < 0 || g.shielded(f) {
+		if i < 0 {
+			break
+		}
+		if g.shielded(f) {
+			// Die Falle schnappt zu, aber am Schild zerbricht sie
+			g.emit(Event{Type: EventTrapBroken, Seat: g.traps[i].owner, Victim: seat, Figure: fig, From: pos, To: pos})
+			g.traps = slices.Delete(g.traps, i, i+1)
 			break
 		}
 		back := max(pos-g.cfg.TrapBack, 0)
@@ -311,6 +343,7 @@ func (g *Game) halt(seat, fig, pos int) {
 	f.pos = pos
 	if pos == Home {
 		g.emit(Event{Type: EventSentHome, Seat: seat, Victim: seat, Figure: fig, From: reached, To: Home})
+		g.lost(spot{seat, fig}, nil)
 		return
 	}
 	g.emit(Event{Type: EventLanded, Seat: seat, Victim: seat, Figure: fig, From: from, To: pos})
@@ -319,17 +352,20 @@ func (g *Game) halt(seat, fig, pos int) {
 		if g.goals(seat) == Figures {
 			g.winner = seat
 			g.emit(Event{Type: EventWin, Seat: seat})
+			return
 		}
+		g.checkArrival()
 	}
+	g.landedChaos(spot{seat, fig}, walked && pos == walkedTo && reached == walkedTo)
 }
 
 // freeSpot geht von pos so lange zurück, bis die Figur stehen bleiben kann. Ein
-// ungeschützter Gegner wird geschlagen. Wer geschleudert wird oder an einem Schild
-// oder einer eigenen Figur abprallt, schlägt niemanden mehr und braucht ein freies Feld.
-func (g *Game) freeSpot(seat, pos int, thrown bool) int {
+// ungeschützter Gegner wird geschlagen. Steht dort eine eigene Figur, rückt sie ein
+// Feld zurück und darf dort noch schlagen. Wer geschleudert wird oder an einem Schild
+// abprallt, schlägt niemanden mehr und braucht ein freies Feld.
+func (g *Game) freeSpot(seat, fig, pos int, thrown bool) int {
 	for ; pos >= 0; pos-- {
 		if g.ownAt(seat, pos) {
-			thrown = true
 			continue
 		}
 		other, victim, ok := g.standing(g.field(seat, pos))
@@ -348,6 +384,7 @@ func (g *Game) freeSpot(seat, pos int, thrown bool) int {
 		g.emit(Event{Type: EventCaptured, Seat: seat, Victim: other, Figure: victim, From: hit.pos, To: Home})
 		*hit = figure{pos: Home}
 		g.seats[seat].captures++
+		g.lost(spot{other, victim}, &spot{seat, fig})
 		return pos
 	}
 	return Home

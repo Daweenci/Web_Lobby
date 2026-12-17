@@ -129,13 +129,18 @@ func shareAPIKeyHandler(player *Player, msg ShareAPIKeyRequest) {
 
 	lobby.Lock.Lock()
 	isAdmin := lobby.AdminID == player.ID
-	if isAdmin {
+	frozen := lobby.match != nil
+	if isAdmin && !frozen {
 		lobby.ShareAdminKey = msg.Enabled
 	}
 	lobby.Lock.Unlock()
 
 	if !isAdmin {
 		sendErrorToPlayer(player, "Only the lobby admin can change this")
+		return
+	}
+	if frozen {
+		sendErrorToPlayer(player, frozenMessage)
 		return
 	}
 	saveLobby(lobby)

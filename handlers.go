@@ -41,6 +41,8 @@ func joinLobbyHandler(msg JoinLobbyRequest) {
 	lobby.Lock.RUnlock()
 	passwordOK := passwordHash == "" || invited || verifyPassword(passwordHash, msg.Password)
 
+	stopWatching(player)
+
 	// Erst alles prüfen und beitreten, danach die alte Lobby verlassen.
 	// Ein fehlgeschlagener Beitritt ändert so nichts an der aktuellen Lobby.
 	lobby.Lock.Lock()
@@ -78,11 +80,10 @@ func joinLobbyHandler(msg JoinLobbyRequest) {
 		Lobby:        lobbyResponse,
 		ChatHistory:  chatHistory,
 	})
-	// Wer mitten im Spiel dazukommt, schaut zu. Wer schon dabei war, bekommt seinen Platz zurück
+	// Wer mitten im Spiel dazukommt, schaut zu, auch wer vorher schon mitgespielt hat
 	lobby.Lock.Lock()
 	if lobby.hasPlayer(player.ID) {
-		lobby.setAutoplay(player.ID, false)
-		lobby.sendMatch(player)
+		lobby.joinedDuringMatch(player)
 	}
 	lobby.Lock.Unlock()
 	broadcastLobbyUpdate(lobby)
@@ -138,6 +139,7 @@ func createLobbyHandler(msg CreateLobbyRequest) {
 		Players:      []*Player{player},
 		AdminID:      player.ID,
 		Game:         games[0].ID,
+		BotsLocked:   true,
 	}
 	newLobbyResponse := newLobby.toDTO()
 
@@ -368,31 +370,39 @@ func sendLobbyChatMessageHandler(msg SendLobbyChatMessageRequest) {
 		return
 	}
 
-	lobby.Lock.RLock()
-	inLobby := lobby.hasPlayer(player.ID)
-	lobby.Lock.RUnlock()
-	if !inLobby {
-		sendErrorToPlayer(player, "You are not in this lobby")
-		return
-	}
-
 	chatMsg := LobbyChatMessage{
 		SenderID:   player.ID,
 		SenderName: player.Name,
 		IsBot:      false,
 		Content:    msg.Content,
+		InGame:     msg.InGame,
 	}
 	lobby.Lock.Lock()
+	if !lobby.hasPlayer(player.ID) {
+		lobby.Lock.Unlock()
+		sendErrorToPlayer(player, "You are not in this lobby")
+		return
+	}
+	// In den Spiel-Chat schreibt nur, wer das Spiel gerade sieht. Das Spiel kann
+	// auch gerade zu Ende gegangen sein
+	if msg.InGame && (lobby.match == nil || lobby.match.away[player.ID]) {
+		lobby.Lock.Unlock()
+		return
+	}
 	lobby.addChatMessage(chatMsg)
-	hasBots := len(lobby.Bots) > 0
+	// Während eines Spiels antworten die Bots nur im Spiel-Chat
+	botsAnswer := len(lobby.Bots) > 0 && msg.InGame == (lobby.match != nil)
 	lobby.Lock.Unlock()
 
-	// Broadcast to all players in lobby
-	broadcastLobbyChatMessage(lobby, chatMsg)
+	if msg.InGame {
+		broadcastGameChat(lobby, chatMsg)
+	} else {
+		broadcastLobbyChatMessage(lobby, chatMsg)
+	}
 
 	stopTyping(player.ID, lobby)
 
-	if !hasBots {
+	if !botsAnswer {
 		return
 	}
 	if _, apiKey := botKeyFor(lobby, player.ID); apiKey == "" {
@@ -423,7 +433,7 @@ func typingHandler(msg TypingRequest) {
 		return
 	}
 
-	broadcastTyping(lobby, msg.PlayerID, player.Name, true)
+	broadcastTyping(lobby, msg.PlayerID, player.Name, true, msg.InGame)
 
 	typingTimersLock.Lock()
 	if timer, exists := typingTimers[msg.PlayerID]; exists {
@@ -452,7 +462,7 @@ func stopTyping(playerID string, lobby *Lobby) {
 	typingTimersLock.Unlock()
 
 	// Auch senden, wenn der Spieler schon weg ist, sonst bleibt die Anzeige stehen
-	broadcastTyping(lobby, playerID, "", false)
+	broadcastTyping(lobby, playerID, "", false, false)
 }
 
 func addBotToLobbyHandler(msg AddBotToLobbyRequest) {
@@ -462,11 +472,16 @@ func addBotToLobbyHandler(msg AddBotToLobbyRequest) {
 		return
 	}
 
-	addBot(lobby, pickArchetype(lobby).vary())
+	addBot(lobby, msg.PlayerID, pickArchetype(lobby).vary())
 }
 
-func addBot(lobby *Lobby, personality BotPersonality) {
+func addBot(lobby *Lobby, playerID string, personality BotPersonality) {
 	lobby.Lock.Lock()
+	if failure := lobby.botChangeFailure(playerID); failure != "" {
+		lobby.Lock.Unlock()
+		sendErrorToID(playerID, failure)
+		return
+	}
 	if lobby.Closed || lobby.isFull() {
 		lobby.Lock.Unlock()
 		broadcastBotCreationFailed(lobby, "Lobby is full")
@@ -494,6 +509,11 @@ func removeBotFromLobbyHandler(msg RemoveBotFromLobbyRequest) {
 	}
 
 	lobby.Lock.Lock()
+	if failure := lobby.botChangeFailure(msg.PlayerID); failure != "" {
+		lobby.Lock.Unlock()
+		sendErrorToID(msg.PlayerID, failure)
+		return
+	}
 	i := slices.IndexFunc(lobby.Bots, func(b *Bot) bool { return b.ID == msg.BotID })
 	if i < 0 {
 		lobby.Lock.Unlock()
@@ -598,7 +618,7 @@ func createCustomBotHandler(msg CreateCustomBotRequest) {
 		return
 	}
 
-	addBot(lobby, BotPersonality{
+	addBot(lobby, msg.PlayerID, BotPersonality{
 		ArchetypeID: msg.ArchetypeID,
 
 		EnergyLevel: msg.EnergyLevel,

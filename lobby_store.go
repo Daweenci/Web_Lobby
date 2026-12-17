@@ -24,7 +24,9 @@ type savedLobby struct {
 	Bots          []savedBot
 	AdminID       string
 	ShareAdminKey bool
+	BotsLocked    bool
 	Game          string
+	Memories      []RoundMemory
 }
 
 type savedBot struct {
@@ -154,7 +156,9 @@ func (lobby *Lobby) toSaved() savedLobby {
 		PasswordHash:  lobby.PasswordHash,
 		AdminID:       lobby.AdminID,
 		ShareAdminKey: lobby.ShareAdminKey,
+		BotsLocked:    lobby.BotsLocked,
 		Game:          lobby.Game,
+		Memories:      lobby.Memories,
 	}
 	for _, p := range lobby.Players {
 		saved.Players = append(saved.Players, p.toDTO())
@@ -238,8 +242,10 @@ func restoreLobby(s savedLobby, chat []LobbyChatMessage) {
 		PasswordHash:  s.PasswordHash,
 		AdminID:       s.AdminID,
 		ShareAdminKey: s.ShareAdminKey,
+		BotsLocked:    s.BotsLocked,
 		Game:          gameOrDefault(s.Game), // ältere Lobbys kennen noch keine Auswahl
 		ChatHistory:   chat,
+		Memories:      s.Memories,
 	}
 	for _, p := range s.Players {
 		lobby.Players = append(lobby.Players, newDisconnectedPlayer(p))

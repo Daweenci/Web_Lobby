@@ -27,8 +27,6 @@ const (
 	typingRefresh    = 2 * time.Second
 	maxReadingTime   = 3500 * time.Millisecond
 	maxFirstDelay    = 4 * time.Second // auf die erste Antwort soll niemand lange warten
-	hesitateChance   = 0.12            // kurz aufhören zu tippen und dann weiterschreiben
-	minHesitateText  = 25              // Bytes, bei kurzen Texten wirkt das komisch
 	maxBotTypingTime = 8 * time.Second
 )
 
@@ -61,7 +59,7 @@ func (lobby *Lobby) direct() {
 		unsent = lobby.perform(lines, round, seq, started)
 
 		lobby.Lock.Lock()
-		if lobby.Closed || len(lobby.Bots) == 0 || lobby.wantedSeq <= seq {
+		if lobby.Closed || len(lobby.Bots) == 0 || lobby.wantedSeq <= seq && lobby.outburst == nil {
 			lobby.directing = false
 			lobby.Lock.Unlock()
 			return
@@ -100,10 +98,19 @@ func (lobby *Lobby) plan(unsent []scriptLine) (lines []scriptLine, round botRoun
 		lobby.Lock.Unlock()
 		return nil, round, seq
 	}
-	newMessages := min(seq-lobby.plannedSeq, len(lobby.ChatHistory))
+	newMessages := min(seq-lobby.plannedSeq, len(lobby.botChat()))
 	lobby.plannedSeq = seq
+	if lobby.botRoom != lobby.match {
+		lobby.botRoom = lobby.match // ins Spiel oder zurück in die Lobby
+		unsent = nil
+	}
 	unsent = slices.DeleteFunc(unsent, func(line scriptLine) bool { return !slices.Contains(lobby.Bots, line.bot) })
 	round = rollRound(lobby)
+	o := lobby.outburst
+	lobby.outburst = nil
+	if o != nil {
+		round.burstOut(*o, newMessages == 0)
+	}
 	request := newScriptRequest(lobby, round, newMessages, unsent)
 	senders := lobby.sendersOfLast(newMessages)
 	lobby.Lock.Unlock()
@@ -115,6 +122,9 @@ func (lobby *Lobby) plan(unsent []scriptLine) (lines []scriptLine, round botRoun
 		if keyOwnerID, apiKey = botKeyFor(lobby, sender); apiKey != "" {
 			break
 		}
+	}
+	if apiKey == "" && o != nil {
+		keyOwnerID, apiKey = botKeyFor(lobby, o.payerID)
 	}
 	if apiKey == "" {
 		return nil, round, seq
@@ -149,7 +159,8 @@ func isTemporary(err error) bool {
 // Erwartet, dass der Aufrufer lobby.Lock hält.
 func (lobby *Lobby) sendersOfLast(n int) []string {
 	var senders []string
-	for _, msg := range slices.Backward(lobby.ChatHistory[len(lobby.ChatHistory)-n:]) {
+	chat := lobby.botChat()
+	for _, msg := range slices.Backward(chat[len(chat)-n:]) {
 		if !msg.IsBot && !slices.Contains(senders, msg.SenderID) {
 			senders = append(senders, msg.SenderID)
 		}
@@ -173,9 +184,10 @@ func (lobby *Lobby) perform(lines []scriptLine, round botRound, seq int, started
 		lobby.interrupt = interrupt
 	}
 	question := ""
-	if n := len(lobby.ChatHistory); n > 0 {
-		question = lobby.ChatHistory[n-1].Content
+	if chat := lobby.botChat(); len(chat) > 0 {
+		question = chat[len(chat)-1].Content
 	}
+	inGame := lobby.botRoom != nil
 	lobby.Lock.Unlock()
 
 	// Antwortet als Erster jemand, der spät hinschaut, rücken alle entsprechend vor
@@ -227,7 +239,7 @@ func (lobby *Lobby) perform(lines []scriptLine, round botRound, seq int, started
 			if i == 0 {
 				stop = nil
 			}
-			sent[i] = line.bot.write(lobby, line.text, pause, stop)
+			sent[i] = line.bot.write(lobby, line.text, inGame, pause, stop)
 		}()
 	}
 	wg.Wait()
@@ -248,20 +260,17 @@ func (lobby *Lobby) perform(lines []scriptLine, round botRound, seq int, started
 
 // write liest, tippt und schickt eine Nachricht ab. Wird stop geschlossen, bevor der
 // Bot die Hälfte getippt hat, hört er auf.
-func (bot *Bot) write(lobby *Lobby, text string, pause time.Duration, stop <-chan struct{}) bool {
+// inGame: im Spiel-Chat. Ist das Spiel inzwischen vorbei oder hat eines begonnen,
+// passt die Nachricht nicht mehr.
+func (bot *Bot) write(lobby *Lobby, text string, inGame bool, pause time.Duration, stop <-chan struct{}) bool {
 	if !bot.wait(pause, stop) {
 		return false
 	}
-	hideTyping := bot.showTyping(lobby)
+	hideTyping := bot.showTyping(lobby, inGame)
 	typing := bot.typingTime(text)
 	if !bot.wait(typing/2, stop) {
 		hideTyping()
 		return false
-	}
-	if len(text) >= minHesitateText && rand.Float64() < hesitateChance {
-		hideTyping()
-		bot.wait(between(800*time.Millisecond, 2500*time.Millisecond), nil)
-		hideTyping = bot.showTyping(lobby)
 	}
 	finished := bot.wait(typing/2, nil)
 	hideTyping()
@@ -271,16 +280,20 @@ func (bot *Bot) write(lobby *Lobby, text string, pause time.Duration, stop <-cha
 
 	// Prüfen und Anhängen unter demselben Lock, damit ein gerade entfernter
 	// Bot nichts mehr schreibt
-	msg := LobbyChatMessage{SenderID: bot.ID, SenderName: bot.Name, IsBot: true, Content: text}
+	msg := LobbyChatMessage{SenderID: bot.ID, SenderName: bot.Name, IsBot: true, Content: text, InGame: inGame}
 	lobby.Lock.Lock()
-	if lobby.Closed || !slices.Contains(lobby.Bots, bot) {
+	if lobby.Closed || !slices.Contains(lobby.Bots, bot) || lobby.match != lobby.botRoom {
 		lobby.Lock.Unlock()
 		return false
 	}
 	lobby.addChatMessage(msg)
 	lobby.Lock.Unlock()
 
-	broadcastLobbyChatMessage(lobby, msg)
+	if inGame {
+		broadcastGameChat(lobby, msg)
+	} else {
+		broadcastLobbyChatMessage(lobby, msg)
+	}
 	return true
 }
 
@@ -302,12 +315,12 @@ func jitter(d time.Duration) time.Duration {
 }
 
 // showTyping zeigt die Tipp-Anzeige, bis die zurückgegebene Funktion sie beendet.
-func (bot *Bot) showTyping(lobby *Lobby) (hide func()) {
+func (bot *Bot) showTyping(lobby *Lobby, inGame bool) (hide func()) {
 	stop, stopped := make(chan struct{}), make(chan struct{})
 	go func() {
 		defer close(stopped)
 		for {
-			broadcastTyping(lobby, bot.ID, bot.Name, true)
+			broadcastTyping(lobby, bot.ID, bot.Name, true, inGame)
 			select {
 			case <-stop:
 				return
@@ -318,6 +331,6 @@ func (bot *Bot) showTyping(lobby *Lobby) (hide func()) {
 	return func() {
 		close(stop)
 		<-stopped
-		broadcastTyping(lobby, bot.ID, bot.Name, false)
+		broadcastTyping(lobby, bot.ID, bot.Name, false, inGame)
 	}
 }
