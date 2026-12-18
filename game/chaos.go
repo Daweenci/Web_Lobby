@@ -38,7 +38,7 @@ const (
 	chaosArrival = 1400 * time.Millisecond // die Karten fliegen auf den Stapel, danach liegt er
 	chaosFirst   = 3 * time.Second         // die erste Karte kommt kurz nach der Landung
 	chaosGap     = 10 * time.Second
-	chaosReveal  = 2650 * time.Millisecond // Karte fliegt vom Stapel, dreht sich um, kurz lesen, ab in die Leiste
+	chaosReveal  = 3200 * time.Millisecond // Spiel steht: Karte fliegt vom Stapel, wird groß gezeigt, ab in die Leiste
 
 	nukeTime      = 10 * time.Second
 	nukeAfter     = 2 * time.Second
@@ -228,9 +228,12 @@ func (g *Game) drawChaos() {
 	c.nextAt, c.gapFrom = time.Time{}, time.Time{}
 	c.shown, c.showAt = kind, g.now
 	g.emit(Event{Type: EventChaosDraw, Card: kind})
-	c.after(g.now, chaosReveal, func() {
+	// Solange die Karte groß gezeigt wird, steht das Spiel. Danach beginnt sie sofort.
+	g.freezeFor(chaosReveal, func() {
 		c.shown = ""
 		g.beginChaos(kind)
+		// Ohne Ereignis ginge der neue Stand erst mit dem nächsten Zug hinaus
+		g.emit(Event{Type: EventChaosStart, Card: kind})
 	})
 }
 

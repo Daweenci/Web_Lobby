@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { gameDate } from '@/game/gameStore';
 import { type Point } from '@/game/geometry';
 import type { GameView } from '@/game/types';
 import { pointOfField, type Fx } from '../store';
@@ -84,7 +85,7 @@ export function Chest({ chest, view }: { chest: NonNullable<Fx['chest']>; view: 
   const open = !!chest.opened;
   const clip = `chaos-ground-${chest.field}`;
   // Wer später dazukommt (oder neu lädt), sieht die Truhe ohne Vergraben einfach liegen
-  const [settled] = useState(() => Date.now() > chest.until);
+  const [settled] = useState(() => gameDate() > chest.until);
   return (
     <g transform={`translate(${p.x} ${p.y})`} className={settled ? 'chaos-chest-settled' : undefined}>
       <defs>

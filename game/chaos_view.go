@@ -107,8 +107,8 @@ func (g *Game) chaosView(you int) *ChaosView {
 		return nil
 	}
 	v := &ChaosView{
-		Stage: "ready", ArriveAt: millis(c.arriveAt), Pile: len(c.pile), GapFrom: millis(c.gapFrom), NextAt: millis(c.nextAt),
-		Shown: c.shown, ShowAt: millis(c.showAt), Active: c.active, Until: millis(c.until), Total: c.total.Milliseconds(),
+		Stage: "ready", ArriveAt: g.millis(c.arriveAt), Pile: len(c.pile), GapFrom: g.millis(c.gapFrom), NextAt: g.millis(c.nextAt),
+		Shown: c.shown, ShowAt: g.millis(c.showAt), Active: c.active, Until: g.millis(c.until), Total: c.total.Milliseconds(),
 		Quickdraw: c.quick, Drops: []DropView{}, Bombs: []BombView{}, Golds: []GoldView{}, Riding: []SpotView{},
 	}
 	if !c.arrived {
@@ -117,7 +117,7 @@ func (g *Game) chaosView(you int) *ChaosView {
 		v.Stage = "arriving"
 	}
 	if !c.nukeAt.IsZero() {
-		v.Nuke = &NukeView{Half: c.nukeHalf, Until: millis(c.nukeAt), Total: nukeTime.Milliseconds(), Boom: c.nukeBoom}
+		v.Nuke = &NukeView{Half: c.nukeHalf, Until: g.millis(c.nukeAt), Total: nukeTime.Milliseconds(), Boom: c.nukeBoom}
 	}
 	if c.fog {
 		v.Fog = "on"
@@ -126,7 +126,7 @@ func (g *Game) chaosView(you int) *ChaosView {
 		}
 	}
 	if t := c.train; t != nil {
-		tv := &TrainView{Stations: t.stations, Leg: t.leg, State: t.state, Since: millis(t.since), Ms: t.ms.Milliseconds(), Riders: []SpotView{}, Used: t.used}
+		tv := &TrainView{Stations: t.stations, Leg: t.leg, State: t.state, Since: g.millis(t.since), Ms: t.ms.Milliseconds(), Riders: []SpotView{}, Used: t.used}
 		if tv.Used == nil {
 			tv.Used = []int{}
 		}
@@ -137,31 +137,31 @@ func (g *Game) chaosView(you int) *ChaosView {
 		v.Train = tv
 	}
 	for _, d := range c.drops {
-		v.Drops = append(v.Drops, DropView{ID: d.id, Field: d.field, At: millis(d.at), Ms: rainShadow.Milliseconds()})
+		v.Drops = append(v.Drops, DropView{ID: d.id, Field: d.field, At: g.millis(d.at), Ms: rainShadow.Milliseconds()})
 	}
 	if t := c.tornado; t != nil {
-		tv := &TornadoView{Phase: t.phase, Since: millis(t.since), Ms: t.ms.Milliseconds(), Targets: []TornadoThing{}}
+		tv := &TornadoView{Phase: t.phase, Since: g.millis(t.since), Ms: t.ms.Milliseconds(), Targets: []TornadoThing{}}
 		for _, x := range t.targets {
 			tv.Targets = append(tv.Targets, TornadoThing{Seat: x.owner, Figure: x.fig, From: x.from, To: x.to})
 		}
 		v.Tornado = tv
 	}
 	if ch := c.chest; ch != nil {
-		v.Chest = &ChestView{Field: ch.seat, Until: millis(ch.until), Total: ch.total.Milliseconds(), Opened: c.chestOff}
+		v.Chest = &ChestView{Field: ch.seat, Until: g.millis(ch.until), Total: ch.total.Milliseconds(), Opened: c.chestOff}
 	}
 	holderView := func(h *holder) *HolderView {
 		if h == nil {
 			return nil
 		}
-		return &HolderView{Seat: h.seat, Figure: h.fig, Until: millis(h.until), Total: h.total.Milliseconds(), Hop: h.hop}
+		return &HolderView{Seat: h.seat, Figure: h.fig, Until: g.millis(h.until), Total: h.total.Milliseconds(), Hop: h.hop}
 	}
 	v.Crown, v.Potato = holderView(c.crown), holderView(c.potato)
 	for _, b := range c.bombs {
-		v.Bombs = append(v.Bombs, BombView{ID: b.id, Field: b.field, Until: millis(b.at), Total: miniBombFuse.Milliseconds()})
+		v.Bombs = append(v.Bombs, BombView{ID: b.id, Field: b.field, Until: g.millis(b.at), Total: miniBombFuse.Milliseconds()})
 	}
 	for _, gd := range c.golds {
 		if gd.until.After(g.now) {
-			v.Golds = append(v.Golds, GoldView{ID: gd.id, Seat: gd.seat, Figure: gd.fig, Until: millis(gd.until), Total: gd.total.Milliseconds()})
+			v.Golds = append(v.Golds, GoldView{ID: gd.id, Seat: gd.seat, Figure: gd.fig, Until: g.millis(gd.until), Total: gd.total.Milliseconds()})
 		}
 	}
 	if you >= 0 && g.fogged() {

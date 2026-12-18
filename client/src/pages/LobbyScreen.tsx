@@ -13,6 +13,8 @@ import { cn } from '@/lib/utils';
 import { useStore, type Store } from '@/store';
 import { useShallow } from 'zustand/react/shallow';
 import { CustomBotModal } from '@/components/CustomBotModal';
+import { SKILL_HINT, skillName } from '@/components/skills';
+import { Trophy } from 'lucide-react';
 import { LobbyChat } from '@/components/LobbyChat';
 import { LobbyForm } from '@/components/LobbyForm';
 import { StartCountdown } from '@/components/StartCountdown';
@@ -237,9 +239,11 @@ const rowButton = 'rounded-md p-1 text-muted-foreground transition hover:bg-acce
 
 // Die Regler des Bots, nur zum Ansehen. Was sie bedeuten, steht beim Drüberfahren.
 function BotStats({ bot }: { bot: BotInfo }) {
+  // Die Spielstärke steht vorn, wie die anderen Werte fest seit dem Erstellen
+  const stats = [{ key: 'skill' as const, label: `Skill · ${skillName(bot.skill)}`, icon: Trophy, hint: SKILL_HINT }, ...LEVELS];
   return (
     <div className="relative mt-1 flex gap-3 text-xs text-muted-foreground">
-      {LEVELS.map(({ key, label, icon: Icon, hint }) => (
+      {stats.map(({ key, label, icon: Icon, hint }) => (
         <span key={key} tabIndex={0} className="group/stat flex cursor-default items-center gap-1 rounded outline-none focus-visible:ring-2 focus-visible:ring-ring">
           <Icon className="size-3.5" aria-label={label} />
           <span className="w-2 font-semibold tabular-nums text-foreground">{bot[key]}</span>

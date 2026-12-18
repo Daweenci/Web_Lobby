@@ -9,7 +9,7 @@ export type EventKind = 'nuke' | 'fog' | 'train' | 'trapRain' | 'tornado' | 'che
 export type BonusKind = 'goldenJoker' | 'superShield' | 'miniBomb' | 'swap' | 'bigStop';
 export type ChaosKind = EventKind | BonusKind;
 
-export type FigureView = { pos: number; to: number; walkAt: number; shieldUntil: number; stopUntil: number; hidden?: boolean }; // hidden: im Nebel
+export type FigureView = { pos: number; to: number; walkAt: number; shieldUntil: number; shieldMs?: number; stopUntil: number; hidden?: boolean }; // hidden: im Nebel
 
 export type SeatView = {
   id: string;
@@ -44,6 +44,7 @@ export type GameView = {
   ranking: number[];
   bonus: { id: number; kind: BonusKind }[]; // eigene Bonuskarten
   chaos: ChaosView | null; // null, bis der Chaos-Stapel kommt
+  freeze?: { at: number; until: number }; // nur solange das Spiel steht, Server-Zeit
 };
 
 // Chaos-Stapel, siehe game/chaos.go
@@ -77,7 +78,7 @@ export type ChaosView = {
 
 export type GameEvent = {
   type: 'played' | 'landed' | 'captured' | 'blocked' | 'trapped' | 'trapBroken' | 'unstopped' | 'sentHome' | 'goal' | 'refill' | 'newHand' | 'unshielded' | 'win'
-    | 'chaosArrive' | 'chaosDraw' | 'chaosEnd' | 'chaosFizzle' | 'blown' | 'nukeBoom' | 'boom' | 'poof' | 'boarded' | 'trainMoves' | 'tornado'
+    | 'chaosArrive' | 'chaosDraw' | 'chaosStart' | 'chaosEnd' | 'chaosFizzle' | 'blown' | 'nukeBoom' | 'boom' | 'poof' | 'boarded' | 'trainMoves' | 'tornado'
     | 'chestOpened' | 'bonus' | 'crownStolen' | 'crownLost' | 'potatoPassed' | 'potatoLost' | 'swapped';
   seat: number;
   victim: number;

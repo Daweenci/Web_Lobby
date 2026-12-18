@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { SEAT_COLORS } from './colors';
-import { serverNow } from './gameStore';
+import { gameNow } from './gameStore';
 import { pointOf } from './geometry';
 import { threatsOf } from './rules';
 import type { GameView } from './types';
@@ -12,7 +12,7 @@ type WayProps = { view: GameView; seat: number; figure: number };
 export function Way({ view, seat, figure }: WayProps) {
   const { pos, to, walkAt } = view.seats[seat].figures[figure];
   // Einmal gemessen, sonst verschiebt jeder neue Stand die laufenden Animationen
-  const [elapsed] = useState(() => serverNow() - walkAt);
+  const [elapsed] = useState(() => gameNow() - walkAt);
   const points = Array.from({ length: to - pos + 1 }, (_, i) => pointOf(view, seat, figure, pos + i));
   const end = points[points.length - 1];
   const hits = threatsOf(view).some((t) => t.by === seat); // dann steht dort schon das Fadenkreuz

@@ -13,6 +13,7 @@ export type Bot = {
   tilt: number;
   chaos: number;
   humor: number;
+  skill: number; // Spielstärke 1 bis 5
 };
 
 export type CustomBotConfig = {
@@ -25,10 +26,11 @@ export type CustomBotConfig = {
   usesGamingSlang: boolean;
   usesMemes: boolean;
   asksQuestions: boolean;
+  skill: number; // Spielstärke 1 bis 5
 };
 
 // Vorlage für eigene Bots, kommt vom Server
-export type BotPreset = Omit<CustomBotConfig, 'archetypeId'> & {
+export type BotPreset = Omit<CustomBotConfig, 'archetypeId' | 'skill'> & {
   id: string;
   name: string;
   summary: string;

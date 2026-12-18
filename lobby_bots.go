@@ -2,6 +2,7 @@ package main
 
 import (
 	"log"
+	"math/rand"
 	"slices"
 )
 
@@ -19,7 +20,18 @@ func addBotToLobbyHandler(player *Player, msg AddBotToLobbyRequest) {
 		return
 	}
 
-	addBot(lobby, player.ID, pickArchetype(lobby).vary())
+	// Wie zufällige Leute: eine Vorlage, die noch nicht in der Lobby ist, und irgendeine Spielstärke
+	personality := pickArchetype(lobby).vary()
+	personality.Skill = 1 + rand.Intn(5)
+	addBot(lobby, player.ID, personality)
+}
+
+// clampSkill: Spielstärke 1 bis 5, alles andere (auch alte Stände ohne) wird 3
+func clampSkill(skill int) int {
+	if skill < 1 || skill > 5 {
+		return 3
+	}
+	return skill
 }
 
 func addBot(lobby *Lobby, playerID string, personality BotPersonality) {
@@ -103,5 +115,7 @@ func createCustomBotHandler(player *Player, msg CreateCustomBotRequest) {
 		UsesGamingSlang: msg.UsesGamingSlang,
 		UsesMemes:       msg.UsesMemes,
 		AsksQuestions:   msg.AsksQuestions,
+
+		Skill: clampSkill(msg.Skill),
 	})
 }

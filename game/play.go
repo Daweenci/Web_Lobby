@@ -25,6 +25,9 @@ func (g *Game) play(seat int, m Move) error {
 	if g.Over() || g.now.Before(g.startAt) {
 		return ErrNotRunning
 	}
+	if g.freeze != nil {
+		return ErrFrozen
+	}
 	i := slices.IndexFunc(s.hand, func(c *card) bool { return c.id == m.Card })
 	if i < 0 {
 		return g.playBonusCard(seat, m)
@@ -82,7 +85,7 @@ func (g *Game) play(seat int, m Move) error {
 			return ErrNotPossible
 		}
 		played.Victim = seat
-		effect = func() { f.shieldUntil = g.now.Add(g.cfg.Shield) }
+		effect = func() { f.shieldUntil, f.shieldFor = g.now.Add(g.cfg.Shield), g.cfg.Shield }
 	case Trap:
 		if m.Field < 0 || m.Field >= lap {
 			return ErrNotPossible
@@ -124,6 +127,9 @@ func (g *Game) play(seat int, m Move) error {
 		}
 		if n < 1 || n > 6 {
 			return ErrNotPossible
+		}
+		if g.storm() {
+			return ErrStorm
 		}
 		if g.walking(seat) >= g.cfg.MaxWalking {
 			return ErrWalking
@@ -191,6 +197,9 @@ func (g *Game) newHand(seat int) error {
 	s := g.seats[seat]
 	if g.Over() || g.now.Before(g.startAt) {
 		return ErrNotRunning
+	}
+	if g.freeze != nil {
+		return ErrFrozen
 	}
 	if !s.refillAt.IsZero() {
 		return ErrRefilling

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { gameDate } from '@/game/gameStore';
 import { ChaosArt } from '../ChaosCard';
 
 // Krone und Gold
@@ -21,9 +22,9 @@ export function Crown() {
 // Schildring, beim Golden Joker sieht man das Laufen. Er geht selbst weg, auch wenn
 // der Server gerade nichts Neues schickt.
 export function GoldAura({ until }: { until: number }) {
-  const [over, setOver] = useState(() => Date.now() >= until);
+  const [over, setOver] = useState(() => gameDate() >= until);
   useEffect(() => {
-    const timer = window.setTimeout(() => setOver(true), Math.max(0, until - Date.now()));
+    const timer = window.setTimeout(() => setOver(true), Math.max(0, until - gameDate()));
     return () => clearTimeout(timer);
   }, [until]);
   if (over) return null;

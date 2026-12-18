@@ -7,6 +7,9 @@ import { Modal } from '@/components/ui/modal';
 import { useStore } from '@/store';
 import type { BotPreset, CustomBotConfig } from '@/structs';
 import { LEVELS } from './botLevels';
+import { LevelBar } from './LevelBar';
+import { SKILL_HINT, SKILLS, skillName } from './skills';
+import { Trophy } from 'lucide-react';
 
 type TraitKey = 'usesEmojis' | 'usesGamingSlang' | 'usesMemes' | 'asksQuestions';
 
@@ -17,8 +20,11 @@ const TRAITS: { key: TraitKey; label: string; hint: string }[] = [
   { key: 'asksQuestions', label: 'Asks questions', hint: 'Asks back to keep the chat going.' },
 ];
 
-const toConfig = ({ id, energy, tilt, chaos, humor, usesEmojis, usesGamingSlang, usesMemes, asksQuestions }: BotPreset): CustomBotConfig =>
-  ({ archetypeId: id, energy, tilt, chaos, humor, usesEmojis, usesGamingSlang, usesMemes, asksQuestions });
+// Die Spielstärke gehört nicht zur Vorlage und bleibt beim Wechsel der Vorlage, wie sie ist
+const toConfig = ({ id, energy, tilt, chaos, humor, usesEmojis, usesGamingSlang, usesMemes, asksQuestions }: BotPreset, skill = 3): CustomBotConfig =>
+  ({ archetypeId: id, energy, tilt, chaos, humor, usesEmojis, usesGamingSlang, usesMemes, asksQuestions, skill });
+
+const row = 'grid grid-cols-[1.25rem_4rem_1fr_4.5rem] items-center gap-2 text-sm';
 
 type CustomBotModalProps = {
   onClose: () => void;
@@ -31,7 +37,7 @@ export function CustomBotModal({ onClose, onCreate }: CustomBotModalProps) {
   const id = useId();
 
   const preset = presets.find((p) => p.id === config.archetypeId) ?? presets[0];
-  const presetConfig = toConfig(preset);
+  const presetConfig = toConfig(preset, config.skill);
   const changed = [...LEVELS, ...TRAITS].some(({ key }) => config[key] !== presetConfig[key]);
 
   return (
@@ -49,7 +55,7 @@ export function CustomBotModal({ onClose, onCreate }: CustomBotModalProps) {
           <select
             id={`${id}-preset`}
             value={config.archetypeId}
-            onChange={(e) => setConfig(toConfig(presets.find((p) => p.id === e.target.value)!))}
+            onChange={(e) => setConfig(toConfig(presets.find((p) => p.id === e.target.value)!, config.skill))}
             className="h-9 w-full rounded-md bg-input px-2.5 text-sm outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
           >
             {presets.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
@@ -57,24 +63,25 @@ export function CustomBotModal({ onClose, onCreate }: CustomBotModalProps) {
           <p className="text-sm text-muted-foreground">{preset.summary}</p>
         </div>
 
-        <div className="flex flex-col gap-3">
+        <div className="flex flex-col gap-1">
+          {/* Wie gut er spielt, abgesetzt von den Reglern für seine Art zu reden */}
+          <Hint id={`${id}-skill`} text={SKILL_HINT}>
+            <div className={row}>
+              <Trophy className="size-4 text-muted-foreground" />
+              <span className="font-semibold">Skill</span>
+              <LevelBar value={config.skill} onChange={(skill) => setConfig({ ...config, skill })} label="Skill" describedBy={`${id}-skill`} names={SKILLS} />
+              <span className="text-right font-semibold">{skillName(config.skill)}</span>
+            </div>
+          </Hint>
+          <div className="my-2 border-t" />
           {LEVELS.map(({ key, label, icon: Icon, hint }) => (
             <Hint key={key} id={`${id}-${key}`} text={hint}>
-              <label className="grid grid-cols-[1.25rem_4rem_1fr_1rem] items-center gap-2 text-sm">
+              <div className={row}>
                 <Icon className="size-4 text-muted-foreground" />
                 {label}
-                <input
-                  type="range"
-                  min={1}
-                  max={5}
-                  step={1}
-                  value={config[key]}
-                  aria-describedby={`${id}-${key}`}
-                  onChange={(e) => setConfig({ ...config, [key]: Number(e.target.value) })}
-                  className="w-full cursor-pointer accent-primary"
-                />
+                <LevelBar value={config[key]} onChange={(v) => setConfig({ ...config, [key]: v })} label={label} describedBy={`${id}-${key}`} />
                 <span className="text-right font-semibold tabular-nums">{config[key]}</span>
-              </label>
+              </div>
             </Hint>
           ))}
         </div>

@@ -42,6 +42,8 @@ export function SeatCorner({ view, seat, player, onPick }: SeatCornerProps) {
         <span className="min-w-0 flex-1 leading-tight">
           <span className="block truncate font-bold">{seat === view.you ? 'You' : player.name}</span>
           <span className="flex h-[1.5em] items-center gap-[0.4em] text-[0.85em] whitespace-nowrap text-white/75">
+            {/* Bonuskarte vom Chaos-Stapel: vorne, damit sie nicht wandert, wenn die Hand sich ändert */}
+            {s.bonus > 0 && <i className="game-mini-bonus" title="Has a bonus card" aria-label="Has a bonus card" />}
             {refill > 0 ? (
               <span>New cards in {Math.ceil(refill / 1000)}</span>
             ) : (

@@ -4,7 +4,7 @@ import { LobbyChat, type LobbyChatProps } from '@/components/LobbyChat';
 import { Button } from '@/components/ui/button';
 import { Board, type Aim } from './Board';
 import { CardShow } from './CardShow';
-import { FEED_LIFE, serverNow, useGame } from './gameStore';
+import { FEED_LIFE, gameNow, useGame } from './gameStore';
 import { Hand } from './Hand';
 import { JokerPicker } from './JokerPicker';
 import { Result } from './Result';
@@ -45,9 +45,11 @@ export function GameScreen({ playCard, newHand, sendEmote, leaveGame, noChat = f
   const [screen, tight] = useTightMenu();
   const chaos = useChaosBoard();
   const quick = useQuickdraw();
+  const frozen = !!view?.freeze;
+  useFrozen(screen, frozen);
 
   const selectCard = useCallback((card: HandCard) => {
-    if (card.lockedUntil > serverNow()) return;
+    if (card.lockedUntil > gameNow() || useGame.getState().view?.freeze) return; // steht das Spiel, wartet auch die Hand
     cancelPick();
     setJokerValue(0);
     setSelectedID((current) => (current === card.id ? null : card.id));
@@ -62,7 +64,7 @@ export function GameScreen({ playCard, newHand, sendEmote, leaveGame, noChat = f
   if (!view) return null;
 
   // Gestohlen oder gerade gesperrt: dann ist auch nichts mehr gewählt
-  const selected = view.hand.find((c) => c.id === selectedID && c.lockedUntil <= serverNow()) ?? null;
+  const selected = view.hand.find((c) => c.id === selectedID && c.lockedUntil <= gameNow()) ?? null;
   const kind = selected && effectOf(view, selected.kind); // bei Echo die wiederholte Karte
   const steps = kind ? (kind === 'joker' ? jokerValue : numberOf(kind)) : 0;
   const aim = kind && view.winner < 0 ? aimOf(view, kind, steps) : NOTHING;
@@ -81,7 +83,7 @@ export function GameScreen({ playCard, newHand, sendEmote, leaveGame, noChat = f
   };
 
   return (
-    <div ref={screen} className={tight ? 'game-screen game-screen-tight' : 'game-screen'}>
+    <div ref={screen} className={`game-screen${tight ? ' game-screen-tight' : ''}${frozen ? ' game-frozen' : ''}`}>
       <div className={chaos.inPlay ? 'game-table game-table-chaos' : 'game-table'}>
         <div ref={chaos.board} className={`game-board-box ${chaos.className}`}>
           <Board
@@ -362,4 +364,29 @@ function Countdown({ startAt }: { startAt: number }) {
   const seconds = Math.ceil(useTimeLeft(startAt) / 1000);
   if (seconds <= 0) return null;
   return <div className="game-countdown"><span key={seconds}>{seconds}</span></div>;
+}
+
+// Steht das Spiel, steht auch alles, was sich darauf bewegt: Schildringe, Timer,
+// Effekte. Nur die gezeigte Chaoskarte läuft. Danach geht es genau dort weiter.
+function useFrozen(root: React.RefObject<HTMLDivElement | null>, frozen: boolean) {
+  useEffect(() => {
+    const el = root.current;
+    if (!frozen || !el) return;
+    const paused = new Set<Animation>();
+    const pause = () => {
+      for (const a of el.getAnimations({ subtree: true })) {
+        if (a.playState !== 'running') continue;
+        const target = (a.effect as KeyframeEffect | null)?.target;
+        if (target?.closest('.chaos-show')) continue;
+        a.pause();
+        paused.add(a);
+      }
+    };
+    pause();
+    const timer = setInterval(pause, 100); // was in der Pause neu dazukommt
+    return () => {
+      clearInterval(timer);
+      paused.forEach((a) => { if (a.playState === 'paused') a.play(); });
+    };
+  }, [root, frozen]);
 }

@@ -140,7 +140,7 @@ func (lobby *Lobby) startMatch() {
 // gameStyle macht aus den Reglern eines Bots (1 bis 5) seine Spielweise.
 func (p BotPersonality) gameStyle() game.Style {
 	share := func(level int) float64 { return float64(min(max(level, 1), 5)-1) / 4 }
-	return game.Style{Speed: share(p.EnergyLevel), Temper: share(p.TiltLevel), Mistake: share(p.ChaosLevel)}
+	return game.Style{Speed: share(p.EnergyLevel), Temper: share(p.TiltLevel), Mistake: share(p.ChaosLevel), Skill: clampSkill(p.Skill)}
 }
 
 // runMatch lässt die Zeit im Spiel laufen, bis es vorbei ist oder abgebrochen wird.

@@ -18,6 +18,7 @@ import (
 	"math/rand"
 	"net"
 	"net/http"
+	"os"
 	"os/exec"
 	"runtime"
 	"sync"
@@ -43,6 +44,7 @@ type player struct {
 type request struct {
 	Type    string `json:"type"`
 	Players int    `json:"players"` // nur beim Start
+	Skill   int    `json:"skill"`   // nur beim Start: Spielstärke der Bots, 1 bis 5
 	Emote   string `json:"emote"`
 	game.Move
 }
@@ -76,16 +78,19 @@ func (s *session) send(v any) {
 }
 
 // start erwartet s.mu.
-func (s *session) start(count int) {
+func (s *session) start(count, skill int) {
 	s.end()
 	count = min(max(count, game.MinSeats), 4)
+	if skill < 1 || skill > 5 {
+		skill = 3
+	}
 	rng := rand.New(rand.NewSource(time.Now().UnixNano()))
 	seats := []game.Seat{{ID: "you", Style: game.Style{Speed: 0.5, Temper: 0.5, Mistake: 0.3}}}
 	s.players = []player{{ID: "you", Name: "You", Avatar: "knight"}}
 	adj, noun := rng.Perm(len(adjectives)), rng.Perm(len(nouns))
 	for i := 1; i < count; i++ {
 		id := fmt.Sprintf("bot-%d", i)
-		style := game.Style{Speed: 0.25 + rng.Float64()*0.5, Temper: 0.25 + rng.Float64()*0.5, Mistake: rng.Float64() * 0.5}
+		style := game.Style{Speed: 0.25 + rng.Float64()*0.5, Temper: 0.25 + rng.Float64()*0.5, Mistake: rng.Float64() * 0.5, Skill: skill}
 		seats = append(seats, game.Seat{ID: id, Auto: true, Style: style})
 		s.players = append(s.players, player{ID: id, Name: adjectives[adj[i]] + " " + nouns[noun[i]], Avatar: botAvatars[i-1], IsBot: true})
 	}
@@ -94,6 +99,9 @@ func (s *session) start(count int) {
 		s.players[i], s.players[j] = s.players[j], s.players[i]
 	})
 	s.g = game.New(game.DefaultConfig, seats, rand.New(rand.NewSource(rng.Int63())), time.Now())
+	if os.Getenv("CHAOS_NOW") == "1" {
+		s.g.ChaosAt(5 * time.Second) // nur zum Testen: der Chaos-Stapel kommt kurz nach dem Start
+	}
 	s.you = s.g.SeatOf("you")
 	s.wake = make(chan struct{}, 1)
 	s.stop = make(chan struct{})
@@ -173,7 +181,7 @@ func (s *session) handle(r request) {
 	defer s.mu.Unlock()
 	switch r.Type {
 	case "solo_start":
-		s.start(r.Players)
+		s.start(r.Players, r.Skill)
 	case "play_card":
 		s.action(func(now time.Time) error { return s.g.Play(s.you, r.Move, now) })
 	case "new_hand":

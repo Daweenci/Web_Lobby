@@ -28,6 +28,7 @@ const (
 	// Chaos-Stapel, siehe chaos.go
 	EventChaosArrive  EventType = "chaosArrive"
 	EventChaosDraw    EventType = "chaosDraw"   // Card wird aufgedeckt
+	EventChaosStart   EventType = "chaosStart"  // Card beginnt, eigenes Ereignis, damit alle es sofort sehen
 	EventChaosEnd     EventType = "chaosEnd"    // Card ist vorbei
 	EventChaosFizzle  EventType = "chaosFizzle" // Card findet nichts, womit es etwas anfangen kann
 	EventNukeBoom     EventType = "nukeBoom"    // Nuke schlägt ein, eigenes Ereignis, damit alle es sofort sehen
@@ -74,23 +75,31 @@ func (g *Game) TakeEvents() []Event {
 // View ist das Spiel, wie es ein bestimmter Spieler sehen darf. Zeiten sind
 // Millisekunden seit 1970 nach der Uhr des Servers, 0 heißt "nicht gesetzt".
 type View struct {
-	Now     int64      `json:"now"`
-	StartAt int64      `json:"startAt"`
-	StepMs  int64      `json:"stepMs"`
-	Refill  int64      `json:"refillMs"`
-	Shield  int64      `json:"shieldMs"`
-	Stopped int64      `json:"stoppedMs"`
-	Lap     int        `json:"lap"`
-	Seats   []SeatView `json:"seats"`
-	You     int        `json:"you"` // -1 für Zuschauer
-	Hand    []CardView `json:"hand"`
-	Draw    int        `json:"draw"` // Karten im eigenen Stapel
-	Last    Kind       `json:"last"` // eigene zuletzt gespielte Karte, für Echo
-	Traps   []TrapView `json:"traps"`
-	Winner  int        `json:"winner"`
-	Ranking []int      `json:"ranking"` // Plätze vom Ersten zum Letzten, erst am Ende
-	Bonus   []CardView `json:"bonus"`   // eigene Bonuskarten
-	Chaos   *ChaosView `json:"chaos"`   // nil, bis der Stapel kommt
+	Now     int64       `json:"now"`
+	StartAt int64       `json:"startAt"`
+	StepMs  int64       `json:"stepMs"`
+	Refill  int64       `json:"refillMs"`
+	Shield  int64       `json:"shieldMs"`
+	Stopped int64       `json:"stoppedMs"`
+	Lap     int         `json:"lap"`
+	Seats   []SeatView  `json:"seats"`
+	You     int         `json:"you"` // -1 für Zuschauer
+	Hand    []CardView  `json:"hand"`
+	Draw    int         `json:"draw"` // Karten im eigenen Stapel
+	Last    Kind        `json:"last"` // eigene zuletzt gespielte Karte, für Echo
+	Traps   []TrapView  `json:"traps"`
+	Winner  int         `json:"winner"`
+	Ranking []int       `json:"ranking"`          // Plätze vom Ersten zum Letzten, erst am Ende
+	Bonus   []CardView  `json:"bonus"`            // eigene Bonuskarten
+	Chaos   *ChaosView  `json:"chaos"`            // nil, bis der Stapel kommt
+	Freeze  *FreezeView `json:"freeze,omitempty"` // nur solange das Spiel steht
+}
+
+// FreezeView: Das Spiel steht seit At, bis Until. Alle anderen Zeiten im Stand sind
+// so, als wäre es bei At stehen geblieben, danach kommen sie um die Pause verschoben.
+type FreezeView struct {
+	At    int64 `json:"at"`
+	Until int64 `json:"until"`
 }
 
 type SeatView struct {
@@ -111,6 +120,7 @@ type FigureView struct {
 	To          int   `json:"to"`     // Ziel, solange sie läuft, sonst wie Pos
 	WalkAt      int64 `json:"walkAt"` // Beginn des Laufs
 	ShieldUntil int64 `json:"shieldUntil"`
+	ShieldMs    int64 `json:"shieldMs,omitempty"` // ganze Dauer, beim Superschild länger
 	StopUntil   int64 `json:"stopUntil"`
 	Hidden      bool  `json:"hidden,omitempty"` // im Nebel nicht zu sehen
 }
@@ -129,12 +139,17 @@ type CardView struct {
 
 func (g *Game) View(you int) View {
 	v := View{
-		Now: g.now.UnixMilli(), StartAt: g.startAt.UnixMilli(),
+		Now: g.toWall(g.now).UnixMilli(), StartAt: g.toWall(g.startAt).UnixMilli(),
 		StepMs: g.cfg.Step.Milliseconds(), Refill: g.cfg.Refill.Milliseconds(),
 		Shield: g.cfg.Shield.Milliseconds(), Stopped: g.cfg.Stopped.Milliseconds(),
 		Lap: lap, You: you, Winner: g.winner,
 		Hand: []CardView{}, Traps: []TrapView{}, Ranking: []int{}, Bonus: []CardView{},
 		Chaos: g.chaosView(you),
+	}
+	if g.freeze != nil {
+		// Die Spieluhr steht, now ist aber die echte Zeit, daran stellen die Clients ihre Uhr
+		v.Freeze = &FreezeView{At: v.Now, Until: g.freeze.until.UnixMilli()}
+		v.Now = max(v.Now, g.wall.UnixMilli())
 	}
 	fog := you >= 0 && g.fogged()
 	var seen [lap]bool
@@ -144,12 +159,12 @@ func (g *Game) View(you int) View {
 	for seat, s := range g.seats {
 		sv := SeatView{
 			ID: s.ID, Start: startField(seat, len(g.seats)), Auto: s.Auto, Cards: len(s.hand),
-			RefillAt: millis(s.refillAt), Captures: s.captures, Played: s.played, Bonus: len(s.bonus),
+			RefillAt: g.millis(s.refillAt), Captures: s.captures, Played: s.played, Bonus: len(s.bonus),
 		}
 		for i, f := range s.figures {
-			sv.Figures[i] = FigureView{Pos: f.pos, To: f.pos, ShieldUntil: g.upcoming(f.shieldUntil), StopUntil: g.upcoming(f.stopUntil)}
+			sv.Figures[i] = FigureView{Pos: f.pos, To: f.pos, ShieldUntil: g.upcoming(f.shieldUntil), ShieldMs: f.shieldFor.Milliseconds(), StopUntil: g.upcoming(f.stopUntil)}
 			if f.walk != nil {
-				sv.Figures[i].To, sv.Figures[i].WalkAt = f.walk.to, millis(f.walk.start)
+				sv.Figures[i].To, sv.Figures[i].WalkAt = f.walk.to, g.millis(f.walk.start)
 			}
 		}
 		if fog && seat != you {
@@ -209,11 +224,12 @@ func (g *Game) ranking() []int {
 	return order
 }
 
-func millis(t time.Time) int64 {
+// millis gibt eine Zeit der Spieluhr in echter Zeit weiter.
+func (g *Game) millis(t time.Time) int64 {
 	if t.IsZero() {
 		return 0
 	}
-	return t.UnixMilli()
+	return g.toWall(t).UnixMilli()
 }
 
 // upcoming lässt Abgelaufenes weg.
@@ -221,5 +237,5 @@ func (g *Game) upcoming(t time.Time) int64 {
 	if !t.After(g.now) {
 		return 0
 	}
-	return t.UnixMilli()
+	return g.toWall(t).UnixMilli()
 }

@@ -1,5 +1,6 @@
 import { BOARD, CELL } from '@/game/geometry';
 import { type Fx } from '../store';
+import { OnTop } from './top';
 import { CENTER, css, gameSeconds, useNow } from './util';
 
 // Nuke
@@ -50,8 +51,8 @@ export function Nuke({ nuke }: { nuke: NonNullable<Fx['nuke']> }) {
               <g className="chaos-nuke-wobble"><NukeBomb /></g>
             </g>
           )}
-          {/* Der Countdown liegt über der fallenden Bombe */}
-          <text key={s} className="chaos-nuke-count" x={mid.x} y={mid.y - 150} textAnchor="middle">{s}</text>
+          {/* Der Countdown liegt über der fallenden Bombe und dem Stapel */}
+          <OnTop><text key={s} className="chaos-nuke-count" x={mid.x} y={mid.y - 150} textAnchor="middle">{s}</text></OnTop>
         </>
       )}
       {nuke.boom && (

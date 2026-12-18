@@ -89,7 +89,7 @@
   .game-corner { width: var(--side); height: 50%; padding: 0; font-size: clamp(13px, 2vh, 20px); }
   .game-corner-left { right: calc(100% + 1.25rem); left: auto; }
   .game-corner-right { left: calc(100% + 1.25rem); right: auto; }
-  .game-stage { font-size: min(2.5vh, var(--side) / 7.6); }
+  .game-stage { font-size: calc(var(--side) / 7.6); } /* so breit wie die Spalte, die Höhe begrenzt unten 9.2cqh */
 }
 .game-nameplate {
   display: flex; align-items: center; gap: 0.6em; padding: 0.35em 0.6em 0.35em 0.35em;
@@ -98,6 +98,13 @@
 .game-nameplate-own { background: color-mix(in srgb, var(--seat) 32%, rgb(0 0 0 / 0.6)); }
 .game-mini-back { width: 0.75em; height: 1.05em; margin-right: 0.18em; border-radius: 0.14em; background: #dcb765; box-shadow: inset 0 0 0 0.1em #6d4a12; }
 .game-mini-back-locked { background: #77839a; }
+.game-mini-bonus {
+  position: relative; flex: none; display: grid; place-items: center; width: 1.05em; height: 1.4em; margin-right: 0.25em; border-radius: 0.2em; rotate: -8deg;
+  background: linear-gradient(150deg, #fff6c2, #ffcf3d 45%, #e8890f); box-shadow: inset 0 0 0 0.09em #7a4300, 0 0 0.7em rgb(255 200 60 / 0.9);
+  animation: game-mini-bonus 1.4s ease-in-out infinite alternate;
+}
+.game-mini-bonus::after { content: '\2605'; font-size: 0.8em; font-style: normal; line-height: 1; color: #7a3a00; }
+@keyframes game-mini-bonus { to { box-shadow: inset 0 0 0 0.09em #7a4300, 0 0 1.1em rgb(255 220 90 / 1); scale: 1.08; } }
 .game-corner-pick {
   position: absolute; inset: 4%; z-index: 2; border: 3px dashed #ffd166; border-radius: 1em;
   background: rgb(255 209 102 / 0.16); pointer-events: auto; animation: game-glow 0.8s ease-in-out infinite alternate;
@@ -128,7 +135,7 @@
   .game-corner-bottom .game-emote { bottom: -0.6em; transform-origin: 0 50%; }
   .game-corner-top .game-emote::before, .game-corner-bottom .game-emote::before { top: calc(50% - 0.4em); bottom: auto; rotate: -45deg; }
   .game-stage { container-type: size; }
-  .game-stage i { font-size: min(1em, 10cqh); }
+  .game-stage i { font-size: min(1em, 9.2cqh); } /* Karte 9.8em: 90 % der Höhe, oben und unten bleibt Luft */
   .game-corner-top .game-stage { margin-top: 1em; }
   .game-corner-bottom .game-stage { margin-bottom: 1em; }
 }
@@ -197,7 +204,7 @@
 
 /* Eigene Hand */
 .game-hand-row { display: flex; align-items: flex-end; justify-content: center; gap: 1.25rem; }
-.game-hand { position: relative; display: flex; min-width: 0; justify-content: center; padding: 2.1em 0.5rem 0; font-size: clamp(11px, 1.9vh, 19px); }
+.game-hand { position: relative; display: flex; min-width: 0; justify-content: center; padding: 2.1em 0.5rem 0; font-size: clamp(11px, 1.65vh, 17px); } /* klein, damit das Brett mehr Höhe bekommt */
 .game-hand-slot { position: relative; flex: 0 1 7.5em; min-width: 2.4em; height: 9.9em; animation: game-deal 0.35s ease-out backwards; }
 .game-hand-slot-stolen { animation-delay: 1.3s; } /* erst wenn die Beute angeflogen kam */
 .game-hand-slot > * {
@@ -361,9 +368,16 @@
   .game-board-box.chaos-board .game-corner { width: 30%; } /* endet vor der Zugschiene */
 }
 /* Solange der Stapel im Spiel ist, bekommt die Leiste einen eigenen Streifen über dem Brett */
-.game-table-chaos { margin-top: 4.3rem; }
+.game-table-chaos { margin-top: 6.3rem; } /* Platz für die Leiste samt Rahmen und Schatten */
 .game-chaos-banner { position: absolute; z-index: 6; left: 50%; top: 0; display: flex; justify-content: center; width: max-content; max-width: 100%; translate: -50% calc(-100% - 0.4rem); pointer-events: none; }
-.game-chaos-banner .chaos-banner { font-size: 0.74rem; }
-.game-chaos-banner .chaos-banner-card { font-size: 0.33rem; }
-.game-bonus-slots { align-self: flex-end; font-size: clamp(9px, 1.55vh, 16px); }
+/* Gut lesbar, auch für Leute, die schlechter sehen */
+.game-chaos-banner .chaos-banner { font-size: 1rem; }
+.game-chaos-banner .chaos-banner-body b { font-size: 1.3rem; }
+.game-chaos-banner .chaos-banner-card { font-size: 0.4rem; }
+.game-bonus-slots { align-self: flex-end; font-size: clamp(9px, 1.35vh, 14px); }
 .game-hand-quick { border-radius: 1rem; box-shadow: 0 0 0 3px #f2763a, 0 0 24px #f2763a; animation: lab-quick 0.6s ease-in-out infinite alternate; }
+
+/* Das Spiel steht, solange eine Chaoskarte gezeigt wird: keine Animation läuft weiter
+   (außer der Karte selbst), und die Hand nimmt nichts an */
+.game-frozen :not(.chaos-show, .chaos-show *) { animation-play-state: paused !important; }
+.game-frozen .game-bottom { pointer-events: none; }

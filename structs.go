@@ -139,6 +139,8 @@ type BotPersonality struct {
 	UsesGamingSlang bool
 	UsesMemes       bool
 	AsksQuestions   bool
+
+	Skill int // Spielstärke von 1 bis 5, 0 bei alten Spielständen (zählt als 3)
 }
 
 type Bot struct {
@@ -161,6 +163,7 @@ type BotDTO struct {
 	Tilt      int    `json:"tilt"`
 	Chaos     int    `json:"chaos"`
 	Humor     int    `json:"humor"`
+	Skill     int    `json:"skill"` // Spielstärke 1 bis 5
 }
 
 type LobbyChatMessage struct {
@@ -539,6 +542,8 @@ type CreateCustomBotRequest struct {
 	UsesGamingSlang bool `json:"usesGamingSlang"`
 	UsesMemes       bool `json:"usesMemes"`
 	AsksQuestions   bool `json:"asksQuestions"`
+
+	Skill int `json:"skill"`
 }
 
 type SuccessfulJoinLobbyResponse struct {

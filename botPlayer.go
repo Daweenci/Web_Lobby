@@ -65,6 +65,7 @@ func (bot *Bot) toDTO() BotDTO {
 		ID: bot.ID, Name: bot.Name, Avatar: bot.Avatar,
 		Energy: bot.Personality.EnergyLevel, Tilt: bot.Personality.TiltLevel,
 		Chaos: bot.Personality.ChaosLevel, Humor: bot.Personality.HumorLevel,
+		Skill: clampSkill(bot.Personality.Skill),
 	}
 	for _, a := range botArchetypes {
 		if a.ID == bot.Personality.ArchetypeID {

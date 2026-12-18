@@ -34,7 +34,7 @@ export const TIMES = {
   arrivalShow: 2800, // so lange steht die Ansage, das Spiel läuft darunter weiter
   firstGap: 3000, // erste Karte kurz nach der Landung
   gap: 10_000, // Pause nach jedem Event
-  reveal: 3000, // Karte fliegt vom Stapel, dreht sich um und fliegt in die Leiste
+  reveal: 3200, // so lange steht das Spiel: Karte fliegt vom Stapel, wird groß gezeigt, ab in die Leiste
   nuke: 10_000,
   fog: 15_000,
   trainWait: 5000,

@@ -20,8 +20,9 @@ type figure struct {
 	pos         int
 	walk        *walk
 	shieldUntil time.Time
-	stopUntil   time.Time // bis dahin darf sie nicht ziehen, ein Schild ändert daran nichts
-	held        bool      // sitzt im Zug oder fliegt im Sturm: steht nirgends und zieht nicht
+	shieldFor   time.Duration // ganze Dauer des Schilds, damit der Ring richtig abläuft
+	stopUntil   time.Time     // bis dahin darf sie nicht ziehen, ein Schild ändert daran nichts
+	held        bool          // sitzt im Zug oder fliegt im Sturm: steht nirgends und zieht nicht
 }
 
 type walk struct {
@@ -48,7 +49,7 @@ type seat struct {
 	refillAt time.Time // leer, solange keine Pause läuft
 
 	thinkAt time.Time // nur für den Computer
-	idle    int       // so oft hintereinander ist ihm nichts eingefallen
+	idleAt  time.Time // seitdem ist ihm nichts eingefallen, leer = eben noch gespielt
 
 	captures int
 	played   int
@@ -60,10 +61,15 @@ type trap struct {
 	field int // Feld der Rundstrecke
 }
 
+// Die Spieluhr: now läuft mit der echten Zeit, steht aber still, solange das Spiel
+// eingefroren ist. shift ist die Summe aller Pausen, echte Zeit = now + shift.
 type Game struct {
 	cfg     Config
 	rng     *rand.Rand
 	now     time.Time
+	shift   time.Duration
+	wall    time.Time // zuletzt gesehene echte Zeit
+	freeze  *freeze   // nil, solange alles läuft
 	startAt time.Time
 	seats   []*seat
 	traps   []trap
@@ -76,6 +82,8 @@ type Game struct {
 // Fehler, die der Spieler zu sehen bekommt
 var (
 	ErrNotRunning  = errors.New("The game is not running")
+	ErrFrozen      = errors.New("Wait a moment, the chaos card is being revealed")
+	ErrStorm       = errors.New("Nobody moves until the tornado is over")
 	ErrNoCard      = errors.New("You don't have that card anymore")
 	ErrLocked      = errors.New("That card is locked")
 	ErrNotPossible = errors.New("That move is not possible")
@@ -91,7 +99,7 @@ var (
 func New(cfg Config, seats []Seat, rng *rand.Rand, now time.Time) *Game {
 	g := &Game{
 		cfg: cfg, rng: rng, now: now, startAt: now.Add(cfg.Countdown),
-		winner: -1,
+		winner: -1, wall: now,
 	}
 	id := 0
 	for i, s := range seats {
@@ -163,10 +171,38 @@ func (g *Game) SetAuto(i int, auto bool) {
 	}
 }
 
-// NextEvent sagt, wann Advance das nächste Mal gebraucht wird.
+// freeze hält das Spiel kurz an, etwa während eine Chaoskarte gezeigt wird. Danach
+// geht es genau dort weiter, wo es stand, mit then als erstem Schritt.
+type freeze struct {
+	until time.Time // echte Zeit
+	d     time.Duration
+	then  func()
+}
+
+func (g *Game) freezeFor(d time.Duration, then func()) {
+	g.freeze = &freeze{until: g.toWall(g.now).Add(d), d: d, then: then}
+}
+
+func (g *Game) thaw() {
+	f := g.freeze
+	g.freeze = nil
+	g.shift += f.d
+	f.then()
+}
+
+// toWall rechnet eine Zeit der Spieluhr in echte Zeit um.
+func (g *Game) toWall(t time.Time) time.Time { return t.Add(g.shift) }
+
+// Frozen sagt, ob das Spiel gerade steht.
+func (g *Game) Frozen() bool { return g.freeze != nil }
+
+// NextEvent sagt, wann Advance das nächste Mal gebraucht wird, in echter Zeit.
 func (g *Game) NextEvent() (time.Time, bool) {
+	if g.freeze != nil {
+		return g.freeze.until, true
+	}
 	at, run := g.nextDue()
-	return at, run != nil
+	return g.toWall(at), run != nil
 }
 
 // nextDue sucht das Früheste, was von selbst passiert. Ein Schild braucht einen Termin,
@@ -209,20 +245,32 @@ func (g *Game) nextDue() (at time.Time, run func()) {
 	return at, run
 }
 
-// Advance holt alles nach, was bis now passiert ist, in der richtigen Reihenfolge.
-func (g *Game) Advance(now time.Time) {
+// Advance holt alles nach, was bis zur echten Zeit wall passiert ist, in der richtigen
+// Reihenfolge. Friert dabei etwas das Spiel ein, bleibt die Spieluhr dort stehen.
+func (g *Game) Advance(wall time.Time) {
+	if wall.After(g.wall) {
+		g.wall = wall
+	}
 	for {
+		if g.freeze != nil {
+			if wall.Before(g.freeze.until) {
+				return
+			}
+			g.thaw()
+			continue
+		}
+		now := wall.Add(-g.shift)
 		at, run := g.nextDue()
 		if run == nil || at.After(now) {
-			break
+			if now.After(g.now) {
+				g.now = now
+			}
+			return
 		}
 		if at.After(g.now) {
 			g.now = at
 		}
 		run()
-	}
-	if now.After(g.now) {
-		g.now = now
 	}
 }
 
@@ -292,8 +340,12 @@ func (g *Game) target(seat, fig, n int) (to int, ok bool) {
 		}
 		to = 0
 	}
-	return to, f.walk == nil && !f.held && !g.stopped(f) && to < lap+Figures && !g.ownAt(seat, to)
+	return to, !g.storm() && f.walk == nil && !f.held && !g.stopped(f) && to < lap+Figures && !g.ownAt(seat, to)
 }
+
+// storm: Solange der Tornado tobt, zieht keiner, auch nicht mit Schild oder aus dem
+// Haus. Erst wenn er vorbei ist, geht es weiter.
+func (g *Game) storm() bool { return g.chaos.active == Tornado }
 
 func (g *Game) walking(seat int) int {
 	count := 0

@@ -10,6 +10,7 @@ const LEAVE_ON = 6; // nur damit kommt eine Figur aus dem Haus
 export function targetOf(view: GameView, figure: number, n: number): number | null {
   const figures = view.seats[view.you].figures;
   const { pos, walkAt, stopUntil } = figures[figure];
+  if (view.chaos?.active === 'tornado') return null; // solange der Sturm tobt, zieht keiner
   if (pos === HOME && n !== LEAVE_ON || stopUntil > 0) return null;
   if (pos === HOME && startShielded(view)) return null;
   const to = pos === HOME ? 0 : pos + n;

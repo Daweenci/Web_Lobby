@@ -10,6 +10,7 @@ type Style struct {
 	Speed   float64 // wie schnell er reagiert
 	Temper  float64 // wie gern er schlägt und stört
 	Mistake float64 // wie oft er daneben liegt
+	Skill   int     // Spielstärke von 1 bis 5, siehe bots_skill.go
 }
 
 const (
@@ -17,15 +18,20 @@ const (
 	minReaction   = 900 * time.Millisecond
 	maxReaction   = 2600 * time.Millisecond
 
-	worthIt   = 10 // darunter behält er die Karte
-	idleLimit = 3  // so oft überlegt er vergeblich, bevor er eine neue Hand nimmt
+	worthIt = 10 // darunter behält er die Karte, so bleibt jeder Zug sinnvoll
+	quickIt = 4  // beim Schnellziehen kommt sofort eine neue Karte, da spielt er großzügiger
 )
 
-// reaction ist die Zeit bis zur nächsten Entscheidung.
+// reaction ist die Zeit bis zur nächsten Entscheidung: die Stufe gibt den Rahmen,
+// der Charakter (Energy) schiebt darin etwas hin und her.
 func (g *Game) reaction(s *seat) time.Duration {
-	span := float64(maxReaction - minReaction)
+	r := profiles[2].react
+	if s.Style.Skill >= 1 && s.Style.Skill <= 5 {
+		r = profiles[s.Style.Skill-1].react
+	}
+	span := float64(r[1] - r[0])
 	slow := (1 - s.Style.Speed) * 0.6
-	return minReaction + time.Duration(span*(slow+g.rng.Float64()*0.4))
+	return r[0] + time.Duration(span*(slow+g.rng.Float64()*0.4))
 }
 
 func (g *Game) think(i int) {
@@ -35,34 +41,45 @@ func (g *Game) think(i int) {
 		return
 	}
 
-	best, bestScore := Move{}, float64(worthIt)
-	for _, c := range s.hand {
-		if c.lockedUntil.After(g.now) {
-			continue
-		}
-		for _, o := range g.options(i, c) {
-			if o.score += (g.rng.Float64() - 0.5) * (6 + 30*s.Style.Mistake); o.score > bestScore {
-				best, bestScore = o.move, o.score
+	p := g.profile(i)
+	// Gewählt wird nur unter vernünftigen Zügen. Der Zufall entscheidet, wie oft er
+	// den besten davon trifft, nie, ob er etwas Dummes tut.
+	least := float64(worthIt)
+	if g.chaos.quick {
+		least = quickIt
+	}
+	best, bestScore := Move{}, 0.0
+	consider := func(options []option) {
+		for _, o := range options {
+			if o.score < least {
+				continue
 			}
+			if score := o.score + (g.rng.Float64()-0.5)*(6+30*s.Style.Mistake)*p.noise; best.Card == 0 || score > bestScore {
+				best, bestScore = o.move, score
+			}
+		}
+	}
+	for _, c := range s.hand {
+		if !c.lockedUntil.After(g.now) {
+			consider(g.options(i, c))
 		}
 	}
 	for _, c := range s.bonus {
-		for _, o := range g.bonusOptions(i, c) {
-			if o.score += (g.rng.Float64() - 0.5) * (6 + 30*s.Style.Mistake); o.score > bestScore {
-				best, bestScore = o.move, o.score
-			}
-		}
+		consider(g.bonusOptions(i, c))
 	}
 	if best.Card != 0 && g.play(i, best) == nil {
-		s.idle = 0
+		s.idleAt = time.Time{}
 		return
 	}
-	// Solange eine eigene Figur läuft, ist Nichtstun normal
-	if g.walking(i) > 0 {
+	// Solange eine eigene Figur läuft oder der Sturm tobt, ist Nichtstun normal
+	if g.walking(i) > 0 || g.storm() {
+		s.idleAt = time.Time{}
 		return
 	}
-	if s.idle++; s.idle >= idleLimit {
-		s.idle = 0
+	if s.idleAt.IsZero() {
+		s.idleAt = g.now
+	} else if g.now.Sub(s.idleAt) >= p.idle {
+		s.idleAt = time.Time{}
 		g.newHand(i)
 	}
 }
@@ -93,7 +110,11 @@ func (g *Game) options(i int, c *card) []option {
 					continue
 				}
 				if fig.walk != nil {
-					add(Move{Seat: j, Figure: f}, g.stopScore(i, j, f))
+					score := g.stopScore(i, j, f)
+					if g.profile(i).combos && score > impossible {
+						score = max(score, g.comboScore(i, j, f))
+					}
+					add(Move{Seat: j, Figure: f}, score)
 				} else if g.field(j, fig.pos) >= 0 {
 					add(Move{Seat: j, Figure: f}, g.holdScore(i, j, f))
 				}
@@ -102,8 +123,8 @@ func (g *Game) options(i int, c *card) []option {
 	case Shield:
 		for f := range s.figures {
 			fig := &s.figures[f]
-			if g.field(i, fig.pos) >= 0 && !g.shielded(fig) {
-				add(Move{Figure: f}, g.danger(i, fig.pos)*(0.5+float64(fig.pos)/float64(lap)))
+			if g.field(i, fig.pos) >= 0 && !g.shielded(fig) && fig.walk == nil && !fig.held {
+				add(Move{Figure: f}, g.shieldScore(i, f, false))
 			}
 		}
 	case Trap:
@@ -115,9 +136,17 @@ func (g *Game) options(i int, c *card) []option {
 				if j == i || fig.pos == Home && fig.walk == nil {
 					continue
 				}
-				spot, score := fig.pos+2+g.rng.Intn(5), 4.0
+				// Wer läuft, bekommt sie aufs Ziel, die Guten legen sie erst kurz vorher hin.
+				// Auf Verdacht vor eine stehende Figur legen nur die Schwächeren.
+				p := g.profile(i)
+				spot, score := fig.pos+2+g.rng.Intn(5), p.guessTrap
 				if fig.walk != nil {
+					if p.trapLead > 0 && g.arrival(fig).Sub(g.now) > p.trapLead {
+						continue
+					}
 					spot, score = fig.walk.to, 18
+				} else if score == 0 {
+					continue
 				}
 				field := g.field(j, spot)
 				if _, _, taken := g.standing(field); field >= 0 && !taken && g.trapAt(field) < 0 && !g.isStart(field) && !g.shielded(fig) &&
@@ -132,6 +161,9 @@ func (g *Game) options(i int, c *card) []option {
 				continue
 			}
 			score := 10 + 5*float64(g.goals(j)) + 4*s.Style.Temper
+			if j == g.leader(i) {
+				score += 8 * g.profile(i).leader
+			}
 			if kind == Thief {
 				score += 4
 			}
@@ -179,8 +211,8 @@ func (g *Game) bonusOptions(i int, c *card) []option {
 	case SuperShield:
 		for f := range s.figures {
 			fig := &s.figures[f]
-			if !fig.held && g.field(i, fig.pos) >= 0 && !g.shielded(fig) {
-				add(Move{Seat: i, Figure: f}, g.danger(i, fig.pos)*(0.8+float64(fig.pos)/float64(lap)))
+			if !fig.held && fig.walk == nil && g.field(i, fig.pos) >= 0 && !g.shielded(fig) {
+				add(Move{Seat: i, Figure: f}, g.shieldScore(i, f, true))
 			}
 		}
 	case MiniBomb:
@@ -243,6 +275,12 @@ func (g *Game) walkScore(i, f, n int) float64 {
 			return 0
 		}
 		score += 4 + 16*g.seats[i].Style.Temper + 14*float64(target.pos)/float64(lap)
+		if other == g.leader(i) {
+			score += 10 * g.profile(i).leader
+		}
+		if c := g.chaos.crown; c != nil && c.spot == (spot{other, victim}) {
+			score += 18 * g.profile(i).sense // wer die Krone trägt, gibt sie beim Schlagen ab
+		}
 	}
 	if g.trapAt(g.field(i, to)) >= 0 {
 		return 0
@@ -250,7 +288,16 @@ func (g *Game) walkScore(i, f, n int) float64 {
 	// Weg aus der Gefahr ist gut, hinein ist schlecht, und beides zählt umso mehr,
 	// je weiter die Figur schon ist
 	score += (g.danger(i, fig.pos) - g.danger(i, to)) * (0.3 + float64(to)/float64(lap)) / 2
-	return score
+	// Auf einem fremden Startfeld wird man geschlagen, sobald dort einer mit einer 6
+	// rauskommt. Lieber ein Feld davor warten und dann in einem Zug vorbei.
+	fear := 18 * g.profile(i).startFear * (0.4 + float64(to)/float64(lap))
+	if g.enemyStart(i, g.field(i, to)) {
+		score -= fear
+	}
+	if g.enemyStart(i, g.field(i, fig.pos)) {
+		score += fear / 2
+	}
+	return score + g.eventScore(i, f, to)
 }
 
 // outside zählt die eigenen Figuren auf der Rundstrecke.
@@ -308,6 +355,9 @@ func (g *Game) stopScore(i, j, f int) float64 {
 	}
 	if to >= lap && now < lap {
 		score += 35 + 10*float64(g.goals(j))
+	}
+	if score > 0 && j == g.leader(i) {
+		score += 6 * g.profile(i).leader
 	}
 	return score
 }

@@ -1,4 +1,5 @@
 import { useState, type CSSProperties } from 'react';
+import { gameDate } from '@/game/gameStore';
 import { useGame } from '@/game/gameStore';
 import type { BonusKind, Move } from '@/game/types';
 import { BoardFx } from './BoardFx';
@@ -69,14 +70,18 @@ function Pile() {
 // Die Leiste läuft einmal durch. Wie weit sie schon ist, wird nur beim Erscheinen
 // berechnet, sonst springt sie bei jedem Neuzeichnen nach vorn
 function NextTimer({ until, total }: { until: number; total: number }) {
-  const [delay] = useState(() => Math.min(0, until - Date.now() - total));
+  const [delay] = useState(() => Math.min(0, until - gameDate() - total));
   return <i style={{ animationDuration: `${total}ms`, animationDelay: `${delay}ms` }} />;
 }
 
 // Die zwei Plätze für Bonuskarten neben der Hand
+// Bonuskarten, die Figuren bewegen
+const MOVES = new Set<BonusKind>(['goldenJoker', 'swap']);
+
 export function BonusSlots({ play, onPick }: { play: (move: Move) => void; onPick: () => void }) {
   const bonus = useChaos((s) => s.bonus);
   const stack = useChaos((s) => s.stack);
+  const storm = useChaos((s) => s.active?.kind === 'tornado'); // solange er tobt, zieht keiner
   if (stack === 'none' && !bonus.length) return null;
   const use = (b: { id: number; kind: BonusKind }) => {
     onPick();
@@ -87,7 +92,7 @@ export function BonusSlots({ play, onPick }: { play: (move: Move) => void; onPic
       {[0].map((i) => {
         const b = bonus[i];
         return b ? (
-          <button key={b.id} type="button" className="chaos-hand-card chaos-bonus-card" onClick={() => use(b)} title={`${CHAOS[b.kind].name}: ${CHAOS[b.kind].text}`}>
+          <button key={b.id} type="button" className="chaos-hand-card chaos-bonus-card" disabled={storm && MOVES.has(b.kind)} onClick={() => use(b)} title={`${CHAOS[b.kind].name}: ${CHAOS[b.kind].text}`}>
             <ChaosCard kind={b.kind} />
           </button>
         ) : <span key={`empty${i}`} className="chaos-bonus-empty">bonus</span>;

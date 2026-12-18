@@ -42,6 +42,18 @@ let nextID = 1;
 
 export const serverNow = () => Date.now() - (Number.isFinite(clockOffset) ? clockOffset : 0);
 
+// Die Uhr des Spiels: Steht das Spiel (eine Chaoskarte wird gezeigt), steht sie bei
+// freeze.at. Danach schickt der Server alle Zeiten um die Pause verschoben, die Uhr
+// läuft dann einfach wieder mit. Bleibt diese Nachricht aus, läuft sie trotzdem weiter.
+const FREEZE_GRACE = 2000;
+export const gameNow = () => {
+  const freeze = useGame.getState().view?.freeze;
+  const now = serverNow();
+  return freeze && now < freeze.until + FREEZE_GRACE ? Math.min(now, freeze.at) : now;
+};
+// Dasselbe auf der eigenen Uhr, für alles, was mit Date.now() rechnet
+export const gameDate = () => Date.now() - (serverNow() - gameNow());
+
 const EMPTY = { view: null, players: [], events: [], rejected: null, emotes: {}, feed: [], spectators: 0, watching: null, chat: [] };
 
 export const useGame = create<GameStore>((set) => ({

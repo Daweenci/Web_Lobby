@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Toaster } from 'sonner';
+import { SkillPicker } from '@/components/BotSkill';
 import { SEAT_COLORS } from '@/game/colors';
 import { GameScreen } from '@/game/GameScreen';
 import { useGame } from '@/game/gameStore';
@@ -14,6 +15,7 @@ type Status = 'connecting' | 'open' | 'closed';
 export function SoloApp() {
   const playing = useGame((state) => state.view !== null);
   const [players, setPlayers] = useState(4);
+  const [skill, setSkill] = useState(3);
   const [status, setStatus] = useState<Status>('connecting');
   const socket = useRef<WebSocket | null>(null);
 
@@ -46,15 +48,19 @@ export function SoloApp() {
           noChat
         />
       ) : (
-        <Start players={players} setPlayers={setPlayers} status={status} onStart={() => send({ type: 'solo_start', players })} />
+        <Start players={players} setPlayers={setPlayers} skill={skill} setSkill={setSkill} status={status} onStart={() => send({ type: 'solo_start', players, skill })} />
       )}
     </>
   );
 }
 
-type StartProps = { players: number; setPlayers: (n: number) => void; status: Status; onStart: () => void };
+type StartProps = {
+  players: number; setPlayers: (n: number) => void;
+  skill: number; setSkill: (n: number) => void;
+  status: Status; onStart: () => void;
+};
 
-function Start({ players, setPlayers, status, onStart }: StartProps) {
+function Start({ players, setPlayers, skill, setSkill, status, onStart }: StartProps) {
   return (
     <main className="flex min-h-dvh items-center justify-center bg-[radial-gradient(ellipse_at_top,#1d2550,#0b0e1f_70%)] p-6 text-white">
       <div className="w-full max-w-md rounded-2xl border border-white/10 bg-white/[0.04] p-8 shadow-2xl backdrop-blur">
@@ -76,6 +82,9 @@ function Start({ players, setPlayers, status, onStart }: StartProps) {
             </button>
           ))}
         </div>
+
+        <h2 className="mt-6 mb-3 text-sm font-semibold tracking-wide text-white/70 uppercase">Bot skill</h2>
+        <SkillPicker value={skill} onChange={setSkill} dark />
 
         <button
           className="mt-8 w-full rounded-xl bg-[#f3c65a] py-3.5 text-lg font-extrabold text-[#1a1530] shadow-[0_6px_24px_rgb(243_198_90/0.35)] transition hover:brightness-110 active:translate-y-px disabled:bg-white/15 disabled:text-white/60 disabled:shadow-none"

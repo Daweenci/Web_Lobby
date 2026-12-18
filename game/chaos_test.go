@@ -64,6 +64,94 @@ func TestChaosArrivesAndDrawsEveryEventOnce(t *testing.T) {
 	}
 }
 
+// Nach dem Aufdecken muss der Beginn ein eigenes Ereignis sein, sonst sehen ihn die
+// Spieler erst mit dem nächsten Zug
+func TestChaosStartIsAnEvent(t *testing.T) {
+	g := newGame(2)
+	g.chaos.arrived = true
+	g.chaos.pile = []Kind{Quickdraw}
+	g.drawChaos()
+	g.events = nil
+	g.after(chaosReveal)
+	if !hasEvent(g, EventChaosStart) || g.chaos.active != Quickdraw {
+		t.Fatal("the start of the card was not announced")
+	}
+}
+
+// Während die Karte gezeigt wird, steht alles: kein Schritt, keine Karte, kein Schild
+// läuft ab. Danach geht es genau dort weiter, nur um die Pause später.
+func TestRevealFreezesTheGame(t *testing.T) {
+	g := newGame(2)
+	g.chaos.arrived = true
+	g.chaos.pile = []Kind{Quickdraw}
+	place(g, 0, 0, 5)
+	mustPlay(t, g, 0, Move{Card: g.give(0, "4"), Figure: 0})
+	g.after(g.cfg.Step) // ein Feld gelaufen
+	g.seats[1].figures[0].shieldUntil = g.now.Add(3 * time.Second)
+	walkStart := g.view0().Seats[0].Figures[0].WalkAt
+	shield := g.view0().Seats[1].Figures[0].ShieldUntil
+
+	g.drawChaos()
+	wall := g.toWall(g.now)
+	if at, _ := g.NextEvent(); !at.Equal(wall.Add(chaosReveal)) {
+		t.Fatalf("next event %v after the draw, want the end of the reveal", at.Sub(wall))
+	}
+	v := g.view0()
+	if v.Freeze == nil || v.Freeze.Until != wall.Add(chaosReveal).UnixMilli() {
+		t.Fatalf("the view does not say the game is frozen: %+v", v.Freeze)
+	}
+	g.Advance(wall.Add(chaosReveal - time.Millisecond))
+	if g.seats[0].figures[0].walk == nil || g.seats[1].figures[0].shieldUntil.IsZero() {
+		t.Fatal("something moved on while the card was shown")
+	}
+	wantErr(t, g.Play(1, Move{Card: g.give(1, "1"), Figure: 0}, wall.Add(time.Second)), ErrFrozen)
+	wantErr(t, g.NewHand(1, wall.Add(time.Second)), ErrFrozen)
+	if v := g.view0(); v.Now < wall.Add(time.Second).UnixMilli() || v.Seats[0].Figures[0].WalkAt != walkStart {
+		t.Fatalf("frozen view: now %d, walk %d, want the real time and the old walk %d", v.Now, v.Seats[0].Figures[0].WalkAt, walkStart)
+	}
+
+	g.Advance(wall.Add(chaosReveal))
+	if g.Frozen() || g.chaos.active != Quickdraw {
+		t.Fatal("the card did not begin when the reveal ended")
+	}
+	v = g.view0()
+	pause := chaosReveal.Milliseconds()
+	if v.Freeze != nil || v.Seats[0].Figures[0].WalkAt != walkStart+pause || v.Seats[1].Figures[0].ShieldUntil != shield+pause {
+		t.Fatalf("after the pause the times must move by it: walk %d, shield %d", v.Seats[0].Figures[0].WalkAt-walkStart, v.Seats[1].Figures[0].ShieldUntil-shield)
+	}
+	// Die übrigen drei Felder dauern so lange wie ohne Pause
+	g.after(3*g.cfg.Step - time.Millisecond)
+	if g.seats[0].figures[0].walk == nil {
+		t.Fatal("the walk ended early")
+	}
+	g.after(time.Millisecond)
+	if f := g.seats[0].figures[0]; f.walk != nil || f.pos != 9 {
+		t.Fatalf("walk not finished at 9: %+v", f)
+	}
+}
+
+func (g *Game) view0() View { return g.View(0) }
+
+// Während des Tornados zieht keiner, auch nicht mit Schild oder aus dem Haus, und
+// auch Golden Joker und Swap warten. Danach geht es normal weiter.
+func TestNobodyMovesDuringTheTornado(t *testing.T) {
+	g := newGame(2)
+	place(g, 0, 0, 5)
+	g.seats[0].figures[0].shieldUntil = g.now.Add(time.Minute)
+	g.startChaos(Tornado)
+	wantErr(t, g.Play(0, Move{Card: g.give(0, "2"), Figure: 0}, g.wall), ErrStorm)
+	wantErr(t, g.Play(0, Move{Card: g.give(0, "6"), Figure: 1}, g.wall), ErrStorm)
+	g.seats[0].bonus = []*card{{id: bonusIDs + g.chaos.id(), kind: GoldenJoker}}
+	wantErr(t, g.Play(0, Move{Card: g.seats[0].bonus[0].id, Figure: 0, Value: 3}, g.wall), ErrStorm)
+	g.seats[0].bonus = []*card{{id: bonusIDs + g.chaos.id(), kind: Swap}}
+	wantErr(t, g.Play(0, Move{Card: g.seats[0].bonus[0].id, Figure: 0}, g.wall), ErrStorm)
+	g.after(tornadoWarn + tornadoSpin + tornadoPlace + tornadoCalm + time.Second)
+	if g.storm() {
+		t.Fatal("the tornado did not end")
+	}
+	mustPlay(t, g, 0, Move{Card: g.give(0, "2"), Figure: 0})
+}
+
 func TestNukeSparesShields(t *testing.T) {
 	g := newGame(4)
 	g.startChaos(Nuke)
@@ -299,6 +387,34 @@ func TestPotatoPassesAndExplodes(t *testing.T) {
 	wantPos(t, g, 0, 0, 11) // vier Felder weiter, außer Reichweite
 }
 
+// Echo wiederholt nur normale Karten, Bonuskarten wären dafür zu stark. Und eine
+// neue Hand mischt die Bonuskarten nicht mit weg.
+func TestEchoSkipsBonusCardsAndNewHandKeepsThem(t *testing.T) {
+	g := newGame(2)
+	place(g, 0, 0, 2)
+	mustPlay(t, g, 0, Move{Card: g.give(0, "1"), Figure: 0})
+	g.after(g.cfg.Step)
+	gold := &card{id: bonusIDs + g.chaos.id(), kind: GoldenJoker}
+	keep := &card{id: bonusIDs + g.chaos.id(), kind: SuperShield}
+	g.seats[0].bonus = []*card{gold, keep}
+	mustPlay(t, g, 0, Move{Card: gold.id, Figure: 0, Value: 11})
+	g.after(11 * g.cfg.Step)
+	if g.seats[0].last != "1" {
+		t.Fatalf("echo would repeat %q, want the last normal card", g.seats[0].last)
+	}
+	mustPlay(t, g, 0, Move{Card: g.give(0, Echo), Figure: 0})
+	if f := g.seats[0].figures[0]; f.walk == nil || f.walk.to != 15 {
+		t.Fatalf("echo did not walk one field like the 1: %+v", f.walk)
+	}
+	g.after(g.cfg.Step)
+	if err := g.NewHand(0, g.wall); err != nil {
+		t.Fatal(err)
+	}
+	if len(g.seats[0].bonus) != 1 || g.seats[0].bonus[0] != keep {
+		t.Fatal("a new hand took the bonus card away")
+	}
+}
+
 func TestBonusCards(t *testing.T) {
 	g := newGame(2)
 	bonus := func(kind Kind) int {
@@ -324,6 +440,9 @@ func TestBonusCards(t *testing.T) {
 	mustPlay(t, g, 0, Move{Card: bonus(SuperShield), Seat: 0})
 	if left := g.seats[0].figures[0].shieldUntil.Sub(g.now); left != superShieldTime {
 		t.Fatalf("shield for %v", left)
+	}
+	if ms := g.View(0).Seats[0].Figures[0].ShieldMs; ms != superShieldTime.Milliseconds() {
+		t.Fatalf("the ring drains over %d ms", ms) // sonst läuft er dreimal statt einmal langsam
 	}
 
 	g.traps = []trap{{owner: 1, field: g.field(1, g.seats[1].figures[0].pos) + 1}}

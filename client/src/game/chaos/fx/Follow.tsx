@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, type ReactNode } from 'react';
+import { gameDate } from '@/game/gameStore';
 
 // Was an einer Figur hängt, und der Zeitring
 
@@ -33,7 +34,7 @@ export function TimerRing({ r, total, until, color, width = 6 }: { r: number; to
   const length = 2 * Math.PI * r;
   useLayoutEffect(() => {
     const drain = ref.current?.animate([{ strokeDashoffset: 0 }, { strokeDashoffset: length }], { duration: total, easing: 'linear', fill: 'forwards' });
-    if (drain) drain.currentTime = Math.max(0, total - (until - Date.now()));
+    if (drain) drain.currentTime = Math.max(0, total - (until - gameDate()));
     return () => drain?.cancel();
   }, [total, until, length]);
   return (

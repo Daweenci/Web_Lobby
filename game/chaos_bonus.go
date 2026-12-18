@@ -32,6 +32,9 @@ func (g *Game) playBonus(seat int, c *card, m Move, played *Event) (func(), erro
 		if m.Value < 1 || m.Value > 12 {
 			return nil, ErrNotPossible
 		}
+		if g.storm() {
+			return nil, ErrStorm
+		}
 		if g.walking(seat) >= g.cfg.MaxWalking {
 			return nil, ErrWalking
 		}
@@ -53,7 +56,7 @@ func (g *Game) playBonus(seat int, c *card, m Move, played *Event) (func(), erro
 			return nil, ErrNoFigure
 		}
 		return func() {
-			f.shieldUntil = g.now.Add(superShieldTime)
+			f.shieldUntil, f.shieldFor = g.now.Add(superShieldTime), superShieldTime
 			ch.golds = append(ch.golds, gold{id: ch.id(), spot: target, until: f.shieldUntil, total: superShieldTime})
 		}, nil
 	case MiniBomb:
@@ -65,6 +68,9 @@ func (g *Game) playBonus(seat int, c *card, m Move, played *Event) (func(), erro
 			ch.bombs = append(ch.bombs, bomb{id: ch.id(), field: m.Field, at: g.now.Add(miniBombFuse)})
 		}, nil
 	case Swap:
+		if g.storm() {
+			return nil, ErrStorm
+		}
 		own := spot{seat, m.Figure}
 		other, ok := g.swapTarget(own)
 		if !ok {

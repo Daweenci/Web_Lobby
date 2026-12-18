@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef } from 'react';
+import { gameDate } from '@/game/gameStore';
 import { ringFields, ringIndex, type Point } from '@/game/geometry';
 import type { GameView } from '@/game/types';
 import { pointOfField, type Fx } from '../store';
@@ -179,7 +180,7 @@ export function Train({ train, view }: { train: TrainFx; view: GameView }) {
     let frame = 0;
     const base = ringIndex(view, train.stations[train.leg]);
     const tick = () => {
-      const t = Math.min((Date.now() - train.since) / train.ms, 1);
+      const t = Math.min((gameDate() - train.since) / train.ms, 1);
       const eased = t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2;
       // Der erste Wagen hält genau am Bahnsteig, die Lok steht davor
       let u = base + (train.state === 'ride' ? eased * 10 : 0);

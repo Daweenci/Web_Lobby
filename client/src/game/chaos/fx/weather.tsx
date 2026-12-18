@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'react';
+import { gameDate } from '@/game/gameStore';
 import { BOARD, backAngle } from '@/game/geometry';
 import { Springboard } from '@/game/Springboard';
 import type { GameView } from '@/game/types';
@@ -29,7 +30,7 @@ export function Tornado({ tornado, view }: { tornado: TornadoFx; view: GameView 
   useLayoutEffect(() => {
     let frame = 0;
     const tick = () => {
-      const t = Math.min((Date.now() - tornado.since) / tornado.ms, 1);
+      const t = Math.min((gameDate() - tornado.since) / tornado.ms, 1);
       const x = tornadoX(tornado.phase, t);
       group.current?.setAttribute('transform', `translate(${x.toFixed(1)} 0)`);
       if (tornado.phase === 'spin') {

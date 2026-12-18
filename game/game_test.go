@@ -42,7 +42,8 @@ func (g *Game) give(seat int, kind Kind) int {
 	return c.id
 }
 
-func (g *Game) after(d time.Duration) { g.Advance(g.now.Add(d)) }
+// after lässt echte Zeit vergehen, auch wenn das Spiel gerade steht
+func (g *Game) after(d time.Duration) { g.Advance(g.wall.Add(d)) }
 
 func mustPlay(t *testing.T, g *Game, seat int, m Move) {
 	t.Helper()

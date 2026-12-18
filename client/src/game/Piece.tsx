@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { serverNow, useGame } from './gameStore';
+import { gameNow, useGame } from './gameStore';
 import { pointOf, type Point } from './geometry';
 import type { GameView } from './types';
 
@@ -20,7 +20,7 @@ export function Piece({ view, seat, figure, color, selectable, onSelect, onHover
   const body = useRef<SVGGElement>(null);
   const shown = useRef<Point | null>(null);
   const seenEvent = useRef(0);
-  const { pos, to, walkAt, shieldUntil, stopUntil } = view.seats[seat].figures[figure];
+  const { pos, to, walkAt, shieldUntil, shieldMs, stopUntil } = view.seats[seat].figures[figure];
 
   // Der Stand kommt mehrmals pro Sekunde neu, die Bewegung darf deshalb nur neu
   // beginnen, wenn sich an dieser Figur etwas geändert hat
@@ -44,7 +44,7 @@ export function Piece({ view, seat, figure, color, selectable, onSelect, onHover
 
     if (walkAt) {
       const step = () => {
-        const steps = Math.min(Math.max((serverNow() - walkAt) / latest.current.stepMs, 0), to - pos);
+        const steps = Math.min(Math.max((gameNow() - walkAt) / latest.current.stepMs, 0), to - pos);
         const done = Math.floor(steps);
         const part = Math.min((steps - done) / 0.8, 1); // kurz stehen bleiben, dann der nächste Hüpfer
         const eased = part * part * (3 - 2 * part);
@@ -96,7 +96,7 @@ export function Piece({ view, seat, figure, color, selectable, onSelect, onHover
           <path d="M-21 18c3-6 10-10 12-22" fill="none" stroke="#fff" strokeWidth="4" strokeLinecap="round" opacity=".45" />
         </g>
         {/* Ob die Kuppel da ist, sagt nur der Server: solange er shieldUntil schickt, ist die Figur sicher */}
-        <ShieldSlot until={shieldUntil} total={view.shieldMs} />
+        <ShieldSlot until={shieldUntil} total={shieldMs || view.shieldMs} />
       </g>
       {/* Das Schild steht neben dem Feld und hüpft nicht mit */}
       <StopSlot until={stopUntil} total={view.stoppedMs} />
@@ -131,7 +131,7 @@ function ShieldDome({ until, total, leaving }: { until: number; total: number; l
   const turn = useRef<SVGGElement>(null);
   // Der Ring ist nur ein Richtwert, verschwinden lässt die Kuppel erst die Nachricht vom Server
   useLayoutEffect(() => {
-    const done = Math.max(0, total - (until - serverNow())); // nach einem Neuladen schon ein Stück leer
+    const done = Math.max(0, total - (until - gameNow())); // nach einem Neuladen schon ein Stück leer
     const drain = ring.current?.animate(
       [{ strokeDashoffset: 0 }, { strokeDashoffset: SHIELD_RING }],
       { duration: total, easing: 'linear', fill: 'forwards' },
@@ -200,7 +200,7 @@ function StopSign({ until, total, leaving }: { until: number; total: number; lea
   const sign = useRef<SVGGElement>(null);
   const rim = useRef<SVGPathElement>(null);
   useLayoutEffect(() => {
-    const done = Math.max(0, total - (until - serverNow()));
+    const done = Math.max(0, total - (until - gameNow()));
     const drain = rim.current?.animate(
       [{ strokeDashoffset: 0 }, { strokeDashoffset: 1 }],
       { duration: total, easing: 'linear', fill: 'forwards' },

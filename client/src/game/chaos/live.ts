@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { serverNow, useGame } from '@/game/gameStore';
+import { gameDate, gameNow, serverNow, useGame } from '@/game/gameStore';
 import { BOARD, fieldOf, ringIndex } from '@/game/geometry';
 import type { BonusKind, ChaosView, GameView, LoggedEvent, Move } from '@/game/types';
 import { CHAOS, TIMES } from './chaos';
@@ -60,6 +60,9 @@ export function useChaosLive() {
   }, []);
 }
 
+// So lange bleibt die Info der Schatztruhe oben stehen, nachdem sie liegt
+const CHEST_INFO = 5000;
+
 const born = new Map<number, number>();
 const stamp = <T extends { id: number }>(x: T) => { born.set(x.id, Date.now()); return x; };
 const setFx = (change: (fx: Fx) => Partial<Fx>) => useChaos.setState((s) => ({ fx: { ...s.fx, ...change(s.fx) } }));
@@ -73,7 +76,7 @@ const screenHalf = (view: GameView, half: number) => (half + ringIndex(view, 0) 
 function syncView(view: GameView) {
   const c = view.chaos;
   const lab = useChaos.getState();
-  const now = Date.now();
+  const now = gameDate(); // steht, solange das Spiel steht
   if (!c) {
     if (lab.stack !== 'none' || lab.fx.bombs.length || lab.fx.golds.length) {
       useChaos.setState({ stack: 'none', active: null, gap: null, fx: { ...lab.fx, bombs: [], golds: [] } });
@@ -86,11 +89,14 @@ function syncView(view: GameView) {
 
   // Die gezogene Karte wird genau einmal gezeigt, solange sie frisch ist
   let show = lab.show;
-  if (c.shown && c.showAt !== shownID && now < local(c.showAt) + TIMES.reveal) {
+  if (c.shown && c.showAt !== shownID && Date.now() < local(c.showAt) + TIMES.reveal) {
     shownID = c.showAt;
     show = { id: c.showAt, kind: c.shown };
   }
-  const active = c.active ? sameTimed(lab.active, { kind: c.active, until: local(c.until), total: c.total }) : null;
+  // Die Truhe ist nach dem Vergraben schon fertig, ihre Info bleibt trotzdem noch stehen
+  const linger = c.active === 'chest' ? CHEST_INFO : 0;
+  let active = c.active ? sameTimed(lab.active, { kind: c.active, until: local(c.until) + linger, total: c.total + linger }) : null;
+  if (!active && !c.shown && lab.active?.kind === 'chest' && lab.active.until > now) active = lab.active;
   const gap = !c.active && !c.shown && c.nextAt && local(c.nextAt) > now && c.gapFrom
     ? sameTimed(lab.gap, { until: local(c.nextAt), total: c.nextAt - c.gapFrom })
     : null;
@@ -120,7 +126,7 @@ function fxOf(view: GameView, c: ChaosView, fx: Fx): Partial<Fx> {
       riders: t.riders.map((r) => ({ ...r, exit: 0 })), used: t.used,
     } : undefined,
     drops: c.drops.map((d) => {
-      if (!dropMs.has(d.id)) dropMs.set(d.id, Math.max(300, local(d.at) - Date.now()));
+      if (!dropMs.has(d.id)) dropMs.set(d.id, Math.max(300, local(d.at) - gameDate()));
       return fx.drops.find((x) => x.id === d.id) ?? { id: d.id, field: d.field, owner: -1, ms: dropMs.get(d.id)! };
     }),
     chest: c.chest ? sameTimed(fx.chest ?? null, { field: c.chest.field, until: local(c.chest.until), total: c.chest.total, scores: {}, ...(c.chest.opened ? { opened: true } : {}) }) : undefined,
@@ -263,7 +269,7 @@ function swapTarget(v: GameView, who: Spot): Spot | null {
     const field = fieldOf(v, who.seat, p);
     const there = all.find((x) => x.field === field);
     if (!there || there.seat === who.seat) continue;
-    return fig(v, there).shieldUntil > serverNow() ? null : there;
+    return fig(v, there).shieldUntil > gameNow() ? null : there;
   }
   return null;
 }
