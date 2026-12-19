@@ -63,3 +63,33 @@
     cursor: pointer;
   }
 }
+
+/* Regler für Lautstärken in den Einstellungen */
+.volume-range {
+  height: 0.35rem;
+  flex: 1;
+  appearance: none;
+  border-radius: 999px;
+  cursor: pointer;
+  background: linear-gradient(to right, var(--primary) var(--fill), var(--accent) var(--fill));
+}
+.volume-range::-webkit-slider-thumb {
+  width: 1.05rem;
+  height: 1.05rem;
+  appearance: none;
+  border-radius: 999px;
+  background: var(--foreground);
+  box-shadow: 0 1px 4px rgb(0 0 0 / 0.35);
+}
+.volume-range::-moz-range-thumb {
+  width: 1.05rem;
+  height: 1.05rem;
+  border: 0;
+  border-radius: 999px;
+  background: var(--foreground);
+  box-shadow: 0 1px 4px rgb(0 0 0 / 0.35);
+}
+.volume-range:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 4px;
+}

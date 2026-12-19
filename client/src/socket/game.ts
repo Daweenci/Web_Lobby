@@ -8,7 +8,8 @@ import type { Handlers, Send } from './types';
 
 export const gameHandlers: Handlers = {
   [MessageTypes.ResponseGameUpdate]: (data) => {
-    useGame.getState().update(data.state, data.events, data.players, data.chat);
+    if (data.state.kind === 'senses') useGame.getState().updateSenses(data.state, data.players, data.chat);
+    else useGame.getState().update(data.state, data.events, data.players, data.chat);
   },
 
   [MessageTypes.ResponseGameEmote]: (data) => {
@@ -45,6 +46,10 @@ export const gameRequests = (sendMessage: Send) => ({
 
   newHand: (lobbyID: string) =>
     sendMessage({ type: MessageTypes.RequestNewHand, lobbyID }),
+
+  // Sense Check: die Farbe auf den Reglern, mit lock endgültig
+  sendSensesGuess: (lobbyID: string, answer: { h: number; s: number; v: number; hz: number }, lock: boolean) =>
+    sendMessage({ type: MessageTypes.RequestSensesGuess, lobbyID, answer, lock }),
 
   sendEmote: (lobbyID: string, emote: string) =>
     sendMessage({ type: MessageTypes.RequestEmote, lobbyID, emote }),

@@ -215,7 +215,7 @@ function Hint({ error, text }: { error?: string; text: string }) {
 // Das Auge im Menü zeigt, wie viele zuschauen. Darüber laufen ihre Emotes durch wie
 // in einem Stream-Chat: Neue kommen unten dazu, ältere rutschen hoch. Jedes bleibt so
 // lange wie ein Emote der Spieler, bei viel Betrieb verschwindet es früher.
-function Spectators() {
+export function Spectators() {
   const count = useGame((state) => state.spectators);
   const feed = useGame((state) => state.feed);
   const dropFeed = useGame((state) => state.dropFeed);
@@ -253,7 +253,7 @@ function Spectators() {
   );
 }
 
-function MenuButton({ label, onClick, children }: { label: string; onClick: () => void; children: ReactNode }) {
+export function MenuButton({ label, onClick, children }: { label: string; onClick: () => void; children: ReactNode }) {
   return <button className="game-menu-button" onClick={onClick} title={label} aria-label={label}>{children}</button>;
 }
 
@@ -261,7 +261,7 @@ const EMOTE_COOLDOWN = 3000; // wie auf dem Server
 
 // Ein kleines Fach mit den Stickern. Danach ist kurz Pause, damit keiner nervt
 // Mit 1 bis 6 geht es auch ohne das Fach. Beim Joker wählen die Zahlen den Wert
-function EmoteMenu({ onEmote, keys }: { onEmote: (emote: Emote) => void; keys: boolean }) {
+export function EmoteMenu({ onEmote, keys }: { onEmote: (emote: Emote) => void; keys: boolean }) {
   const [open, setOpen] = useState(false);
   const [resting, setResting] = useState(false);
 
@@ -344,7 +344,7 @@ function useTightMenu() {
 }
 
 // Auch die Leisten des Browsers weg. iPhones können das nicht, dort fehlt der Knopf
-function FullscreenButton() {
+export function FullscreenButton() {
   const [on, setOn] = useState(document.fullscreenElement !== null);
   useEffect(() => {
     const update = () => setOn(document.fullscreenElement !== null);

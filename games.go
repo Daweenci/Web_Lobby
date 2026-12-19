@@ -1,6 +1,12 @@
 package main
 
-import "slices"
+import (
+	"slices"
+
+	"github.com/Daweenci/Web_Lobby/senses"
+)
+
+const senseCheck = "sense-check"
 
 // GameInfo beschreibt ein Spiel, das der Admin in der Lobby auswählen kann. Name,
 // Beschreibung und Bild kennt der Client (client/src/games.ts), der Server nur die ID.
@@ -15,6 +21,7 @@ type GameInfo struct {
 // games sind alle Spiele, das erste ist die Vorauswahl einer neuen Lobby.
 var games = []GameInfo{
 	{ID: "card-ludo", Name: "Card Ludo", MinPlayers: 2, MaxPlayers: 4, recorder: newLudoRecorder},
+	{ID: senseCheck, Name: "Sense Check", MinPlayers: senses.MinSeats, MaxPlayers: senses.MaxSeats},
 }
 
 func knownGame(id string) bool {

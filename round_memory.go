@@ -51,7 +51,7 @@ func (lobby *Lobby) remember(m *match, started, now time.Time) {
 		Game:    gameName(lobby.Game),
 		Started: started,
 		Ended:   now,
-		Facts:   m.recorder.facts(m.game.Over()),
+		Facts:   m.recorder.facts(m.rules.Over()),
 	}
 	if n := len(lobby.Memories); n > 0 {
 		memory.Number = lobby.Memories[n-1].Number + 1

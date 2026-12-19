@@ -1,0 +1,255 @@
+/* Sense Check: ruhiger, dunkler Raum, damit die Farben wirken und nichts sie verfälscht.
+   Bewusst neutral grau statt farbig getönt, sonst sieht man die Farbe verschoben. */
+.senses-screen {
+  position: relative; display: flex; height: 100dvh; flex-direction: column; overflow: clip; color: #f4f4f5;
+  background: radial-gradient(ellipse at 50% 35%, #2c2c30, #161618 70%);
+}
+
+.senses-head { display: flex; align-items: center; gap: 0.75rem; padding: 0.9rem 1.25rem 0; padding-right: 15rem; }
+.senses-title { font-size: 1.15rem; font-weight: 800; letter-spacing: 0.01em; }
+.senses-chip { border-radius: 999px; background: rgb(255 255 255 / 0.09); padding: 0.15rem 0.65rem; font-size: 0.8rem; font-weight: 600; color: rgb(255 255 255 / 0.75); }
+.senses-rounds { display: flex; gap: 0.4rem; margin-left: 0.25rem; }
+.senses-round-dot { width: 0.85rem; height: 0.85rem; border-radius: 999px; background: rgb(255 255 255 / 0.12); box-shadow: inset 0 0 0 1.5px rgb(255 255 255 / 0.2); }
+.senses-round-now { box-shadow: 0 0 0 2px #f4f4f5; }
+.senses-round-group { margin-left: 0.55rem; }
+.senses-volume { display: flex; align-items: center; gap: 0.45rem; margin-left: auto; border-radius: 999px; background: rgb(255 255 255 / 0.07); padding: 0.3rem 0.8rem 0.3rem 0.5rem; color: rgb(255 255 255 / 0.8); }
+.senses-volume button { display: grid; place-items: center; border-radius: 999px; padding: 0.15rem; }
+.senses-volume button:hover { color: #fff; }
+.senses-volume input { width: 7rem; height: 0.3rem; appearance: none; border-radius: 999px; cursor: pointer;
+  background: linear-gradient(to right, #f4f4f5 var(--fill), rgb(255 255 255 / 0.18) var(--fill)); }
+.senses-volume input::-webkit-slider-thumb { width: 0.95rem; height: 0.95rem; appearance: none; border-radius: 999px; background: #fff; box-shadow: 0 1px 4px rgb(0 0 0 / 0.4); }
+.senses-volume input::-moz-range-thumb { width: 0.95rem; height: 0.95rem; border: 0; border-radius: 999px; background: #fff; box-shadow: 0 1px 4px rgb(0 0 0 / 0.4); }
+
+.senses-stage { display: grid; min-height: 0; flex: 1; overflow-x: hidden; place-items: center; padding: 1rem 1.25rem; }
+.senses-center { display: flex; width: 100%; flex-direction: column; align-items: center; gap: 1.25rem; text-align: center; animation: senses-in 0.35s ease-out both; }
+.senses-kicker { font-size: 0.85rem; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; color: rgb(255 255 255 / 0.55); }
+.senses-big { font-size: clamp(1.6rem, 4vw, 2.6rem); font-weight: 800; line-height: 1.1; text-wrap: balance; }
+.senses-sub { max-width: 28rem; color: rgb(255 255 255 / 0.65); }
+.senses-count { font-size: 4rem; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; animation: senses-count 1s ease-out both; }
+
+/* Die Farbe zum Merken: groß, ohne Rand und Schatten, die nur ablenken */
+.senses-show {
+  width: min(34rem, 82vw, 52dvh); aspect-ratio: 1; border-radius: 1.75rem;
+  animation: senses-pop 0.4s cubic-bezier(0.2, 1.3, 0.4, 1) both;
+}
+
+.senses-time { width: 100%; height: 0.5rem; overflow: hidden; border-radius: 999px; background: rgb(255 255 255 / 0.1); }
+.senses-time-fill { height: 100%; border-radius: inherit; background: #f4f4f5; transform-origin: left; }
+.senses-time[data-urgent] .senses-time-fill { background: #f0715f; }
+
+/* Nachstellen: links die eigene Farbe, rechts die Regler */
+.senses-mixer {
+  display: grid; width: min(60rem, 100%); grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); align-items: center; gap: 2rem;
+  animation: senses-in 0.35s ease-out both;
+}
+.senses-preview { position: relative; display: grid; aspect-ratio: 1; max-height: 56dvh; width: 100%; place-items: end center; border-radius: 1.75rem; padding: 1.2rem; transition: background-color 60ms linear; }
+.senses-locked { display: flex; align-items: center; gap: 0.4rem; font-weight: 700; }
+.senses-controls { display: flex; flex-direction: column; gap: 1.4rem; }
+.senses-lock { height: 3rem; font-size: 1rem; font-weight: 700; }
+/* Neutral statt Themenfarbe, damit nichts Farbiges neben der eigenen Farbe steht */
+.senses-screen .senses-lock, .senses-screen .senses-back { background: #f4f4f5; color: #161618; }
+.senses-screen .senses-lock:hover, .senses-screen .senses-back:hover { background: #fff; }
+
+.senses-slider { display: flex; flex-direction: column; gap: 0.5rem; }
+.senses-slider[data-disabled] { opacity: 0.55; }
+.senses-slider-label { font-size: 0.8rem; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: rgb(255 255 255 / 0.6); }
+.senses-slider-bar {
+  position: relative; height: 2.4rem; border-radius: 0.8rem; cursor: pointer; touch-action: none;
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.14);
+}
+.senses-slider[data-disabled] .senses-slider-bar { cursor: default; }
+.senses-slider-bar:focus-visible { outline: 2px solid #f4f4f5; outline-offset: 3px; }
+.senses-slider-thumb {
+  position: absolute; top: 50%; width: 1.9rem; height: 3rem; border-radius: 0.7rem; translate: -50% -50%; pointer-events: none;
+  box-shadow: 0 0 0 3px #fff, 0 0 0 4.5px rgb(0 0 0 / 0.55), 0 6px 14px rgb(0 0 0 / 0.45);
+}
+
+/* Auflösung: links groß der eigene Vergleich, rechts kleiner die anderen. Original und
+   eigene Farbe stoßen ohne Spalt aneinander, damit man den Unterschied an der Kante sieht. */
+.senses-reveal { display: grid; width: min(64rem, 100%); grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); align-items: center; gap: 1.75rem; }
+.senses-reveal-solo { grid-template-columns: minmax(0, 40rem); justify-content: center; }
+.senses-compare {
+  position: relative; display: flex; width: 100%; aspect-ratio: 4 / 3; max-height: 60dvh; overflow: hidden; border-radius: 1.75rem;
+  animation: senses-pop 0.4s cubic-bezier(0.2, 1.3, 0.4, 1) both;
+}
+.senses-half { position: relative; display: flex; flex: 1; flex-direction: column; align-items: flex-start; justify-content: flex-end; padding: 1.1rem 1.3rem; }
+.senses-half-yours { align-items: flex-end; animation: senses-slide 0.5s 0.15s cubic-bezier(0.2, 0.9, 0.3, 1) both; }
+.senses-half-label { font-size: 0.9rem; font-weight: 800; letter-spacing: 0.12em; text-transform: uppercase; opacity: 0.85; }
+.senses-points {
+  position: absolute; top: 50%; left: 50%; display: flex; flex-direction: column; align-items: center; translate: -50% -50%;
+  border-radius: 1.2rem; background: rgb(14 14 16 / 0.82); padding: 0.7rem 1.3rem; backdrop-filter: blur(6px);
+  box-shadow: 0 10px 30px rgb(0 0 0 / 0.35); animation: senses-pop 0.4s 0.45s cubic-bezier(0.2, 1.5, 0.4, 1) both;
+}
+.senses-points b { font-size: 2.6rem; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; }
+.senses-points span { margin-top: 0.2rem; font-size: 0.8rem; color: rgb(255 255 255 / 0.65); white-space: nowrap; }
+.senses-others { display: grid; max-height: 64dvh; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); align-content: center; gap: 0.7rem; overflow: hidden auto; }
+.senses-others-many { gap: 0.5rem; }
+.senses-others-many .senses-other { gap: 0.35rem; padding: 0.4rem; }
+.senses-others-many .senses-pair { height: 3.6rem; }
+.senses-other { display: flex; flex-direction: column; gap: 0.5rem; border-radius: 1.1rem; background: rgb(255 255 255 / 0.05); padding: 0.5rem; animation: senses-row 0.35s ease-out both; }
+.senses-pair { display: flex; height: 5.5rem; overflow: hidden; border-radius: 0.8rem; }
+.senses-pair i { display: flex; flex: 1; flex-direction: column; align-items: flex-start; justify-content: flex-end; padding: 0.45rem 0.55rem; font-size: 0.62rem; font-style: normal; font-weight: 800; letter-spacing: 0.1em; text-transform: uppercase; }
+.senses-pair i:last-child { align-items: flex-end; }
+.senses-pair i { min-width: 0; overflow: hidden; }
+.senses-other-name { display: flex; align-items: baseline; justify-content: space-between; gap: 0.5rem; padding: 0 0.3rem 0.1rem; font-size: 0.9rem; }
+.senses-other-name b { font-size: 1.15rem; font-variant-numeric: tabular-nums; }
+.senses-me { box-shadow: inset 0 0 0 1.5px rgb(255 255 255 / 0.55); }
+
+/* Endstand */
+.senses-final { width: min(52rem, 100%); container-type: inline-size; border-radius: 1.5rem; background: rgb(255 255 255 / 0.05); padding: 1.75rem; animation: senses-pop 0.45s cubic-bezier(0.2, 1.3, 0.4, 1) both; }
+.senses-final .senses-big { margin-top: 0.5rem; }
+.senses-table { margin-top: 1.4rem; width: 100%; border-collapse: separate; border-spacing: 0 0.3rem; font-size: 0.95rem; }
+.senses-table th { padding: 0 0.4rem 0.3rem; font-size: 0.75rem; font-weight: 600; color: rgb(255 255 255 / 0.55); text-align: right; }
+.senses-table td { padding: 0.45rem 0.4rem; text-align: right; background: rgb(255 255 255 / 0.04); }
+.senses-table th:first-child { text-align: left; }
+.senses-table td:first-child { border-radius: 0.6rem 0 0 0.6rem; text-align: left; }
+.senses-table td:nth-child(2) { text-align: left; }
+.senses-table td:last-child { border-radius: 0 0.6rem 0.6rem 0; }
+.senses-table tr.senses-me td { background: rgb(255 255 255 / 0.11); box-shadow: none; }
+.senses-table .senses-table-group { border-left: 0.6rem solid transparent; background-clip: padding-box; }
+/* Wird die Karte schmal, rückt die Tabelle zusammen statt herauszuragen */
+@container (width < 44rem) {
+  .senses-table { font-size: 0.85rem; }
+  .senses-table th, .senses-table td { padding-inline: 0.25rem; }
+  .senses-table td:nth-child(2) { max-width: 7rem; }
+  .senses-table .senses-table-group { border-left-width: 0.4rem; }
+}
+@container (width < 34rem) {
+  .senses-table { font-size: 0.78rem; }
+  .senses-table th, .senses-table td { padding-inline: 0.2rem; }
+  .senses-table td:first-child { width: auto; padding: 0 0 0 0.4rem; }
+  .senses-table td:nth-child(2) { max-width: 5rem; }
+  .senses-table .senses-table-group { border-left-width: 0.3rem; }
+  .senses-cell i { display: none; }
+}
+@container (width < 24rem) {
+  .senses-table { font-size: 0.72rem; }
+  .senses-table th, .senses-table td { padding-inline: 0.12rem; }
+  .senses-table td:nth-child(2) { max-width: 4rem; }
+  .senses-table .senses-table-group { border-left-width: 0.2rem; }
+}
+.senses-swatch { display: inline-block; width: 1.3rem; height: 1.3rem; border-radius: 0.4rem; vertical-align: middle; }
+.senses-cell { display: inline-flex; align-items: center; gap: 0.4rem; }
+.senses-cell i { width: 0.8rem; height: 0.8rem; border-radius: 0.25rem; }
+
+/* Mitspieler unten */
+.senses-players { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.5rem; padding: 0 1rem 4.2rem; }
+.senses-player {
+  --seat: rgb(255 255 255 / 0.5);
+  position: relative; display: flex; min-width: 0; max-width: 12rem; align-items: center; gap: 0.5rem;
+  border-radius: 0.9rem; background: rgb(255 255 255 / 0.06); padding: 0.35rem 0.75rem 0.35rem 0.35rem;
+}
+.senses-player-check { width: 1.1rem; height: 1.1rem; flex-shrink: 0; color: #7ee2a0; animation: senses-pop 0.3s cubic-bezier(0.2, 1.5, 0.4, 1) both; }
+.senses-emote { bottom: 3.1rem; font-size: 1.05rem; transform-origin: 1.4em 100%; }
+.senses-emote::before { bottom: -0.4em; rotate: 225deg; }
+
+/* Töne */
+.senses-sound {
+  display: inline-flex; align-items: center; gap: 0.45rem; border-radius: 999px; background: rgb(255 255 255 / 0.08);
+  padding: 0.45rem 0.95rem; font-size: 0.85rem; font-weight: 600; color: rgb(255 255 255 / 0.8); transition: background 0.15s;
+}
+.senses-sound:hover { background: rgb(255 255 255 / 0.14); }
+.senses-sound-blocked { background: #f4f4f5; color: #161618; }
+.senses-sound-blocked:hover { background: #fff; }
+
+/* Was gerade spielt: Wellen, die vom Lautsprecher weglaufen, unabhängig von der Tonhöhe */
+.senses-listen, .senses-tuner-play { position: relative; display: grid; place-items: center; }
+.senses-listen { width: min(22rem, 70vw, 44dvh); aspect-ratio: 1; border-radius: 999px; background: rgb(255 255 255 / 0.06); animation: senses-pop 0.4s cubic-bezier(0.2, 1.3, 0.4, 1) both; }
+.senses-listen i, .senses-tuner-play i {
+  position: absolute; inset: 0; border-radius: inherit; border: 2px solid rgb(255 255 255 / 0.5); opacity: 0;
+  animation: senses-wave 1.8s ease-out infinite; pointer-events: none;
+}
+.senses-tuner-play {
+  align-content: center; gap: 0.6rem; background: rgb(255 255 255 / 0.06); color: #f4f4f5; font-weight: 700;
+  place-items: center; transition: background 0.15s; overflow: hidden;
+}
+.senses-tuner-play:hover:not(:disabled) { background: rgb(255 255 255 / 0.1); }
+.senses-tuner-play i { animation-play-state: paused; }
+.senses-tuner-on i { animation-play-state: running; }
+.senses-tuner-play:disabled { cursor: default; }
+.senses-tuner-hint { font-size: 0.85rem; color: rgb(255 255 255 / 0.55); }
+
+.senses-hz {
+  display: inline-flex; align-items: center; gap: 0.45rem; margin-bottom: auto; border-radius: 999px; background: rgb(0 0 0 / 0.22);
+  padding: 0.45rem 0.9rem 0.45rem 0.7rem; font-size: 1.05rem; font-weight: 800; letter-spacing: 0; text-transform: none;
+  color: inherit; font-variant-numeric: tabular-nums; transition: background 0.15s;
+}
+.senses-hz svg { width: 1.1rem; height: 1.1rem; fill: currentColor; }
+.senses-hz:hover, .senses-hz-on { background: rgb(0 0 0 / 0.38); }
+.senses-hz-small { gap: 0.2rem; padding: 0.2rem 0.45rem 0.2rem 0.35rem; font-size: 0.68rem; letter-spacing: 0; white-space: nowrap; }
+.senses-hz-small svg { width: 0.7rem; height: 0.7rem; }
+.senses-points span + span { margin-top: 0.35rem; font-weight: 700; color: #f4f4f5; }
+
+/* Rhythmus */
+.senses-beats { display: flex; gap: 0.55rem; }
+.senses-beats li { width: 0.9rem; height: 0.9rem; border-radius: 999px; background: rgb(255 255 255 / 0.14); transition: background 0.1s; }
+.senses-beats .senses-beat-done { background: #f4f4f5; animation: senses-pop 0.25s cubic-bezier(0.2, 1.6, 0.4, 1) both; }
+.senses-listen-hit, .senses-tap-hit {
+  position: absolute; inset: 0; border-radius: inherit; background: rgb(255 255 255 / 0.16); pointer-events: none;
+  animation: senses-hit 0.35s ease-out both;
+}
+.senses-tap {
+  align-content: center; place-items: center; gap: 0.6rem; overflow: hidden; background: rgb(255 255 255 / 0.06); color: #f4f4f5;
+  font-weight: 700; touch-action: manipulation; user-select: none; transition: background 0.15s;
+}
+.senses-tap:hover:not(:disabled) { background: rgb(255 255 255 / 0.09); }
+.senses-tap:disabled { cursor: default; color: rgb(255 255 255 / 0.6); }
+.senses-tap-count { display: flex; align-items: center; justify-content: space-between; gap: 1rem; font-size: 0.9rem; font-weight: 700; color: rgb(255 255 255 / 0.7); font-variant-numeric: tabular-nums; }
+.senses-tap-buttons { display: grid; grid-template-columns: auto 1fr; gap: 0.6rem; }
+.senses-screen .senses-again { height: 3rem; color: #f4f4f5; background: rgb(255 255 255 / 0.08); }
+.senses-screen .senses-again:hover { background: rgb(255 255 255 / 0.14); color: #fff; }
+
+.senses-rhythm { flex-direction: column; justify-content: center; gap: 1.4rem; aspect-ratio: auto; min-height: 22rem; background: rgb(255 255 255 / 0.05); padding: 1.4rem 1.5rem; }
+.senses-rhythm-head { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; }
+.senses-rhythm-head .senses-hz { margin-bottom: 0; background: rgb(255 255 255 / 0.1); font-size: 0.95rem; }
+.senses-rhythm-head .senses-hz:hover, .senses-rhythm-head .senses-hz-on { background: rgb(255 255 255 / 0.18); }
+.senses-rhythm-points { position: static; translate: none; align-self: center; }
+.senses-timeline { display: flex; flex-direction: column; gap: 0.5rem; }
+.senses-track { display: flex; height: 3.2rem; align-items: center; border-radius: 0.8rem; background: rgb(0 0 0 / 0.25); padding-left: 0.8rem; }
+.senses-track-label { width: 5.2rem; flex-shrink: 0; font-size: 0.62rem; font-weight: 800; letter-spacing: 0.12em; text-transform: uppercase; color: rgb(255 255 255 / 0.5); }
+.senses-lane { position: relative; height: 100%; flex: 1; }
+.senses-lane::before { content: ''; position: absolute; inset: 50% 0.5rem auto 0; height: 1px; background: rgb(255 255 255 / 0.12); }
+.senses-track-missing { position: absolute; right: 0.6rem; bottom: 0.2rem; font-size: 0.7rem; font-weight: 700; color: #f0715f; }
+.senses-tick { position: absolute; top: 50%; width: 0.32rem; height: 1.7rem; border-radius: 999px; background: #f4f4f5; translate: -50% -50%; }
+.senses-tick-good { background: #7ee2a0; }
+.senses-tick-okay { background: #f3c65a; }
+.senses-tick-off { background: #f0715f; }
+.senses-timeline-small { gap: 0.25rem; }
+.senses-timeline-small .senses-track { height: 2.2rem; border-radius: 0.6rem; }
+.senses-timeline-small .senses-tick { width: 0.22rem; height: 1.1rem; }
+.senses-timeline-small .senses-track { padding-left: 0.45rem; }
+.senses-timeline-small .senses-track-label { width: 3rem; font-size: 0.48rem; letter-spacing: 0.08em; }
+.senses-timeline-small .senses-track-missing { font-size: 0.58rem; bottom: 0.15rem; right: 0.45rem; }
+
+@media (width < 48rem) {
+  .senses-head { padding-right: 1.25rem; padding-top: 3.6rem; }
+  .senses-mixer { grid-template-columns: 1fr; gap: 1rem; }
+  .senses-preview { max-height: 26dvh; aspect-ratio: auto; height: 26dvh; }
+  .senses-screen .game-menu { top: 0.75rem; bottom: auto; }
+  .senses-stage { place-items: start center; overflow-y: auto; padding-top: 0.75rem; }
+  .senses-players { padding-bottom: 0.75rem; gap: 0.35rem; }
+  .senses-player { padding-right: 0.55rem; }
+  .senses-emote { font-size: 0.8rem; }
+  .senses-compare.senses-rhythm { min-height: 0; height: auto; padding: 1rem; gap: 0.9rem; }
+  .senses-volume input { width: 4.5rem; }
+  .senses-controls { gap: 1rem; }
+  .senses-slider-bar { height: 2.1rem; }
+  .senses-reveal { grid-template-columns: 1fr; gap: 1rem; }
+  .senses-compare { aspect-ratio: auto; height: 27dvh; }
+  .senses-points b { font-size: 2rem; }
+  .senses-others { max-height: none; overflow: visible; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .senses-pair, .senses-others-many .senses-pair { height: 3.6rem; }
+  .senses-final { padding: 1.1rem 0.8rem; }
+  .senses-swatch { width: 1rem; height: 1rem; }
+  .senses-hz-small { padding: 0.15rem 0.35rem 0.15rem 0.25rem; font-size: 0.6rem; }
+  .senses-hz-small svg { display: none; }
+  .senses-cell i { display: none; }
+}
+
+@keyframes senses-in { from { opacity: 0; translate: 0 0.6rem; } }
+@keyframes senses-row { from { opacity: 0; translate: 1rem 0; } }
+@keyframes senses-pop { from { opacity: 0; scale: 0.85; } }
+@keyframes senses-slide { from { flex-grow: 0; } }
+@keyframes senses-wave { 0% { opacity: 0.7; scale: 0.55; } 100% { opacity: 0; scale: 1.15; } }
+@keyframes senses-hit { from { opacity: 1; } to { opacity: 0; } }
+@keyframes senses-count { from { opacity: 0; scale: 1.6; } }

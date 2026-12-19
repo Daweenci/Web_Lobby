@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import type { ChatMessage } from '@/structs';
 import type { Emote } from './emotes';
 import type { GameEvent, GamePlayer, GameView, LoggedEvent } from './types';
+import type { SensesView } from '@/senses/types';
 
 // Absichtlich getrennt vom großen Store: Während eines Spiels ändert sich hier
 // mehrmals pro Sekunde etwas, die Lobby muss dafür nicht neu gezeichnet werden.
@@ -14,7 +15,8 @@ export const FEED_LIFE = 2600; // wie lange ein Emote steht, wie .game-emote in 
 export type FeedEmote = { id: number; name: string; emote: Emote; at: number };
 
 type GameStore = {
-  view: GameView | null; // null: gerade kein Spiel
+  view: GameView | null; // null: gerade kein Card Ludo
+  senses: SensesView | null; // null: gerade kein Sense Check
   players: GamePlayer[]; // in der Reihenfolge der Plätze
   events: LoggedEvent[];
   rejected: { id: number; message: string } | null; // letzter abgelehnter Zug
@@ -25,6 +27,7 @@ type GameStore = {
   chat: ChatMessage[]; // eigener Chat des Spiels, endet mit ihm
 
   update: (view: GameView, events: GameEvent[], players?: GamePlayer[], chat?: ChatMessage[]) => void;
+  updateSenses: (view: SensesView, players?: GamePlayer[], chat?: ChatMessage[]) => void;
   addChat: (msg: ChatMessage) => void;
   reject: (message: string) => void;
   emote: (seat: number, emote: Emote) => void;
@@ -54,7 +57,7 @@ export const gameNow = () => {
 // Dasselbe auf der eigenen Uhr, für alles, was mit Date.now() rechnet
 export const gameDate = () => Date.now() - (serverNow() - gameNow());
 
-const EMPTY = { view: null, players: [], events: [], rejected: null, emotes: {}, feed: [], spectators: 0, watching: null, chat: [] };
+const EMPTY = { view: null, senses: null, players: [], events: [], rejected: null, emotes: {}, feed: [], spectators: 0, watching: null, chat: [] };
 
 export const useGame = create<GameStore>((set) => ({
   ...EMPTY,
@@ -70,6 +73,11 @@ export const useGame = create<GameStore>((set) => ({
         ? [...state.events, ...events.map((e) => ({ ...e, id: nextID++ }))].slice(-MAX_EVENTS)
         : state.events,
     }));
+  },
+  updateSenses: (senses, players, chat) => {
+    if (players) clockOffset = Infinity;
+    clockOffset = Math.min(clockOffset, Date.now() - senses.now);
+    set((state) => ({ senses, players: players ?? state.players, chat: players ? (chat ?? []) : state.chat }));
   },
   addChat: (msg) => set((state) => ({ chat: [...state.chat, msg] })),
   reject: (message) => set({ rejected: { id: nextID++, message } }),

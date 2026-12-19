@@ -19,6 +19,7 @@ func recordedMatch() (*match, *ludoRecorder) {
 	}}
 	seats := []game.Seat{{ID: "anna"}, {ID: "wizard", Auto: true}, {ID: "panda", Auto: true}}
 	m.game = game.New(game.DefaultConfig, seats, rand.New(rand.NewSource(1)), now)
+	m.rules = m.game
 	m.started = now
 	m.moods = map[int]*botMood{1: newBotMood(BotPersonality{TiltLevel: 5}), 2: newBotMood(BotPersonality{TiltLevel: 1})}
 	rec := newLudoRecorder(m).(*ludoRecorder)

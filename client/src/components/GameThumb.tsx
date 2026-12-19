@@ -6,6 +6,8 @@ export function GameThumb({ game, className }: { game: string; className?: strin
   const soon = SOON[game];
   if (soon) return <SoonThumb {...soon} className={className} />;
   switch (game) {
+    case 'sense-check':
+      return <SenseThumb className={className} />;
     default:
       return <LudoThumb className={className} />;
   }
@@ -66,6 +68,31 @@ function LudoThumb({ className }: { className?: string }) {
         <rect x="-10" y="-14" width="20" height="28" rx="3" fill="#c0392b" stroke="#f3d27a" strokeWidth="1.6" />
         <text y="5" textAnchor="middle" fontSize="16" fontWeight="900" fill="#fff">6</text>
       </g>
+    </svg>
+  );
+}
+
+// Ein Farbkreis um ein Auge: Sinne prüfen, zuerst die Farben
+function SenseThumb({ className }: { className?: string }) {
+  const arc = (i: number) => {
+    const a0 = (i / 12) * 2 * Math.PI - Math.PI / 2, a1 = ((i + 1) / 12) * 2 * Math.PI - Math.PI / 2 - 0.06;
+    const p = (a: number, r: number) => `${50 + r * Math.cos(a)} ${50 + r * Math.sin(a)}`;
+    return `M${p(a0, 38)}A38 38 0 0 1 ${p(a1, 38)}L${p(a1, 28)}A28 28 0 0 0 ${p(a0, 28)}Z`;
+  };
+  return (
+    <svg viewBox="0 0 100 100" className={className} aria-hidden>
+      <defs>
+        <radialGradient id="sense-bg" cx="50%" cy="40%" r="75%">
+          <stop offset="0" stopColor="#38383e" />
+          <stop offset="1" stopColor="#141416" />
+        </radialGradient>
+      </defs>
+      <rect x="1" y="1" width="98" height="98" rx="14" fill="url(#sense-bg)" stroke="#c9a14a" strokeWidth="2" />
+      {Array.from({ length: 12 }, (_, i) => <path key={i} d={arc(i)} fill={`hsl(${i * 30} 85% 58%)`} />)}
+      <path d="M31 50Q50 33 69 50Q50 67 31 50Z" fill="#f4f4f5" />
+      <circle cx="50" cy="50" r="7.5" fill="hsl(205 70% 48%)" />
+      <circle cx="50" cy="50" r="3.2" fill="#141416" />
+      <circle cx="52.5" cy="47.5" r="1.6" fill="#fff" />
     </svg>
   );
 }

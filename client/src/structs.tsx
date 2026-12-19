@@ -152,6 +152,7 @@ export const MessageTypes = {
   RequestWatchGame: "watch_game",
   RequestStopWatching: "stop_watching",
   RequestEmote: "emote",
+  RequestSensesGuess: "senses_guess",
 
   // Responses (sent from server)
   ResponseWelcome: "welcome",

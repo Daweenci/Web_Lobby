@@ -29,7 +29,7 @@ func (m *match) seatOf(playerID string) int {
 	if m.gone[playerID] {
 		return -1
 	}
-	return m.game.SeatOf(playerID)
+	return m.rules.SeatOf(playerID)
 }
 
 // viewers sind alle, die gerade das Spiel sehen.

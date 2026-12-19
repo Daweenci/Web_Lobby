@@ -54,6 +54,7 @@ const (
 	RequestWatchGame            MessageType = "watch_game"
 	RequestStopWatching         MessageType = "stop_watching"
 	RequestEmote                MessageType = "emote"
+	RequestSensesGuess          MessageType = "senses_guess"
 
 	ResponseWelcome               MessageType = "welcome"
 	ResponseLoginSuccessful       MessageType = "login_successful"
@@ -459,8 +460,8 @@ type MatchPlayerDTO struct {
 
 type GameUpdateResponse struct {
 	BaseResponse
-	State   game.View          `json:"state"`
-	Events  []game.Event       `json:"events"`
+	State   any                `json:"state"`             // game.View oder senses.View
+	Events  []game.Event       `json:"events"`            // nur Card Ludo
 	Players []MatchPlayerDTO   `json:"players,omitempty"` // nur beim ersten Mal
 	Chat    []LobbyChatMessage `json:"chat,omitempty"`    // Spiel-Chat, ebenfalls nur beim ersten Mal
 }

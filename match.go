@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/Daweenci/Web_Lobby/game"
+	"github.com/Daweenci/Web_Lobby/senses"
 )
 
 // Das laufende Spiel: Züge, Zuschauen, Emotes. Die Züge selbst sind die von Card Ludo,
@@ -19,6 +20,16 @@ func gameRoutes(r router) {
 	on(r, RequestWatchGame, watchGameHandler)
 	onEmpty(r, RequestStopWatching, stopWatchingHandler)
 	on(r, RequestEmote, emoteHandler)
+	on(r, RequestSensesGuess, sensesGuessHandler)
+}
+
+// rules: was jedes Spiel können muss, damit die Lobby es laufen lassen kann
+type rules interface {
+	Advance(now time.Time)
+	NextEvent() (time.Time, bool)
+	Over() bool
+	SeatOf(id string) int
+	SetAuto(seat int, auto bool)
 }
 
 // Hier treffen sich Lobby und Spiel: Die Regeln stehen im Paket game, das weder
@@ -36,7 +47,9 @@ var (
 )
 
 type match struct {
-	game    *game.Game
+	rules   rules
+	game    *game.Game        // Card Ludo, sonst nil
+	senses  *senses.Game      // Sense Check, sonst nil
 	players []MatchPlayerDTO  // in der Reihenfolge der Plätze
 	wake    chan struct{}     // der nächste Termin hat sich geändert
 	emoted  map[int]time.Time // letztes Emote je Platz
@@ -120,9 +133,20 @@ func (lobby *Lobby) startMatch() {
 		seats[i], seats[j] = seats[j], seats[i]
 		m.players[i], m.players[j] = m.players[j], m.players[i]
 	})
-	m.game = game.New(matchConfig, seats, rand.New(rand.NewSource(rand.Int63())), time.Now())
-	if os.Getenv("CHAOS_NOW") == "1" {
-		m.game.ChaosAt(5 * time.Second) // nur zum Testen: der Chaos-Stapel kommt kurz nach dem Start
+	rng := rand.New(rand.NewSource(rand.Int63()))
+	if lobby.Game == senseCheck {
+		var list []senses.Seat
+		for _, s := range seats {
+			list = append(list, senses.Seat{ID: s.ID, Auto: s.Auto, Skill: s.Style.Skill})
+		}
+		m.senses = senses.New(list, rng, time.Now())
+		m.rules = m.senses
+	} else {
+		m.game = game.New(matchConfig, seats, rng, time.Now())
+		if os.Getenv("CHAOS_NOW") == "1" {
+			m.game.ChaosAt(5 * time.Second) // nur zum Testen: der Chaos-Stapel kommt kurz nach dem Start
+		}
+		m.rules = m.game
 	}
 	m.started = time.Now()
 	if rec := gameInfo(lobby.Game).recorder; rec != nil {
@@ -153,14 +177,14 @@ func (lobby *Lobby) runMatch(m *match) {
 			lobby.Lock.Unlock()
 			break
 		}
-		m.game.Advance(time.Now())
+		m.rules.Advance(time.Now())
 		lobby.broadcastMatch(nil)
-		if m.game.Over() {
+		if m.rules.Over() {
 			lobby.endMatch()
 			lobby.Lock.Unlock()
 			break
 		}
-		next, _ := m.game.NextEvent()
+		next, _ := m.rules.NextEvent()
 		lobby.Lock.Unlock()
 
 		select {
@@ -200,12 +224,12 @@ func (lobby *Lobby) setAutoplay(playerID string, auto bool) {
 	if m == nil {
 		return
 	}
-	seat := m.game.SeatOf(playerID)
+	seat := m.rules.SeatOf(playerID)
 	if seat < 0 {
 		return
 	}
-	m.game.Advance(time.Now())
-	m.game.SetAuto(seat, auto)
+	m.rules.Advance(time.Now())
+	m.rules.SetAuto(seat, auto)
 	lobby.broadcastMatch([]game.Event{})
 	m.poke()
 }
@@ -217,11 +241,11 @@ func (lobby *Lobby) sendMatch(player *Player) {
 	if m == nil {
 		return
 	}
-	m.game.Advance(time.Now())
+	m.rules.Advance(time.Now())
 	lobby.broadcastMatch(nil)
 	sendResponse(player, GameUpdateResponse{
 		BaseResponse: newBaseResponse(ResponseGameUpdate),
-		State:        m.game.View(m.seatOf(player.ID)),
+		State:        m.view(m.seatOf(player.ID)),
 		Events:       []game.Event{},
 		Players:      m.players,
 		Chat:         slices.Clone(m.chat),
@@ -236,6 +260,19 @@ func (lobby *Lobby) sendMatch(player *Player) {
 // Ohne Ereignisse passiert nur etwas, wenn der Aufrufer selbst eine Liste mitgibt.
 func (lobby *Lobby) broadcastMatch(events []game.Event) {
 	m := lobby.match
+	if m.senses != nil {
+		if !m.senses.TakeChanged() && events == nil {
+			return
+		}
+		for _, p := range lobby.viewers() {
+			sendResponse(p, GameUpdateResponse{
+				BaseResponse: newBaseResponse(ResponseGameUpdate),
+				State:        m.senses.View(m.seatOf(p.ID)),
+				Events:       []game.Event{},
+			})
+		}
+		return
+	}
 	if taken := m.game.TakeEvents(); taken != nil {
 		events = taken
 	}
@@ -262,8 +299,8 @@ func matchAction(player *Player, lobbyID string, action func(g *game.Game, seat 
 	}
 	lobby.Lock.Lock()
 	defer lobby.Lock.Unlock()
-	if lobby.match == nil || !lobby.hasPlayer(player.ID) {
-		return // gerade zu Ende gegangen
+	if lobby.match == nil || lobby.match.game == nil || !lobby.hasPlayer(player.ID) {
+		return // gerade zu Ende gegangen, oder ein anderes Spiel
 	}
 	m := lobby.match
 	seat := m.seatOf(player.ID)
@@ -291,4 +328,44 @@ func newHandHandler(player *Player, msg GameRequest) {
 	matchAction(player, msg.LobbyID, func(g *game.Game, seat int) error {
 		return g.NewHand(seat, time.Now())
 	})
+}
+
+// view: der Stand, wie ihn ein Platz sieht, egal welches Spiel
+func (m *match) view(seat int) any {
+	if m.senses != nil {
+		return m.senses.View(seat)
+	}
+	return m.game.View(seat)
+}
+
+type SensesGuessRequest struct {
+	Type    MessageType   `json:"type"`
+	LobbyID string        `json:"lobbyID"`
+	Answer  senses.Answer `json:"answer"`
+	Lock    bool          `json:"lock"` // festlegen, danach nicht mehr änderbar
+}
+
+// sensesGuessHandler: die Antwort auf den Reglern. Kommt oft, solange jemand schiebt,
+// deshalb geht nur etwas raus, wenn sich für alle etwas ändert.
+func sensesGuessHandler(player *Player, msg SensesGuessRequest) {
+	lobby, ok := getLobby(msg.LobbyID)
+	if !ok {
+		return
+	}
+	lobby.Lock.Lock()
+	defer lobby.Lock.Unlock()
+	m := lobby.match
+	if m == nil || m.senses == nil || !lobby.hasPlayer(player.ID) {
+		return
+	}
+	seat := m.seatOf(player.ID)
+	if seat < 0 || m.away[player.ID] {
+		return
+	}
+	err := m.senses.SetGuess(seat, msg.Answer, msg.Lock, time.Now())
+	lobby.broadcastMatch(nil)
+	if err != nil && msg.Lock {
+		sendResponse(player, GameRejectedResponse{BaseResponse: newBaseResponse(ResponseGameRejected), Message: err.Error()})
+	}
+	m.poke()
 }

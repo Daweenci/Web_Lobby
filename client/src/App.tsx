@@ -3,6 +3,7 @@ import { Menu } from 'lucide-react';
 import { MainMenu } from './pages/MainMenu';
 import { LobbyScreen } from './pages/LobbyScreen';
 import { GameScreen } from './game/GameScreen';
+import { SensesScreen } from './senses/SensesScreen';
 import { useGame } from './game/gameStore';
 import { Page } from './structs';
 import { useWebSocket } from './useWebSocket';
@@ -30,6 +31,7 @@ export function App() {
   const lobby = useStore((state) => (state.lobby));
   const currentPage = useStore((state) => (state.currentPage));
   const playing = useGame((state) => state.view !== null);
+  const sensing = useGame((state) => state.senses !== null);
   const watching = useGame((state) => state.watching !== null);
   const notifications = useStore((state) =>
     state.pendingFriendRequests.length + state.pendingInvites.length
@@ -71,6 +73,7 @@ export function App() {
     sendPrivateTyping,
     playCard,
     newHand,
+    sendSensesGuess,
     sendEmote,
     leaveGame,
     returnToGame,
@@ -103,6 +106,16 @@ export function App() {
       <Toaster style={TOAST_STYLE} mobileOffset={{ bottom: 80 }} />
       {currentPage === Page.Auth ? (
         <Auth connectWebSocket={handleConnectWebSocket} />
+      ) : sensing && (currentPage === Page.InLobby || watching) ? (
+        <SensesScreen
+          sendGuess={(color, lock) => sendSensesGuess(lobby.id, color, lock)}
+          sendEmote={(emote) => sendEmote(useGame.getState().watching ?? lobby.id, emote)}
+          leaveGame={currentPage === Page.InLobby ? () => leaveGame(lobby.id) : stopWatching}
+          sendLobbyChatMessage={(content) => sendLobbyChatMessage(lobby.id, content, true)}
+          startedTyping={() => startedTyping(lobby.id, true)}
+          stoppedTyping={() => stoppedTyping(lobby.id, true)}
+          inGame
+        />
       ) : playing && (currentPage === Page.InLobby || watching) ? (
         <GameScreen
           playCard={(move) => playCard(lobby.id, move)}

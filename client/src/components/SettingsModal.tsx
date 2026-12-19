@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Check, KeyRound, Palette, Pipette } from 'lucide-react';
+import { Check, KeyRound, Music, Palette, Pipette, Volume1, Volume2, VolumeX, type LucideIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { TextField } from '@/components/ui/field';
 import { Modal } from '@/components/ui/modal';
@@ -7,6 +7,7 @@ import { cn } from '@/lib/utils';
 import { useStore } from '@/store';
 import { useCheckedInput } from '@/useCheckedInput';
 import { ACCENTS, THEMES, useTheme, type Theme } from '@/theme';
+import { setVolume, toggleMute, useVolume, type Channel } from '@/volume';
 
 type SettingsModalProps = {
   onClose: () => void;
@@ -16,6 +17,7 @@ type SettingsModalProps = {
 
 const SECTIONS = [
   { id: 'appearance', label: 'Appearance', icon: Palette },
+  { id: 'sound', label: 'Sound', icon: Volume2 },
   { id: 'apiKey', label: 'Gemini API key', icon: KeyRound },
 ] as const;
 
@@ -50,7 +52,9 @@ export function SettingsModal({ onClose, onSetTheme, onSetApiKey }: SettingsModa
         </nav>
       }
     >
-      {section === 'appearance' ? <ThemeSettings onSetTheme={onSetTheme} /> : <ApiKeySettings onSetApiKey={onSetApiKey} />}
+      {section === 'appearance' && <ThemeSettings onSetTheme={onSetTheme} />}
+      {section === 'sound' && <SoundSettings />}
+      {section === 'apiKey' && <ApiKeySettings onSetApiKey={onSetApiKey} />}
     </Modal>
   );
 }
@@ -132,6 +136,46 @@ function ThemeSettings({ onSetTheme }: { onSetTheme: (theme: Theme) => void }) {
         </div>
       </section>
     </div>
+  );
+}
+
+// Lautstärken, im Browser gemerkt. Spiele haben teils einen eigenen Regler, der
+// verstellt denselben Wert.
+function SoundSettings() {
+  return (
+    <div className="flex flex-col gap-6">
+      <VolumeRow channel="music" label="Music" hint="Lobby and menu music" icon={Music} />
+      <VolumeRow channel="sfx" label="Sound effects" hint="Sounds in games, like the tones in Sense Check" icon={Volume2} />
+    </div>
+  );
+}
+
+function VolumeRow({ channel, label, hint, icon: Icon }: { channel: Channel; label: string; hint: string; icon: LucideIcon }) {
+  const volume = useVolume(channel);
+  const MuteIcon = volume === 0 ? VolumeX : volume < 0.5 ? Volume1 : Volume2;
+  return (
+    <section>
+      <h3 className="flex items-center gap-2 text-sm font-semibold"><Icon className="size-4 text-muted-foreground" />{label}</h3>
+      <p className="mt-0.5 text-sm text-muted-foreground">{hint}</p>
+      <div className="mt-3 flex items-center gap-3">
+        <button
+          type="button"
+          onClick={() => toggleMute(channel)}
+          aria-label={volume === 0 ? `Unmute ${label.toLowerCase()}` : `Mute ${label.toLowerCase()}`}
+          className="grid size-8 shrink-0 place-items-center rounded-md text-muted-foreground outline-none transition hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          <MuteIcon className="size-4" />
+        </button>
+        <input
+          type="range" min={0} max={1} step={0.01} value={volume}
+          aria-label={`${label} volume`}
+          className="volume-range"
+          style={{ '--fill': `${volume * 100}%` } as React.CSSProperties}
+          onChange={(e) => setVolume(channel, Number(e.target.value))}
+        />
+        <span className="w-10 shrink-0 text-right text-sm tabular-nums text-muted-foreground">{Math.round(volume * 100)}%</span>
+      </div>
+    </section>
   );
 }
 

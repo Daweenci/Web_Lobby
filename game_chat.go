@@ -101,6 +101,9 @@ func (m *match) recordEvents(events []game.Event, now time.Time) {
 // describeMatch erzählt den Bots, wie das Spiel steht.
 func (lobby *Lobby) describeMatch(now time.Time) string {
 	m := lobby.match
+	if m.senses != nil {
+		return lobby.describeSenses(now)
+	}
 	v := m.game.View(-1)
 	var sb strings.Builder
 	sb.WriteString("Everybody is playing a game of Card Ludo right now. ")
@@ -213,7 +216,7 @@ func (lobby *Lobby) botAnger(bot *Bot) float64 {
 	if m == nil {
 		return 0
 	}
-	seat := m.game.SeatOf(bot.ID)
+	seat := m.rules.SeatOf(bot.ID)
 	b := m.moods[seat]
 	if b == nil {
 		return 0
