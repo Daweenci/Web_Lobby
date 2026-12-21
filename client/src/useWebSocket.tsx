@@ -28,7 +28,12 @@ const wsUrl = `${window.location.protocol === 'https:' ? 'wss' : 'ws'}://${windo
 
 const handlers = merge(lobbyHandlers, friendHandlers, gameHandlers, profileHandlers, {
   [MessageTypes.ResponseError]: (data) => {
-    toast(data.error || 'An error occurred');
+    const msg = data.error || 'An error occurred';
+    if (typeof msg === 'string' && msg.includes('Google Gemini')) {
+      toast.warning(msg, { duration: 5500 });
+    } else {
+      toast(msg);
+    }
   },
 });
 

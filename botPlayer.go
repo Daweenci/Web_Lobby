@@ -105,6 +105,10 @@ func checkGeminiKey(apiKey string) error {
 }
 
 func geminiRequest(apiKey, method, path string, payload map[string]any) (map[string]any, error) {
+	return geminiRequestWithTimeout(apiKey, method, path, payload, 30*time.Second)
+}
+
+func geminiRequestWithTimeout(apiKey, method, path string, payload map[string]any, timeout time.Duration) (map[string]any, error) {
 	var body io.Reader
 	if payload != nil {
 		data, err := json.Marshal(payload)
@@ -121,7 +125,7 @@ func geminiRequest(apiKey, method, path string, payload map[string]any) (map[str
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("x-goog-api-key", apiKey)
 
-	client := &http.Client{Timeout: 30 * time.Second}
+	client := &http.Client{Timeout: timeout}
 	resp, err := client.Do(req)
 	if err != nil {
 		return nil, err

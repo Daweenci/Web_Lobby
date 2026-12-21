@@ -226,26 +226,26 @@ type geminiError struct {
 
 func (e *geminiError) Error() string { return "gemini API error: " + e.Message }
 
-// geminiErrorText formuliert einen Fehler so, dass er dem Spieler weiterhilft.
+// geminiErrorText formuliert einen Fehler so, dass klar ist, dass Google Gemini (nicht wir) das Problem hat.
 func geminiErrorText(err error) string {
 	if errors.Is(err, errBadScript) {
-		return "Gemini sent an unreadable answer"
+		return "Google Gemini sent an unreadable response"
 	}
 	var apiErr *geminiError
 	if !errors.As(err, &apiErr) {
-		return "Gemini is not reachable"
+		return "Google Gemini timed out or is unreachable right now"
 	}
 	switch apiErr.Status {
 	case http.StatusBadRequest:
 		if !strings.Contains(apiErr.Message, "API key") {
-			return "Gemini did not accept the request"
+			return "Google Gemini did not accept the request"
 		}
-		return "Gemini rejected the API key"
+		return "Google Gemini rejected the API key"
 	case http.StatusUnauthorized, http.StatusForbidden:
-		return "Gemini rejected the API key"
+		return "Google Gemini rejected the API key"
 	case http.StatusTooManyRequests:
-		return "The Gemini quota of this API key is used up"
+		return "Google Gemini quota for this API key is used up"
 	default:
-		return "Gemini is currently not available"
+		return "Google Gemini is currently overloaded or down"
 	}
 }

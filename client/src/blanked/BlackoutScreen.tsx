@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Check, Crown, DoorOpen, MessageCircle, RefreshCw, Send, Trophy, X } from 'lucide-react';
+import { Check, Crown, DoorOpen, Eye, Hand, MessageCircle, RefreshCw, Send, Sparkles, Trophy, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { LobbyChat, type LobbyChatProps } from '@/components/LobbyChat';
 import { Avatar } from '@/components/Avatar';
@@ -23,7 +23,6 @@ type Props = LobbyChatProps & {
   leaveGame: () => void;
 };
 
-// Setzt weiße Karten optisch sauber in die ___ Lücken einer schwarzen Karte ein
 function formatInline(text: string, atSentenceStart: boolean) {
   let clean = text.trim().replace(/\.$/, '');
   if (!atSentenceStart && /^(A |An |The |My |Your |[A-Z][a-z]+ing\b)/.test(clean)) {
@@ -76,10 +75,8 @@ function TimeBar({ until, phase }: { until: number; phase: string }) {
   }, [until, totalMs]);
   const left = useTimeLeft(until);
   return (
-    <div className="bo-time-wrap">
-      <div className="bo-time" data-urgent={(left < 8000 && phase !== 'reveal') || undefined}>
-        <div ref={bar} className="bo-time-fill" />
-      </div>
+    <div className="bo-time" data-urgent={(left < 8000 && phase !== 'reveal') || undefined}>
+      <div ref={bar} className="bo-time-fill" />
     </div>
   );
 }
@@ -93,14 +90,23 @@ export function BlackoutScreen({ submitCards, pickWinner, voteRedraw, sendEmote,
   const [chatOpen, setChatOpen] = useState(false);
   const [seen, setSeen] = useState(messageCount);
   const [selected, setSelected] = useState<number[]>([]);
+  const [hoveredEntry, setHoveredEntry] = useState<number | null>(null);
+  const [thinkingIdx, setThinkingIdx] = useState(0);
   const prevRedraw = useRef(view.redrawCount);
   const prevRejected = useRef(rejected?.id ?? 0);
   const unread = chatOpen ? 0 : Math.max(0, messageCount - seen);
   const toggleChat = () => { setSeen(messageCount); setChatOpen(!chatOpen); };
 
-  // Auswahl zurücksetzen bei neuer Runde, Phasenwechsel oder Handtausch
+  const isSeated = view.you >= 0 && !watching;
+  const isJudge = view.you === view.judge;
+  const mySeat = isSeated ? view.seats[view.you] : undefined;
+  const judgePlayer = players[view.judge];
+  const judgeName = isJudge ? 'You' : (judgePlayer?.name ?? 'Judge');
+  const entryCount = view.entries?.length ?? 0;
+
   useEffect(() => {
     setSelected([]);
+    setHoveredEntry(null);
   }, [view.round, view.phase, view.redrawCount]);
 
   useEffect(() => {
@@ -117,17 +123,29 @@ export function BlackoutScreen({ submitCards, pickWinner, voteRedraw, sendEmote,
     prevRedraw.current = view.redrawCount;
   }, [view.redrawCount]);
 
-  const isSeated = view.you >= 0 && !watching;
-  const isJudge = view.you === view.judge;
-  const mySeat = isSeated ? view.seats[view.you] : undefined;
-  const judgeName = view.you === view.judge ? 'You' : (players[view.judge]?.name ?? 'Judge');
+  // Lebendige „Judge überlegt“-Animation: der Blick wandert über die aufgedeckten Karten
+  const otherJudging = view.phase === 'judge' && (!isJudge || !isSeated) && entryCount > 0;
+  useEffect(() => {
+    if (!otherJudging) return;
+    setThinkingIdx(0);
+    const timer = setInterval(() => {
+      setThinkingIdx((cur) => (cur + 1) % entryCount);
+    }, 1150);
+    return () => clearInterval(timer);
+  }, [otherJudging, entryCount, view.round]);
 
   const votesYes = view.seats.filter((s) => s.redrawVote).length;
   const iVotedRedraw = mySeat?.redrawVote ?? false;
   const voteActive = votesYes > 0 && !view.redrawUsed;
 
+  const nonJudgeSeats = view.seats.filter((_, i) => i !== view.judge);
+  const submittedCount = nonJudgeSeats.filter((s) => s.submitted).length;
+  const totalSubmitters = nonJudgeSeats.length;
+
+  const canPickNow = view.phase === 'pick' && isSeated && !isJudge && !mySeat?.submitted;
+
   const toggleCard = (id: number) => {
-    if (view.phase !== 'pick' || !isSeated || isJudge || mySeat?.submitted) return;
+    if (!canPickNow) return;
     setSelected((cur) => {
       if (cur.includes(id)) return cur.filter((x) => x !== id);
       if (view.black.pick === 1) return [id];
@@ -136,17 +154,76 @@ export function BlackoutScreen({ submitCards, pickWinner, voteRedraw, sendEmote,
     });
   };
 
+  // Live-Vorschau in der schwarzen Karte: eigene Auswahl in Pick, Hover beim Judging, Sieger im Reveal
   const selectedCards = selected.map((id) => view.hand?.find((c) => c.id === id));
   const previewCards = view.phase === 'pick'
     ? (mySeat?.submitted ? (view.mySubmitted ?? []) : selectedCards)
-    : view.phase === 'reveal'
-      ? (view.entries?.find((e) => e.winner)?.cards ?? [])
-      : [];
+    : view.phase === 'judge'
+      ? (hoveredEntry !== null
+        ? (view.entries?.find((e) => e.index === hoveredEntry)?.cards ?? [])
+        : otherJudging
+          ? (view.entries?.[thinkingIdx]?.cards ?? [])
+          : [])
+      : view.phase === 'reveal'
+        ? (view.entries?.find((e) => e.winner)?.cards ?? [])
+        : [];
+
+  // Klare, unübersehbare Rollen- & Phasen-Ansage
+  const renderPhaseBanner = () => {
+    if (view.phase === 'pick') {
+      if (!isSeated) {
+        return <div className="bo-banner bo-banner-wait"><Eye className="size-4" /> Watching · {submittedCount}/{totalSubmitters} cards played</div>;
+      }
+      if (isJudge) {
+        return (
+          <div className="bo-banner bo-banner-judge-you">
+            <Crown className="size-4" /> You are the Judge · Waiting for cards ({submittedCount}/{totalSubmitters})
+          </div>
+        );
+      }
+      if (mySeat?.submitted) {
+        return (
+          <div className="bo-banner bo-banner-wait">
+            <Check className="size-4 text-[#4fc27e]" /> Card played · Waiting for others ({submittedCount}/{totalSubmitters})
+          </div>
+        );
+      }
+      return (
+        <div className="bo-banner bo-banner-pick">
+          <Hand className="size-4" /> Your turn · Pick {view.black.pick === 2 ? `2 cards in order (${selected.length}/2)` : '1 white card'}
+        </div>
+      );
+    }
+    if (view.phase === 'judge') {
+      if (isJudge && isSeated) {
+        return (
+          <div className="bo-banner bo-banner-judge-you">
+            <Crown className="size-4" /> You are the Judge · Click the funniest card!
+          </div>
+        );
+      }
+      return (
+        <div className="bo-banner bo-banner-wait">
+          <Sparkles className="size-4 text-[#f2a93b]" />
+          <span>{judgeName} is judging<span className="bo-dots" /></span>
+        </div>
+      );
+    }
+    const win = view.entries?.find((e) => e.winner);
+    const wName = win && win.seat >= 0 ? (win.seat === view.you ? 'You' : players[win.seat]?.name) : 'Someone';
+    return (
+      <div className="bo-banner bo-banner-reveal">
+        <Crown className="size-4" /> {wName} won this round! (+1 pt)
+      </div>
+    );
+  };
 
   return (
     <div className="bo-screen">
       <header className="bo-head">
-        <span className="bo-title">Blackout</span>
+        <span className="bo-title">
+          Blackout <span className="bo-title-tag">18+</span>
+        </span>
         <span className="bo-chip">Round {view.round + 1}</span>
         <span className="bo-chip">First to {view.winScore}</span>
         {view.phase !== 'done' && (
@@ -190,130 +267,105 @@ export function BlackoutScreen({ submitCards, pickWinner, voteRedraw, sendEmote,
         )}
       </header>
 
+      {view.phase !== 'done' && (
+        <div className="bo-banner-wrap">
+          {renderPhaseBanner()}
+          <TimeBar key={`${view.round}-${view.phase}-${view.until}`} until={view.until} phase={view.phase} />
+        </div>
+      )}
+
       <main className="bo-stage">
         {view.phase === 'done' ? (
           <FinalScreen view={view} players={players} />
         ) : (
           <>
-            <TimeBar key={`${view.round}-${view.phase}-${view.until}`} until={view.until} phase={view.phase} />
-
-            {/* Schwarze Fragekarte */}
-            <section className="bo-black" aria-label="Black prompt card">
-              <div className="bo-black-top">
-                <span className="bo-black-brand">Blackout · 18+</span>
-                {view.black.pick > 1 && <span className="bo-pick-badge">Pick {view.black.pick}</span>}
-              </div>
-              <p className="bo-black-text">{renderFilledPrompt(view.black, previewCards)}</p>
-            </section>
-
-            {/* Phase: Pick */}
-            {view.phase === 'pick' && (
-              <>
-                {!isSeated ? (
-                  <p className="bo-status">Everyone is picking their dirtiest card{view.black.pick > 1 ? 's' : ''}...</p>
-                ) : isJudge ? (
-                  <p className="bo-status">
-                    You are the Judge this round. Sit back while everyone picks {view.black.pick === 2 ? '2 cards' : 'a card'}...
-                  </p>
-                ) : mySeat?.submitted ? (
-                  <div className="bo-submitted-box">
-                    <p className="bo-status">Submitted! Waiting for the others...</p>
-                    <div className="bo-submitted-cards">
-                      {(view.mySubmitted ?? []).map((c, idx) => (
-                        <div key={c.id} className="bo-white bo-white-selected">
-                          {view.black.pick > 1 && <span className="bo-order-badge">{idx + 1}</span>}
-                          <span>{c.text}</span>
-                          <span className="bo-white-foot"><span>Locked in</span></span>
-                        </div>
-                      ))}
-                    </div>
+            {/* Spieltisch: Schwarze Spielkarte + Auslage daneben */}
+            <div className="bo-table">
+              <section key={view.round} className="bo-black-card" aria-label="Black prompt card">
+                <div>
+                  <div className="bo-black-top">
+                    <span className="bo-black-kicker">Prompt</span>
+                    {view.black.pick > 1 && <span className="bo-pick-badge">Pick {view.black.pick}</span>}
                   </div>
-                ) : (
-                  <div className="bo-hand-section">
-                    <p className="bo-status">
-                      {view.black.pick === 2
-                        ? `Pick 2 cards in order (${selected.length}/2 selected)`
-                        : 'Pick your funniest white card'}
-                    </p>
-                    <div className="bo-hand">
-                      {(view.hand ?? []).map((card, i) => {
-                        const order = selected.indexOf(card.id);
-                        return (
-                          <button
-                            key={card.id}
-                            type="button"
-                            className={cn('bo-white', order >= 0 && 'bo-white-selected')}
-                            style={{ animationDelay: `${i * 40}ms` }}
-                            onClick={() => toggleCard(card.id)}
-                          >
-                            {order >= 0 && view.black.pick > 1 && (
-                              <span className="bo-order-badge">{order + 1}</span>
-                            )}
-                            <span>{card.text}</span>
-                            <span className="bo-white-foot">
-                              <span>Blackout</span>
-                            </span>
-                          </button>
-                        );
-                      })}
-                    </div>
-                    <div className="bo-submit-row">
-                      <button
-                        type="button"
-                        className="bo-submit-btn"
-                        disabled={selected.length !== view.black.pick}
-                        onClick={() => submitCards(selected)}
-                      >
-                        <span className="inline-flex items-center gap-2">
-                          <Send className="size-4" />
-                          {view.black.pick === 2 ? 'Submit 2 cards' : 'Submit card'}
+                  <p className="bo-black-text">{renderFilledPrompt(view.black, previewCards)}</p>
+                </div>
+                <div className="bo-black-foot">
+                  <span>Blackout</span>
+                  <span>{view.black.pick === 2 ? 'Double Card' : '18+'}</span>
+                </div>
+              </section>
+
+              {/* Auslage: in Pick verdeckte Karten auf dem Tisch, in Judge/Reveal aufgedeckte Spielkarten */}
+              <div className="bo-pile-area">
+                {view.phase === 'pick' ? (
+                  <>
+                    {Array.from({ length: submittedCount }, (_, i) => (
+                      <div key={`sub-${i}`} className="bo-facedown" style={{ animationDelay: `${i * 70}ms` }}>
+                        <span className="bo-facedown-emblem"><Sparkles className="size-5" /></span>
+                        <span className="bo-facedown-label">
+                          {view.black.pick === 2 ? '2 cards locked' : 'Card locked'}
                         </span>
-                      </button>
-                    </div>
-                  </div>
-                )}
-              </>
-            )}
-
-            {/* Phase: Judge & Reveal */}
-            {(view.phase === 'judge' || view.phase === 'reveal') && (
-              <>
-                <p className="bo-status">
-                  {view.phase === 'judge'
-                    ? isJudge && isSeated
-                      ? 'All answers are anonymous — click the funniest one to crown the winner!'
-                      : `All answers are in! ${judgeName} is choosing the funniest one...`
-                    : (() => {
-                        const win = view.entries?.find((e) => e.winner);
-                        const wName = win && win.seat >= 0 ? (win.seat === view.you ? 'You' : players[win.seat]?.name) : 'Someone';
-                        return `${wName} won this round! (+1 point)`;
-                      })()}
-                </p>
-
-                <div className="bo-entries">
-                  {(view.entries ?? []).map((entry, idx) => {
+                      </div>
+                    ))}
+                    {Array.from({ length: Math.max(0, totalSubmitters - submittedCount) }, (_, i) => (
+                      <div key={`wait-${i}`} className="bo-slot-empty">
+                        <span>Waiting for card{view.black.pick > 1 ? 's' : ''}<span className="bo-dots" /></span>
+                      </div>
+                    ))}
+                  </>
+                ) : (
+                  (view.entries ?? []).map((entry, idx) => {
                     const pickable = view.phase === 'judge' && isJudge && isSeated;
+                    const thinkingHere = otherJudging && thinkingIdx === idx;
                     const author = entry.seat >= 0 ? players[entry.seat] : undefined;
                     const Tag = pickable ? 'button' : 'div';
                     return (
                       <Tag
-                        key={entry.index}
-                        {...(pickable ? { type: 'button' as const, onClick: () => pickWinner(entry.index) } : {})}
-                        style={{ animationDelay: `${idx * 65}ms` }}
+                        key={`${view.round}-${entry.index}`}
+                        {...(pickable
+                          ? {
+                              type: 'button' as const,
+                              onClick: () => pickWinner(entry.index),
+                              onMouseEnter: () => setHoveredEntry(entry.index),
+                              onMouseLeave: () => setHoveredEntry((cur) => (cur === entry.index ? null : cur)),
+                            }
+                          : {})}
+                        style={{ animationDelay: `${idx * 110}ms` }}
                         className={cn(
-                          'bo-entry',
+                          'bo-entry-card-wrap',
                           pickable && 'bo-entry-pickable',
+                          thinkingHere && 'bo-entry-thinking',
                           view.phase === 'reveal' && entry.winner && 'bo-entry-winner',
                           view.phase === 'reveal' && !entry.winner && 'bo-entry-loser',
                         )}
                       >
-                        {entry.cards.map((c, ci) => (
-                          <div key={c.id} className="bo-entry-card">
-                            {entry.cards.length > 1 && <span className="bo-entry-step">{ci + 1}</span>}
-                            {c.text}
-                          </div>
-                        ))}
-                        {view.phase === 'reveal' && author && (
+                        {thinkingHere && judgePlayer && (
+                          <span className="bo-thinking-pill">
+                            <Avatar
+                              avatar={judgePlayer.isBot ? judgePlayer.avatar : resolveAvatar(judgePlayer.id, judgePlayer.avatar)}
+                              name={judgePlayer.name}
+                              className="size-4"
+                            />
+                            reading<span className="bo-dots" />
+                          </span>
+                        )}
+
+                        {view.phase === 'reveal' && entry.winner && (
+                          <span className="bo-winner-stamp">
+                            <Crown className="size-3.5" /> Winner
+                          </span>
+                        )}
+
+                        <div className="bo-entry-texts">
+                          {entry.cards.map((c, ci) => (
+                            <div key={c.id} className="bo-entry-line">
+                              {entry.cards.length > 1 && <span className="bo-step-num">{ci + 1}</span>}
+                              {c.text}
+                            </div>
+                          ))}
+                        </div>
+
+                        {view.phase === 'reveal' && author ? (
                           <div className="bo-entry-author">
                             <Avatar
                               avatar={author.isBot ? author.avatar : resolveAvatar(author.id, author.avatar)}
@@ -321,31 +373,77 @@ export function BlackoutScreen({ submitCards, pickWinner, voteRedraw, sendEmote,
                               className="size-6"
                             />
                             <span className="truncate">{entry.seat === view.you ? 'You' : author.name}</span>
-                            {entry.winner && (
-                              <span className="bo-winner-pill">
-                                <Crown className="size-3" /> Winner
+                          </div>
+                        ) : (
+                          <div>
+                            {pickable && (
+                              <span className="bo-entry-pick-cta">
+                                <Crown className="size-3.5" /> Pick Winner
                               </span>
                             )}
+                            <div className="bo-entry-foot">
+                              <span>Blackout</span>
+                              <span>Anonymous</span>
+                            </div>
                           </div>
                         )}
                       </Tag>
                     );
+                  })
+                )}
+              </div>
+            </div>
+
+            {/* Eigene Fächerhand (aktiv zum Ausspielen in Pick, sonst als kompakte Vorschau für Redraw) */}
+            {canPickNow ? (
+              <section className="bo-hand-dock" aria-label="Your hand">
+                <div className="bo-submit-bar">
+                  <button
+                    type="button"
+                    className="bo-submit-btn"
+                    disabled={selected.length !== view.black.pick}
+                    onClick={() => submitCards(selected)}
+                  >
+                    <span className="inline-flex items-center gap-2">
+                      <Send className="size-4" />
+                      {view.black.pick === 2
+                        ? `Play 2 cards (${selected.length}/2)`
+                        : selected.length === 1 ? 'Play selected card' : 'Select a card below'}
+                    </span>
+                  </button>
+                </div>
+                <div className="bo-hand-fan">
+                  {(view.hand ?? []).map((card, i) => {
+                    const order = selected.indexOf(card.id);
+                    const tilt = i - ((view.hand?.length ?? 5) - 1) / 2;
+                    return (
+                      <button
+                        key={card.id}
+                        type="button"
+                        className={cn('bo-hand-card', order >= 0 && 'bo-hand-card-selected')}
+                        style={{ '--tilt': tilt, animationDelay: `${i * 45}ms` } as React.CSSProperties}
+                        onClick={() => toggleCard(card.id)}
+                      >
+                        {order >= 0 && (
+                          <span className="bo-order-badge">{view.black.pick > 1 ? order + 1 : '✓'}</span>
+                        )}
+                        <span>{card.text}</span>
+                        <span className="bo-hand-card-foot"><span>Blackout</span></span>
+                      </button>
+                    );
                   })}
                 </div>
-              </>
-            )}
-
-            {/* Eigene Hand immer sichtbar (z. B. für Judge oder beim Handtausch-Vote) */}
-            {isSeated && (view.hand?.length ?? 0) > 0 && !(view.phase === 'pick' && !isJudge && !mySeat?.submitted) && (
-              <section className="bo-peek" aria-label="Your hand">
-                <span className="bo-peek-label">Your hand ({view.hand!.length})</span>
-                <div className="bo-peek-row">
+              </section>
+            ) : isSeated && (view.hand?.length ?? 0) > 0 ? (
+              <section className="bo-peek-dock" aria-label="Your hand">
+                <span className="bo-peek-label">Your hand ({view.hand!.length} cards)</span>
+                <div className="bo-peek-fan">
                   {view.hand!.map((c) => (
                     <div key={c.id} className="bo-peek-card">{c.text}</div>
                   ))}
                 </div>
               </section>
-            )}
+            ) : null}
           </>
         )}
       </main>
@@ -453,7 +551,7 @@ function FinalScreen({ view, players }: { view: BlankedView; players: GamePlayer
                 className="size-7"
               />
               <span className="flex-1 truncate font-semibold">{r.seat === view.you ? 'You' : p?.name}</span>
-              <span className="font-black tabular-nums text-[#ffd68a]">{r.score} pts</span>
+              <span className="font-black tabular-nums text-[#ffd88d]">{r.score} pts</span>
             </div>
           );
         })}
