@@ -83,6 +83,7 @@ func removeBotFromLobbyHandler(player *Player, msg RemoveBotFromLobbyRequest) {
 	bot.stop()
 	lobby.Bots = slices.Delete(lobby.Bots, i, i+1)
 	lobby.setReady(bot.ID, false)
+	lobby.updateBotVotes()
 	lobby.Lock.Unlock()
 
 	broadcastBotLeft(lobby, bot.ID, bot.Name)

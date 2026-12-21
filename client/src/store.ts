@@ -21,6 +21,7 @@ export interface Store {
     typingPlayers: TypingPlayer[];
     botCreating: boolean;
     hasApiKey: boolean; // den Key selbst kennt nur der Server
+    keySaver: boolean; // schont Gemini-Quota (keine ungeprompteten Bot-Kommentare)
     ownPicture: string; // zuletzt hochgeladenes Bild oder ''
     memberAvatars: Record<string, string>; // alle, die in dieser Lobby waren, für den Chat
 
@@ -64,6 +65,7 @@ export interface Store {
 
     setBotCreating: (creating: boolean) => void;
     setHasApiKey: (hasApiKey: boolean) => void;
+    setKeySaver: (keySaver: boolean) => void;
     setOwnPicture: (ownPicture: string) => void;
     changeAvatar: (playerID: string, avatar: string) => void;
     addBot: (bot: Bot) => void;
@@ -98,6 +100,7 @@ export const useStore = create<Store>((set, get, api) => ({
     typingPlayers: [],
     botCreating: false,
     hasApiKey: false,
+    keySaver: false,
     ownPicture: '',
     memberAvatars: {},
     typingFriends: [],
@@ -231,6 +234,7 @@ export const useStore = create<Store>((set, get, api) => ({
 
     setBotCreating: (creating) => set({ botCreating: creating }),
     setHasApiKey: (hasApiKey) => set({ hasApiKey }),
+    setKeySaver: (keySaver) => set({ keySaver }),
     setOwnPicture: (ownPicture) => set({ ownPicture }),
 
     // Die Lobby schickt der Server in so einem Fall selbst neu

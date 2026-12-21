@@ -154,6 +154,7 @@ func (lobby *Lobby) toDTO() LobbyDTO {
 		Game:          lobby.Game,
 		AdminID:       lobby.AdminID,
 		ShareAdminKey: lobby.ShareAdminKey,
+		BotKeyReady:   lobby.hasRequiredBotKey(),
 		BotsLocked:    lobby.BotsLocked,
 		Playing:       lobby.match != nil,
 		StartsIn:      startsIn,
@@ -201,6 +202,7 @@ func (lobby *Lobby) removeMember(match func(*Player) bool) bool {
 		lobby.updateBotVotes()
 		if lobby.match != nil {
 			lobby.endIfAbandoned()
+			lobby.endIfNoBotKey()
 			lobby.sendSpectators()
 		}
 	}

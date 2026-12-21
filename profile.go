@@ -7,4 +7,5 @@ func profileRoutes(r router) {
 	on(r, RequestSetTheme, setThemeHandler)
 	on(r, RequestSetAPIKey, setAPIKeyHandler)
 	on(r, RequestShareAPIKey, shareAPIKeyHandler)
+	on(r, RequestSetKeySaver, setKeySaverHandler)
 }

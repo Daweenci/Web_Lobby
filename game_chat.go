@@ -101,6 +101,9 @@ func (m *match) recordEvents(events []game.Event, now time.Time) {
 // describeMatch erzählt den Bots, wie das Spiel steht.
 func (lobby *Lobby) describeMatch(now time.Time) string {
 	m := lobby.match
+	if m.blanked != nil {
+		return lobby.describeBlanked(now)
+	}
 	if m.senses != nil {
 		return lobby.describeSenses(now)
 	}
@@ -225,19 +228,23 @@ func (lobby *Lobby) botAnger(bot *Bot) float64 {
 	return anger * (0.25 + 0.75*b.tilt)
 }
 
-// outburst: Ein Bot ärgert sich so, dass er ungefragt etwas schreibt.
+// outburst: Ein Bot ärgert sich so, dass er ungefragt etwas schreibt (oder reagiert auf eine Auflösung).
 type outburst struct {
-	bot     *Bot
-	what    string // was ihn ärgert
-	payerID string // der Mensch, der es ausgelöst hat
+	bot        *Bot
+	what       string // was ihn ärgert
+	payerID    string // der Mensch, der es ausgelöst hat
+	customNote string // eigener Hinweis für den Regisseur, z. B. Blackout-Reveal
 }
 
 // maybeOutburst würfelt nach einem Ärgernis, ob der Bot im Chat etwas dazu sagt.
-// Nur wer leicht tiltet, tut das überhaupt. Es zahlt der freigegebene Key des Admins
-// oder der Mensch, der ihn geärgert hat, sonst bleibt er still.
+// Nur wer leicht tiltet, tut das überhaupt. Automatische Spiel-Reaktionen laufen
+// immer über den Key des Lobby-Admins (entfallen, wenn der Admin Sparmodus an hat).
 func (lobby *Lobby) maybeOutburst(m *match, seat, by int, now time.Time) {
 	b := m.moods[seat]
 	if b == nil || by < 0 || by >= len(m.players) || len(m.log) == 0 {
+		return
+	}
+	if lobby.AdminID != "" && getKeySaver(lobby.AdminID) {
 		return
 	}
 	anger := b.against(by, now).value
@@ -248,15 +255,11 @@ func (lobby *Lobby) maybeOutburst(m *match, seat, by int, now time.Time) {
 	if i < 0 {
 		return
 	}
-	payer := ""
-	if !m.players[by].IsBot {
-		payer = m.players[by].ID
-	}
 	if m.outburstAt == nil {
 		m.outburstAt = map[int]time.Time{}
 	}
 	m.outburstAt[seat] = now
-	lobby.outburst = &outburst{lobby.Bots[i], m.log[len(m.log)-1].text, payer}
+	lobby.outburst = &outburst{bot: lobby.Bots[i], what: m.log[len(m.log)-1].text, payerID: lobby.AdminID}
 	if !lobby.directing {
 		lobby.directing = true
 		go lobby.direct()
@@ -266,6 +269,13 @@ func (lobby *Lobby) maybeOutburst(m *match, seat, by int, now time.Time) {
 // burstOut sorgt dafür, dass der verärgerte Bot schreibt. Ohne neue Nachrichten
 // schreibt nur er, und höchstens einer legt nach.
 func (round *botRound) burstOut(o outburst, alone bool) {
+	if o.customNote != "" {
+		if alone {
+			round.extras = min(round.extras, 1)
+		}
+		round.note = o.customNote
+		return
+	}
 	for i := range round.turns {
 		if round.turns[i].bot == o.bot {
 			round.turns[i].talkative = true

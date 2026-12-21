@@ -24,6 +24,7 @@ var availableGames = []struct {
 		"Landing on someone sends their figure back into the house. Used cards come back over time, and a player can throw away the whole hand for a new one. " +
 		"Ability cards: Stop freezes a figure of someone else for a few seconds, Shield makes one of your own figures safe for 5 seconds, " +
 		"Trap throws whoever lands on that field 5 fields back, Joker is any number, Echo plays your last card again."},
+	{Title: "Blackout", Description: "An 18+ adult fill-in-the-blank party card game for 3 to 4 players. Each round a black prompt card is shown, everyone except the rotating judge submits 1 or 2 white cards from their 5-card hand, and the judge picks the funniest anonymous answer. First to 5 points wins."},
 }
 
 func pickArchetype(lobby *Lobby) BotArchetype {

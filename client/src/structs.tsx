@@ -67,6 +67,7 @@ export type yourLobby = {
   game: string; // ausgewähltes Spiel, siehe games.ts
   adminID: string;
   shareAdminKey: boolean;
+  botKeyReady?: boolean;
   botsLocked: boolean; // nur der Admin darf Bots hinzufügen und entfernen
   playing: boolean;
   startsIn?: number; // Millisekunden bis zum Spiel, nur während des Countdowns
@@ -135,6 +136,7 @@ export const MessageTypes = {
   RequestSendLobbyChatMessage: "send_lobby_chat_message",
   RequestSetAPIKey: "set_api_key",
   RequestShareAPIKey: "share_api_key",
+  RequestSetKeySaver: "set_key_saver",
   RequestSelectGame: "select_game",
   RequestSetAvatar: "set_avatar",
   RequestSetTheme: "set_theme",
@@ -153,6 +155,9 @@ export const MessageTypes = {
   RequestStopWatching: "stop_watching",
   RequestEmote: "emote",
   RequestSensesGuess: "senses_guess",
+  RequestBlankedSubmit: "blanked_submit",
+  RequestBlankedJudge: "blanked_judge",
+  RequestBlankedRedraw: "blanked_redraw",
 
   // Responses (sent from server)
   ResponseWelcome: "welcome",
@@ -186,6 +191,7 @@ export const MessageTypes = {
   ResponseError: "error",
   ResponseFriendRemoved: "friend_removed",
   ResponseAPIKeyStatus: "api_key_status",
+  ResponseKeySaver: "key_saver",
   ResponseBotKeyMissing: "bot_key_missing",
   ResponseAvatarChanged: "avatar_changed",
   ResponsePrivateMessage: "private_message",

@@ -6,6 +6,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/Daweenci/Web_Lobby/blanked"
 	"github.com/Daweenci/Web_Lobby/game"
 	"github.com/Daweenci/Web_Lobby/senses"
 )
@@ -21,6 +22,9 @@ func gameRoutes(r router) {
 	onEmpty(r, RequestStopWatching, stopWatchingHandler)
 	on(r, RequestEmote, emoteHandler)
 	on(r, RequestSensesGuess, sensesGuessHandler)
+	on(r, RequestBlankedSubmit, blankedSubmitHandler)
+	on(r, RequestBlankedJudge, blankedJudgeHandler)
+	on(r, RequestBlankedRedraw, blankedRedrawHandler)
 }
 
 // rules: was jedes Spiel können muss, damit die Lobby es laufen lassen kann
@@ -50,6 +54,7 @@ type match struct {
 	rules   rules
 	game    *game.Game        // Card Ludo, sonst nil
 	senses  *senses.Game      // Sense Check, sonst nil
+	blanked *blanked.Game     // Blackout, sonst nil
 	players []MatchPlayerDTO  // in der Reihenfolge der Plätze
 	wake    chan struct{}     // der nächste Termin hat sich geändert
 	emoted  map[int]time.Time // letztes Emote je Platz
@@ -68,6 +73,7 @@ type match struct {
 
 	outburstAt map[int]time.Time // letzter ungefragter Ausbruch je Platz
 
+	payerID  string // Spieler, dessen Gemini-Key zu Spielbeginn für KI-Züge gemerkt wurde
 	started  time.Time
 	recorder roundRecorder // nil, wenn das Spiel keinen hat
 }
@@ -75,7 +81,9 @@ type match struct {
 // canStart erwartet, dass der Aufrufer lobby.Lock hält. Alle in der Lobby müssen
 // bereit sein, freie Plätze stören nicht.
 func (lobby *Lobby) canStart() bool {
-	return lobby.match == nil && !lobby.Closed && len(lobby.Players)+len(lobby.Bots) >= minMatchPlayers &&
+	need := max(minMatchPlayers, gameInfo(lobby.Game).MinPlayers)
+	return lobby.match == nil && !lobby.Closed && len(lobby.Players)+len(lobby.Bots) >= need &&
+		lobby.hasRequiredBotKey() &&
 		lobby.allPlayersReady() &&
 		!slices.ContainsFunc(lobby.Bots, func(b *Bot) bool { return !lobby.isReady(b.ID) })
 }
@@ -134,14 +142,22 @@ func (lobby *Lobby) startMatch() {
 		m.players[i], m.players[j] = m.players[j], m.players[i]
 	})
 	rng := rand.New(rand.NewSource(rand.Int63()))
-	if lobby.Game == senseCheck {
+	switch lobby.Game {
+	case senseCheck:
 		var list []senses.Seat
 		for _, s := range seats {
 			list = append(list, senses.Seat{ID: s.ID, Auto: s.Auto, Skill: s.Style.Skill})
 		}
 		m.senses = senses.New(list, rng, time.Now())
 		m.rules = m.senses
-	} else {
+	case blankedGame:
+		var list []blanked.Seat
+		for _, s := range seats {
+			list = append(list, blanked.Seat{ID: s.ID, Auto: s.Auto})
+		}
+		m.blanked = blanked.New(list, rng, time.Now())
+		m.rules = m.blanked
+	default:
 		m.game = game.New(matchConfig, seats, rng, time.Now())
 		if os.Getenv("CHAOS_NOW") == "1" {
 			m.game.ChaosAt(5 * time.Second) // nur zum Testen: der Chaos-Stapel kommt kurz nach dem Start
@@ -149,12 +165,16 @@ func (lobby *Lobby) startMatch() {
 		m.rules = m.game
 	}
 	m.started = time.Now()
+	if ownerID, _ := lobby.gameBotKeyLocked(); ownerID != "" {
+		m.payerID = ownerID
+	}
 	if rec := gameInfo(lobby.Game).recorder; rec != nil {
 		m.recorder = rec(m)
 	}
 	lobby.match = m
 	lobby.switchBotChat()
 	lobby.startMoods(m)
+	lobby.driveBlankedAI(m)
 	for _, p := range lobby.Players {
 		lobby.sendMatch(p)
 	}
@@ -260,6 +280,20 @@ func (lobby *Lobby) sendMatch(player *Player) {
 // Ohne Ereignisse passiert nur etwas, wenn der Aufrufer selbst eine Liste mitgibt.
 func (lobby *Lobby) broadcastMatch(events []game.Event) {
 	m := lobby.match
+	if m.blanked != nil {
+		lobby.driveBlankedAI(m)
+		if !m.blanked.TakeChanged() && events == nil {
+			return
+		}
+		for _, p := range lobby.viewers() {
+			sendResponse(p, GameUpdateResponse{
+				BaseResponse: newBaseResponse(ResponseGameUpdate),
+				State:        m.blanked.View(m.seatOf(p.ID)),
+				Events:       []game.Event{},
+			})
+		}
+		return
+	}
 	if m.senses != nil {
 		if !m.senses.TakeChanged() && events == nil {
 			return
@@ -332,6 +366,9 @@ func newHandHandler(player *Player, msg GameRequest) {
 
 // view: der Stand, wie ihn ein Platz sieht, egal welches Spiel
 func (m *match) view(seat int) any {
+	if m.blanked != nil {
+		return m.blanked.View(seat)
+	}
 	if m.senses != nil {
 		return m.senses.View(seat)
 	}
@@ -368,4 +405,63 @@ func sensesGuessHandler(player *Player, msg SensesGuessRequest) {
 		sendResponse(player, GameRejectedResponse{BaseResponse: newBaseResponse(ResponseGameRejected), Message: err.Error()})
 	}
 	m.poke()
+}
+
+type BlankedSubmitRequest struct {
+	Type    MessageType `json:"type"`
+	LobbyID string      `json:"lobbyID"`
+	Cards   []int       `json:"cards"`
+}
+
+type BlankedJudgeRequest struct {
+	Type    MessageType `json:"type"`
+	LobbyID string      `json:"lobbyID"`
+	Entry   int         `json:"entry"`
+}
+
+type BlankedRedrawRequest struct {
+	Type    MessageType `json:"type"`
+	LobbyID string      `json:"lobbyID"`
+	Yes     bool        `json:"yes"`
+}
+
+func blankedAction(player *Player, lobbyID string, action func(g *blanked.Game, seat int) error) {
+	lobby, ok := getLobby(lobbyID)
+	if !ok {
+		return
+	}
+	lobby.Lock.Lock()
+	defer lobby.Lock.Unlock()
+	m := lobby.match
+	if m == nil || m.blanked == nil || !lobby.hasPlayer(player.ID) {
+		return
+	}
+	seat := m.seatOf(player.ID)
+	if seat < 0 || m.away[player.ID] {
+		return
+	}
+	err := action(m.blanked, seat)
+	lobby.broadcastMatch(nil)
+	if err != nil {
+		sendResponse(player, GameRejectedResponse{BaseResponse: newBaseResponse(ResponseGameRejected), Message: err.Error()})
+	}
+	m.poke()
+}
+
+func blankedSubmitHandler(player *Player, msg BlankedSubmitRequest) {
+	blankedAction(player, msg.LobbyID, func(g *blanked.Game, seat int) error {
+		return g.Submit(seat, msg.Cards, time.Now())
+	})
+}
+
+func blankedJudgeHandler(player *Player, msg BlankedJudgeRequest) {
+	blankedAction(player, msg.LobbyID, func(g *blanked.Game, seat int) error {
+		return g.PickWinner(seat, msg.Entry, time.Now())
+	})
+}
+
+func blankedRedrawHandler(player *Player, msg BlankedRedrawRequest) {
+	blankedAction(player, msg.LobbyID, func(g *blanked.Game, seat int) error {
+		return g.VoteRedraw(seat, msg.Yes, time.Now())
+	})
 }

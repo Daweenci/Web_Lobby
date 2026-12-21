@@ -3,25 +3,31 @@ package main
 import (
 	"slices"
 
+	"github.com/Daweenci/Web_Lobby/blanked"
 	"github.com/Daweenci/Web_Lobby/senses"
 )
 
-const senseCheck = "sense-check"
+const (
+	senseCheck  = "sense-check"
+	blankedGame = "blanked"
+)
 
 // GameInfo beschreibt ein Spiel, das der Admin in der Lobby auswählen kann. Name,
 // Beschreibung und Bild kennt der Client (client/src/games.ts), der Server nur die ID.
 type GameInfo struct {
-	ID         string
-	Name       string // für die Bots, der Client hat seinen eigenen
-	MinPlayers int
-	MaxPlayers int
-	recorder   func(m *match) roundRecorder // was nach dem Spiel in Erinnerung bleibt (round_memory.go)
+	ID                 string
+	Name               string // für die Bots, der Client hat seinen eigenen
+	MinPlayers         int
+	MaxPlayers         int
+	KeyRequiredForBots bool // braucht einen Gemini-Key, sobald Bots mitspielen
+	recorder           func(m *match) roundRecorder // was nach dem Spiel in Erinnerung bleibt (round_memory.go)
 }
 
 // games sind alle Spiele, das erste ist die Vorauswahl einer neuen Lobby.
 var games = []GameInfo{
 	{ID: "card-ludo", Name: "Card Ludo", MinPlayers: 2, MaxPlayers: 4, recorder: newLudoRecorder},
 	{ID: senseCheck, Name: "Sense Check", MinPlayers: senses.MinSeats, MaxPlayers: senses.MaxSeats},
+	{ID: blankedGame, Name: "Blackout", MinPlayers: blanked.MinSeats, MaxPlayers: blanked.MaxSeats, KeyRequiredForBots: true},
 }
 
 func knownGame(id string) bool {

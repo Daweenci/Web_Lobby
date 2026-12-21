@@ -24,20 +24,50 @@ func fakeScript(r *http.Request, key string) string {
 							}
 						}
 					}
+					Picks struct {
+						Items struct {
+							Properties struct {
+								Bot   struct{ Enum []string }
+								Cards struct{ MinItems int }
+							}
+						}
+					}
+					Winner struct {
+						Type string
+					}
 				}
 			}
 		}
 	}
 	json.NewDecoder(r.Body).Decode(&body)
-	bots := body.GenerationConfig.ResponseJsonSchema.Properties.Messages.Items.Properties.Bot.Enum
+	props := body.GenerationConfig.ResponseJsonSchema.Properties
 
-	messages := []message{{"bot": bots[0], "text": "ok"}}
-	if key == "key-all" {
-		for _, bot := range bots[1:] {
-			messages = append(messages, message{"bot": bot, "text": "ja klar, bin dabei"})
+	var payload any
+	switch {
+	case len(props.Picks.Items.Properties.Bot.Enum) > 0:
+		pickCount := max(1, props.Picks.Items.Properties.Cards.MinItems)
+		cards := make([]int, pickCount)
+		for i := range cards {
+			cards[i] = i
 		}
+		var picks []message
+		for _, bot := range props.Picks.Items.Properties.Bot.Enum {
+			picks = append(picks, message{"bot": bot, "cards": cards})
+		}
+		payload = message{"picks": picks}
+	case props.Winner.Type == "integer":
+		payload = message{"thought": "hilarious", "winner": 0}
+	default:
+		bots := props.Messages.Items.Properties.Bot.Enum
+		messages := []message{{"bot": bots[0], "text": "ok"}}
+		if key == "key-all" {
+			for _, bot := range bots[1:] {
+				messages = append(messages, message{"bot": bot, "text": "ja klar, bin dabei"})
+			}
+		}
+		payload = message{"situation": "test", "messages": messages}
 	}
-	script, _ := json.Marshal(message{"situation": "test", "messages": messages})
+	script, _ := json.Marshal(payload)
 	answer, _ := json.Marshal(message{"candidates": []message{{"content": message{"parts": []message{{"text": string(script)}}}}}})
 	return string(answer)
 }

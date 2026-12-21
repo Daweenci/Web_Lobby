@@ -4,6 +4,7 @@ import { MainMenu } from './pages/MainMenu';
 import { LobbyScreen } from './pages/LobbyScreen';
 import { GameScreen } from './game/GameScreen';
 import { SensesScreen } from './senses/SensesScreen';
+import { BlackoutScreen } from './blanked/BlackoutScreen';
 import { useGame } from './game/gameStore';
 import { Page } from './structs';
 import { useWebSocket } from './useWebSocket';
@@ -32,6 +33,7 @@ export function App() {
   const currentPage = useStore((state) => (state.currentPage));
   const playing = useGame((state) => state.view !== null);
   const sensing = useGame((state) => state.senses !== null);
+  const blanking = useGame((state) => state.blanked !== null);
   const watching = useGame((state) => state.watching !== null);
   const notifications = useStore((state) =>
     state.pendingFriendRequests.length + state.pendingInvites.length
@@ -60,6 +62,7 @@ export function App() {
     stoppedTyping,
     createCustomBot,
     setApiKey,
+    setKeySaver,
     setAvatar,
     setTheme,
     shareApiKey,
@@ -74,6 +77,9 @@ export function App() {
     playCard,
     newHand,
     sendSensesGuess,
+    submitBlanked,
+    judgeBlanked,
+    voteBlankedRedraw,
     sendEmote,
     leaveGame,
     returnToGame,
@@ -106,6 +112,18 @@ export function App() {
       <Toaster style={TOAST_STYLE} mobileOffset={{ bottom: 80 }} />
       {currentPage === Page.Auth ? (
         <Auth connectWebSocket={handleConnectWebSocket} />
+      ) : blanking && (currentPage === Page.InLobby || watching) ? (
+        <BlackoutScreen
+          submitCards={(cards) => submitBlanked(lobby.id, cards)}
+          pickWinner={(entry) => judgeBlanked(lobby.id, entry)}
+          voteRedraw={(yes) => voteBlankedRedraw(lobby.id, yes)}
+          sendEmote={(emote) => sendEmote(useGame.getState().watching ?? lobby.id, emote)}
+          leaveGame={currentPage === Page.InLobby ? () => leaveGame(lobby.id) : stopWatching}
+          sendLobbyChatMessage={(content) => sendLobbyChatMessage(lobby.id, content, true)}
+          startedTyping={() => startedTyping(lobby.id, true)}
+          stoppedTyping={() => stoppedTyping(lobby.id, true)}
+          inGame
+        />
       ) : sensing && (currentPage === Page.InLobby || watching) ? (
         <SensesScreen
           sendGuess={(color, lock) => sendSensesGuess(lobby.id, color, lock)}
@@ -193,6 +211,7 @@ export function App() {
               onClose={() => setOpenModal(null)}
               onSetTheme={setTheme}
               onSetApiKey={setApiKey}
+              onSetKeySaver={setKeySaver}
             />
           )}
         </div>

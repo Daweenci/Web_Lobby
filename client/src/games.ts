@@ -5,6 +5,7 @@ export type GameInfo = {
   description: string;
   minPlayers: number;
   maxPlayers: number;
+  keyForBots?: boolean; // braucht Gemini-Key, wenn Bots mitspielen
   soon?: boolean; // Platzhalter, nur zum Anschauen, der Server kennt es nicht
 };
 
@@ -19,9 +20,17 @@ export const GAMES: GameInfo[] = [
   {
     id: 'sense-check',
     name: 'Sense Check',
-    description: 'Nine quick tests of your senses. First up: see a color for five seconds, then mix it from memory.',
+    description: 'Nine quick tests of your senses. Colors, tones and rhythm from memory.',
     minPlayers: 2,
     maxPlayers: 8,
+  },
+  {
+    id: 'blanked',
+    name: 'Blackout',
+    description: '18+ fill-in-the-blank party cards. Submit your filthiest answer and let the judge pick anonymously.',
+    minPlayers: 3,
+    maxPlayers: 4,
+    keyForBots: true,
   },
   // Platzhalter, damit man sieht, wie eine längere Liste wirkt. Später löschen.
   { id: 'word-rush', name: 'Word Rush', description: 'Build words from shared letters before the others do.', minPlayers: 2, maxPlayers: 8, soon: true },

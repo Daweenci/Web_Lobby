@@ -14,7 +14,7 @@ func angryBot(tilt int) (*Lobby, *match, *Bot) {
 		moods:   map[int]*botMood{1: newBotMood(bot.Personality)},
 		log:     []logEntry{{time.Now(), "Anna landed on a figure of Wizard"}},
 	}
-	lobby := &Lobby{Bots: []*Bot{bot}, match: m}
+	lobby := &Lobby{AdminID: "anna", Bots: []*Bot{bot}, match: m}
 	lobby.directing = true // kein Regisseur, der Gemini fragt
 	return lobby, m, bot
 }

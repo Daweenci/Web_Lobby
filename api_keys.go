@@ -52,6 +52,9 @@ func saveAPIKey(playerID, apiKey string) error {
 
 // getAPIKey liefert "", wenn der Spieler keinen (lesbaren) Key hinterlegt hat.
 func getAPIKey(playerID string) string {
+	if db == nil || playerID == "" {
+		return ""
+	}
 	var encrypted []byte
 	err := db.QueryRow(`SELECT encrypted_key FROM api_keys WHERE player_id = $1`, playerID).Scan(&encrypted)
 	if err != nil {
@@ -90,6 +93,66 @@ func botKeyFor(lobby *Lobby, senderID string) (ownerID, apiKey string) {
 	return "", ""
 }
 
+// gameBotKeyLocked liefert den Gemini-Key für Spielzüge und automatische
+// Spiel-Reaktionen der Bots: immer der Key des aktuellen Lobby-Admins.
+// Erwartet, dass der Aufrufer lobby.Lock hält.
+func (lobby *Lobby) gameBotKeyLocked() (ownerID, apiKey string) {
+	if lobby.AdminID == "" || !lobby.hasPlayer(lobby.AdminID) {
+		return "", ""
+	}
+	if key := getAPIKey(lobby.AdminID); key != "" {
+		return lobby.AdminID, key
+	}
+	return "", ""
+}
+
+// matchBotKeyLocked liefert den Key für das laufende Match (immer der Lobby-Admin).
+func (lobby *Lobby) matchBotKeyLocked(_ *match) (ownerID, apiKey string) {
+	return lobby.gameBotKeyLocked()
+}
+
+// hasRequiredBotKey prüft, ob das gewählte Spiel mit der aktuellen Lobby-Besetzung
+// starten darf. Erwartet, dass der Aufrufer lobby.Lock hält.
+func (lobby *Lobby) hasRequiredBotKey() bool {
+	if len(lobby.Bots) == 0 || !gameInfo(lobby.Game).KeyRequiredForBots {
+		return true
+	}
+	_, key := lobby.gameBotKeyLocked()
+	return key != ""
+}
+
+func saveKeySaver(playerID string, enabled bool) error {
+	_, err := db.Exec(`UPDATE players SET save_api_key = $1 WHERE id = $2`, enabled, playerID)
+	return err
+}
+
+func getKeySaver(playerID string) bool {
+	if db == nil || playerID == "" {
+		return false
+	}
+	var enabled bool
+	err := db.QueryRow(`SELECT save_api_key FROM players WHERE id = $1`, playerID).Scan(&enabled)
+	if err != nil {
+		if !errors.Is(err, sql.ErrNoRows) {
+			log.Printf("getKeySaver: %v", err)
+		}
+		return false
+	}
+	return enabled
+}
+
+func setKeySaverHandler(player *Player, msg SetKeySaverRequest) {
+	if err := saveKeySaver(player.ID, msg.Enabled); err != nil {
+		log.Printf("setKeySaverHandler: %v", err)
+		sendErrorToPlayer(player, "Could not save setting")
+		return
+	}
+	sendResponse(player, KeySaverResponse{
+		BaseResponse: newBaseResponse(ResponseKeySaver),
+		Enabled:      msg.Enabled,
+	})
+}
+
 func setAPIKeyHandler(player *Player, msg SetAPIKeyRequest) {
 	apiKey := strings.TrimSpace(msg.APIKey)
 	fail := func(message string) {
@@ -115,6 +178,13 @@ func setAPIKeyHandler(player *Player, msg SetAPIKeyRequest) {
 		BaseResponse: newBaseResponse(ResponseAPIKeyStatus),
 		HasAPIKey:    apiKey != "",
 	})
+	if lobby := getLobbyOfPlayer(player.ID); lobby != nil {
+		lobby.Lock.Lock()
+		lobby.endIfNoBotKey()
+		lobby.updateBotVotes()
+		lobby.Lock.Unlock()
+		broadcastLobbyUpdate(lobby)
+	}
 }
 
 func shareAPIKeyHandler(player *Player, msg ShareAPIKeyRequest) {
@@ -132,6 +202,7 @@ func shareAPIKeyHandler(player *Player, msg ShareAPIKeyRequest) {
 	frozen := lobby.match != nil
 	if isAdmin && !frozen {
 		lobby.ShareAdminKey = msg.Enabled
+		lobby.updateBotVotes()
 	}
 	lobby.Lock.Unlock()
 

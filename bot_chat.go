@@ -119,12 +119,22 @@ func (lobby *Lobby) plan(unsent []scriptLine) (lines []scriptLine, round botRoun
 	// Seit der Nachricht kann der Key entfernt worden oder der Spieler gegangen sein
 	var keyOwnerID, apiKey string
 	for _, sender := range senders {
+		// Wer selbst "Save API quota" an hat, schreibt nur für die anderen Menschen
+		if getKeySaver(sender) {
+			continue
+		}
 		if keyOwnerID, apiKey = botKeyFor(lobby, sender); apiKey != "" {
 			break
 		}
 	}
 	if apiKey == "" && o != nil {
-		keyOwnerID, apiKey = botKeyFor(lobby, o.payerID)
+		// Automatische Spiel-Reaktionen (Card-Ludo-Outburst & Blackout-Reveal) laufen immer über den Admin
+		lobby.Lock.RLock()
+		keyOwnerID, apiKey = lobby.gameBotKeyLocked()
+		lobby.Lock.RUnlock()
+		if apiKey == "" || getKeySaver(keyOwnerID) {
+			return nil, round, seq
+		}
 	}
 	if apiKey == "" {
 		return nil, round, seq

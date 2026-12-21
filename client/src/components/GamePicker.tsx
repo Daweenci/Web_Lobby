@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Check, ChevronRight } from 'lucide-react';
+import { Check, ChevronRight, KeyRound } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { GAMES, gameInfo, type GameInfo } from '@/games';
 import { Modal } from '@/components/ui/modal';
@@ -81,7 +81,15 @@ function GameTile({ game, large, role, checked, title, trailing, disabled, onCli
     >
       <GameThumb game={game.id} className={cn('shrink-0 drop-shadow-md', large ? 'size-24' : 'size-16')} />
       <span className="min-w-0 flex-1 leading-tight">
-        <span className={cn('block font-semibold', large && 'text-lg')}>{game.name}</span>
+        <span className="flex flex-wrap items-center gap-1.5">
+          <span className={cn('font-semibold', large && 'text-lg')}>{game.name}</span>
+          {game.keyForBots && (
+            <span className="inline-flex items-center gap-1 rounded-full bg-primary/15 px-2 py-0.5 text-[10.5px] font-semibold text-highlight">
+              <KeyRound className="size-3 shrink-0" aria-hidden />
+              Key required for bots
+            </span>
+          )}
+        </span>
         <span className="block text-xs text-muted-foreground">{game.minPlayers === game.maxPlayers ? game.minPlayers : `${game.minPlayers} to ${game.maxPlayers}`} players</span>
         <span className={cn('mt-1 block text-xs text-muted-foreground', large && 'text-sm')}>{game.description}</span>
       </span>

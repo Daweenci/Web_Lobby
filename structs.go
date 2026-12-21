@@ -37,6 +37,7 @@ const (
 	RequestSendLobbyChatMessage MessageType = "send_lobby_chat_message"
 	RequestSetAPIKey            MessageType = "set_api_key"
 	RequestShareAPIKey          MessageType = "share_api_key"
+	RequestSetKeySaver          MessageType = "set_key_saver"
 	RequestSelectGame           MessageType = "select_game"
 	RequestSetAvatar            MessageType = "set_avatar"
 	RequestSetTheme             MessageType = "set_theme"
@@ -55,6 +56,9 @@ const (
 	RequestStopWatching         MessageType = "stop_watching"
 	RequestEmote                MessageType = "emote"
 	RequestSensesGuess          MessageType = "senses_guess"
+	RequestBlankedSubmit        MessageType = "blanked_submit"
+	RequestBlankedJudge         MessageType = "blanked_judge"
+	RequestBlankedRedraw        MessageType = "blanked_redraw"
 
 	ResponseWelcome               MessageType = "welcome"
 	ResponseLoginSuccessful       MessageType = "login_successful"
@@ -89,6 +93,7 @@ const (
 	ResponseError                 MessageType = "error"
 	ResponseFriendRemoved         MessageType = "friend_removed"
 	ResponseAPIKeyStatus          MessageType = "api_key_status"
+	ResponseKeySaver              MessageType = "key_saver"
 	ResponseBotKeyMissing         MessageType = "bot_key_missing"
 	ResponseAvatarChanged         MessageType = "avatar_changed"
 	ResponsePrivateMessage        MessageType = "private_message"
@@ -410,6 +415,7 @@ type WelcomeResponse struct {
 	PendingFriendRequests []PlayerDTO `json:"pendingFriendRequests"`
 	FriendsList           []FriendDTO `json:"friendsList"`
 	HasAPIKey             bool        `json:"hasApiKey"`
+	KeySaver              bool        `json:"keySaver"`
 	OwnPicture            string      `json:"ownPicture"` // zuletzt hochgeladenes Bild oder ""
 	Theme                 ThemeDTO    `json:"theme"`
 
@@ -433,6 +439,7 @@ type LobbyDTO struct {
 	Game          string `json:"game"`
 	AdminID       string `json:"adminID"`
 	ShareAdminKey bool   `json:"shareAdminKey"`
+	BotKeyReady   bool   `json:"botKeyReady"`
 	BotsLocked    bool   `json:"botsLocked"`
 	Playing       bool   `json:"playing"`
 	StartsIn      int64  `json:"startsIn,omitempty"` // Millisekunden, nur während des Countdowns
@@ -671,6 +678,16 @@ type APIKeyStatusResponse struct {
 	BaseResponse
 	HasAPIKey bool   `json:"hasApiKey"`
 	Error     string `json:"error,omitempty"` // der neue Key wurde abgelehnt, gespeichert bleibt der alte
+}
+
+type SetKeySaverRequest struct {
+	Type    MessageType `json:"type"`
+	Enabled bool        `json:"enabled"`
+}
+
+type KeySaverResponse struct {
+	BaseResponse
+	Enabled bool `json:"enabled"`
 }
 
 // ThemeDTO sind die Farben, mit denen ein Spieler die Seite sieht.

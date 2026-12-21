@@ -1,7 +1,9 @@
 import { useState } from 'react';
 import { Check, KeyRound, Music, Palette, Pipette, Volume1, Volume2, VolumeX, type LucideIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import { TextField } from '@/components/ui/field';
+import { Label } from '@/components/ui/label';
 import { Modal } from '@/components/ui/modal';
 import { cn } from '@/lib/utils';
 import { useStore } from '@/store';
@@ -13,6 +15,7 @@ type SettingsModalProps = {
   onClose: () => void;
   onSetTheme: (theme: Theme) => void;
   onSetApiKey: (apiKey: string) => void;
+  onSetKeySaver: (enabled: boolean) => void;
 };
 
 const SECTIONS = [
@@ -21,7 +24,7 @@ const SECTIONS = [
   { id: 'apiKey', label: 'Gemini API key', icon: KeyRound },
 ] as const;
 
-export function SettingsModal({ onClose, onSetTheme, onSetApiKey }: SettingsModalProps) {
+export function SettingsModal({ onClose, onSetTheme, onSetApiKey, onSetKeySaver }: SettingsModalProps) {
   const [section, setSection] = useState<(typeof SECTIONS)[number]['id']>('appearance');
 
   return (
@@ -54,7 +57,7 @@ export function SettingsModal({ onClose, onSetTheme, onSetApiKey }: SettingsModa
     >
       {section === 'appearance' && <ThemeSettings onSetTheme={onSetTheme} />}
       {section === 'sound' && <SoundSettings />}
-      {section === 'apiKey' && <ApiKeySettings onSetApiKey={onSetApiKey} />}
+      {section === 'apiKey' && <ApiKeySettings onSetApiKey={onSetApiKey} onSetKeySaver={onSetKeySaver} />}
     </Modal>
   );
 }
@@ -182,12 +185,13 @@ function VolumeRow({ channel, label, hint, icon: Icon }: { channel: Channel; lab
 const swatch =
   'flex size-9 items-center justify-center rounded-full outline-none ring-offset-2 ring-offset-card transition hover:brightness-110 focus-visible:ring-2 focus-visible:ring-foreground';
 
-function ApiKeySettings({ onSetApiKey }: { onSetApiKey: (apiKey: string) => void }) {
+function ApiKeySettings({ onSetApiKey, onSetKeySaver }: { onSetApiKey: (apiKey: string) => void; onSetKeySaver: (enabled: boolean) => void }) {
   const hasApiKey = useStore((state) => state.hasApiKey);
+  const keySaver = useStore((state) => state.keySaver);
   const apiKey = useCheckedInput('apiKey');
 
   return (
-    <section className="flex flex-col gap-4">
+    <section className="flex flex-col gap-5">
       <p className="text-sm text-muted-foreground">
         Bots use your key to answer your messages. It is stored encrypted and never shown again.{' '}
         <a
@@ -217,6 +221,22 @@ function ApiKeySettings({ onSetApiKey }: { onSetApiKey: (apiKey: string) => void
           <button onClick={() => onSetApiKey('')} className="text-destructive hover:underline">Remove</button>
         </div>
       )}
+
+      <div className="rounded-lg border bg-sidebar/60 p-3.5">
+        <Label className="cursor-pointer items-start gap-3 leading-snug">
+          <Checkbox
+            className="mt-0.5"
+            checked={keySaver}
+            onCheckedChange={(checked) => onSetKeySaver(checked === true)}
+          />
+          <span className="flex flex-col gap-1">
+            <span className="font-semibold text-foreground">Save API quota</span>
+            <span className="text-xs font-normal text-muted-foreground">
+              Turns off automatic bot reactions in games (when you are the lobby admin) and stops bots from replying to your own chat messages. Bots still play AI game turns normally.
+            </span>
+          </span>
+        </Label>
+      </div>
     </section>
   );
 }

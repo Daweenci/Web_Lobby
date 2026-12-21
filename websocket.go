@@ -83,6 +83,7 @@ func handleWebSocket(w http.ResponseWriter, r *http.Request) {
 		PendingFriendRequests: getPendingFriendRequests(player.ID),
 		FriendsList:           getFriendsWithOnlineStatus(player.ID),
 		HasAPIKey:             getAPIKey(player.ID) != "",
+		KeySaver:              getKeySaver(player.ID),
 		OwnPicture:            getOwnPicture(player.ID),
 		Theme:                 getTheme(player.ID),
 		UnreadMessages:        getUnreadCounts(player.ID),

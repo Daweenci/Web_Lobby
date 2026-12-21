@@ -8,6 +8,8 @@ export function GameThumb({ game, className }: { game: string; className?: strin
   switch (game) {
     case 'sense-check':
       return <SenseThumb className={className} />;
+    case 'blanked':
+      return <BlankedThumb className={className} />;
     default:
       return <LudoThumb className={className} />;
   }
@@ -93,6 +95,34 @@ function SenseThumb({ className }: { className?: string }) {
       <circle cx="50" cy="50" r="7.5" fill="hsl(205 70% 48%)" />
       <circle cx="50" cy="50" r="3.2" fill="#141416" />
       <circle cx="52.5" cy="47.5" r="1.6" fill="#fff" />
+    </svg>
+  );
+}
+
+// Schwarze Fragekarte + weiße Antwortkarte mit 18+-Stempel
+function BlankedThumb({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 100 100" className={className} aria-hidden>
+      <defs>
+        <radialGradient id="blanked-bg" cx="50%" cy="35%" r="75%">
+          <stop offset="0" stopColor="#2c2438" />
+          <stop offset="1" stopColor="#100e14" />
+        </radialGradient>
+      </defs>
+      <rect x="1" y="1" width="98" height="98" rx="14" fill="url(#blanked-bg)" stroke="#c9a14a" strokeWidth="2" />
+      <g transform="translate(36 52) rotate(-10)">
+        <rect x="-22" y="-30" width="44" height="60" rx="6" fill="#0d0d10" stroke="#fff" strokeOpacity=".22" strokeWidth="2" />
+        <rect x="-15" y="-20" width="26" height="4" rx="2" fill="#f4f4f5" />
+        <rect x="-15" y="-11" width="18" height="4" rx="2" fill="#f4f4f5" opacity=".7" />
+        <rect x="-15" y="1" width="30" height="4" rx="2" fill="#f2a93b" />
+        <text x="-15" y="22" fontSize="9" fontWeight="900" fill="#f2a93b">18+</text>
+      </g>
+      <g transform="translate(65 53) rotate(11)">
+        <rect x="-22" y="-30" width="44" height="60" rx="6" fill="#f7f7f8" stroke="#18181b" strokeWidth="2" />
+        <rect x="-15" y="-20" width="28" height="4" rx="2" fill="#18181b" />
+        <rect x="-15" y="-11" width="21" height="4" rx="2" fill="#18181b" opacity=".7" />
+        <rect x="-15" y="-2" width="14" height="4" rx="2" fill="#18181b" opacity=".5" />
+      </g>
     </svg>
   );
 }

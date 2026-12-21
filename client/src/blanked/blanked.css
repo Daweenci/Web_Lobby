@@ -1,0 +1,534 @@
+/* Blackout: klarer, edler Spieltisch mit tiefschwarzen Frage- und leuchtend weißen Antwortkarten */
+.bo-screen {
+  position: relative;
+  display: flex;
+  height: 100dvh;
+  flex-direction: column;
+  overflow: clip;
+  color: #f4f4f5;
+  background: radial-gradient(ellipse at 50% 25%, #27232e, #121116 72%);
+}
+
+/* Kopfzeile */
+.bo-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.85rem 1.25rem 0.5rem;
+}
+.bo-title {
+  font-size: 1.15rem;
+  font-weight: 900;
+  letter-spacing: 0.02em;
+}
+.bo-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 0.08);
+  border: 1px solid rgb(255 255 255 / 0.1);
+  padding: 0.18rem 0.68rem;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: rgb(255 255 255 / 0.82);
+}
+.bo-chip-judge {
+  border-color: rgb(242 169 59 / 0.45);
+  background: rgb(242 169 59 / 0.14);
+  color: #ffd68a;
+}
+
+/* Handtausch-Voting (1x pro Runde) */
+.bo-redraw {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  border-radius: 999px;
+  border: 1px solid rgb(255 255 255 / 0.16);
+  background: rgb(255 255 255 / 0.07);
+  padding: 0.3rem 0.85rem;
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: rgb(255 255 255 / 0.88);
+  transition: background 0.15s, border-color 0.15s, transform 0.12s;
+}
+.bo-redraw:hover:not(:disabled) {
+  background: rgb(255 255 255 / 0.14);
+  border-color: rgb(255 255 255 / 0.3);
+}
+.bo-redraw:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.bo-redraw-active {
+  border-color: rgb(242 169 59 / 0.7);
+  background: rgb(242 169 59 / 0.18);
+  color: #ffe3ad;
+}
+.bo-redraw-voted {
+  border-color: #4fc27e;
+  background: rgb(79 194 126 / 0.22);
+  color: #c2f5d6;
+}
+.bo-vote-dots {
+  display: inline-flex;
+  gap: 0.22rem;
+  align-items: center;
+}
+.bo-vote-dot {
+  width: 0.48rem;
+  height: 0.48rem;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 0.22);
+  transition: background 0.15s, transform 0.15s;
+}
+.bo-vote-dot-yes {
+  background: #4fc27e;
+  transform: scale(1.15);
+}
+
+/* Hauptbühne */
+.bo-stage {
+  display: flex;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  gap: 1.1rem;
+  overflow-y: auto;
+  padding: 0.5rem 1.25rem 1.25rem;
+}
+
+.bo-time-wrap {
+  width: min(56rem, 100%);
+}
+.bo-time {
+  width: 100%;
+  height: 0.4rem;
+  overflow: hidden;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 0.1);
+}
+.bo-time-fill {
+  height: 100%;
+  border-radius: inherit;
+  background: #f2a93b;
+  transform-origin: left;
+}
+.bo-time[data-urgent] .bo-time-fill {
+  background: #f0715f;
+}
+
+/* Schwarze Fragekarte */
+.bo-black {
+  position: relative;
+  width: min(38rem, 100%);
+  border-radius: 1.2rem;
+  border: 1.5px solid rgb(255 255 255 / 0.18);
+  background: linear-gradient(155deg, #16161b, #08080a 75%);
+  padding: 1.35rem 1.6rem 1.25rem;
+  box-shadow: 0 18px 42px rgb(0 0 0 / 0.5), inset 0 1px 0 rgb(255 255 255 / 0.08);
+  animation: bo-pop 0.35s cubic-bezier(0.2, 1.3, 0.4, 1) both;
+}
+.bo-black-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 0.7rem;
+}
+.bo-black-brand {
+  font-size: 0.68rem;
+  font-weight: 900;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: rgb(255 255 255 / 0.42);
+}
+.bo-pick-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  border-radius: 999px;
+  background: #f2a93b;
+  color: #16120a;
+  padding: 0.15rem 0.65rem;
+  font-size: 0.72rem;
+  font-weight: 900;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.bo-black-text {
+  font-size: clamp(1.15rem, 2.5vw, 1.55rem);
+  font-weight: 800;
+  line-height: 1.38;
+  color: #ffffff;
+  text-wrap: balance;
+}
+.bo-blank {
+  display: inline-block;
+  min-width: 4.5rem;
+  border-bottom: 2.5px solid rgb(255 255 255 / 0.45);
+  padding: 0 0.2rem;
+  text-align: center;
+  color: rgb(255 255 255 / 0.35);
+  font-weight: 700;
+}
+.bo-blank-filled {
+  border-bottom-color: #f2a93b;
+  color: #ffd68a;
+  font-weight: 800;
+}
+
+.bo-status {
+  font-size: 0.92rem;
+  font-weight: 600;
+  color: rgb(255 255 255 / 0.72);
+  text-align: center;
+}
+
+/* Handkarten (5 weiße Karten) */
+.bo-hand-section {
+  display: flex;
+  width: min(62rem, 100%);
+  flex-direction: column;
+  align-items: center;
+  gap: 1rem;
+}
+.bo-hand {
+  display: grid;
+  width: 100%;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+.bo-white {
+  position: relative;
+  display: flex;
+  min-height: 9.2rem;
+  flex-direction: column;
+  justify-content: space-between;
+  border-radius: 1rem;
+  border: 2px solid transparent;
+  background: linear-gradient(170deg, #ffffff, #ededf0);
+  padding: 0.9rem 0.85rem 0.7rem;
+  text-align: left;
+  color: #151519;
+  font-size: 0.92rem;
+  font-weight: 750;
+  line-height: 1.3;
+  box-shadow: 0 8px 22px rgb(0 0 0 / 0.35);
+  transition: transform 0.15s ease-out, box-shadow 0.15s ease-out, border-color 0.15s;
+  animation: bo-deal 0.3s ease-out both;
+}
+.bo-white:hover:not(:disabled) {
+  transform: translateY(-6px);
+  box-shadow: 0 14px 28px rgb(0 0 0 / 0.45);
+}
+.bo-white:disabled {
+  cursor: default;
+  opacity: 0.65;
+}
+.bo-white-selected {
+  transform: translateY(-10px) !important;
+  border-color: #f2a93b;
+  box-shadow: 0 0 0 3px rgb(242 169 59 / 0.35), 0 16px 32px rgb(0 0 0 / 0.5) !important;
+}
+.bo-white-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 0.65rem;
+  font-size: 0.62rem;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: rgb(21 21 25 / 0.32);
+}
+.bo-order-badge {
+  position: absolute;
+  top: -0.55rem;
+  right: -0.45rem;
+  display: grid;
+  width: 1.65rem;
+  height: 1.65rem;
+  place-items: center;
+  border-radius: 999px;
+  background: #f2a93b;
+  color: #16120a;
+  font-size: 0.85rem;
+  font-weight: 900;
+  box-shadow: 0 4px 10px rgb(0 0 0 / 0.45);
+}
+
+.bo-submit-row {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+.bo-submit-btn {
+  height: 2.85rem;
+  padding: 0 1.8rem;
+  border-radius: 0.85rem;
+  background: #f2a93b;
+  color: #16120a;
+  font-size: 0.95rem;
+  font-weight: 800;
+  box-shadow: 0 6px 20px rgb(242 169 59 / 0.3);
+  transition: filter 0.15s, transform 0.12s;
+}
+.bo-submit-btn:hover:not(:disabled) {
+  filter: brightness(1.08);
+  transform: translateY(-1px);
+}
+.bo-submit-btn:disabled {
+  opacity: 0.42;
+  cursor: default;
+  box-shadow: none;
+}
+
+/* Abgegebene Karten (Judge & Reveal) */
+.bo-entries {
+  display: grid;
+  width: min(62rem, 100%);
+  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+  gap: 0.85rem;
+}
+.bo-entry {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  border-radius: 1.05rem;
+  border: 2px solid rgb(255 255 255 / 0.12);
+  background: linear-gradient(170deg, #ffffff, #ebebef);
+  padding: 0.95rem 1rem 0.85rem;
+  text-align: left;
+  color: #151519;
+  box-shadow: 0 10px 26px rgb(0 0 0 / 0.4);
+  transition: transform 0.15s, border-color 0.15s, box-shadow 0.15s;
+  animation: bo-pop 0.35s cubic-bezier(0.2, 1.3, 0.4, 1) both;
+}
+.bo-entry-pickable {
+  cursor: pointer;
+}
+.bo-entry-pickable:hover {
+  transform: translateY(-6px);
+  border-color: #f2a93b;
+  box-shadow: 0 0 0 3px rgb(242 169 59 / 0.32), 0 16px 34px rgb(0 0 0 / 0.5);
+}
+.bo-entry-winner {
+  border-color: #f2a93b;
+  background: linear-gradient(170deg, #fffdf5, #fff3cf);
+  box-shadow: 0 0 0 3px rgb(242 169 59 / 0.45), 0 16px 38px rgb(242 169 59 / 0.25);
+  transform: translateY(-4px);
+}
+.bo-entry-loser {
+  opacity: 0.72;
+}
+.bo-entry-card {
+  font-size: 0.96rem;
+  font-weight: 800;
+  line-height: 1.32;
+}
+.bo-entry-card + .bo-entry-card {
+  border-top: 1px dashed rgb(0 0 0 / 0.16);
+  padding-top: 0.55rem;
+}
+.bo-entry-step {
+  display: inline-grid;
+  width: 1.25rem;
+  height: 1.25rem;
+  margin-right: 0.4rem;
+  place-items: center;
+  border-radius: 999px;
+  background: #18181d;
+  color: #fff;
+  font-size: 0.7rem;
+  font-weight: 900;
+  vertical-align: text-bottom;
+}
+.bo-entry-author {
+  margin-top: auto;
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding-top: 0.45rem;
+  border-top: 1px solid rgb(0 0 0 / 0.1);
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: #2c2c34;
+}
+.bo-winner-pill {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  border-radius: 999px;
+  background: #f2a93b;
+  color: #16120a;
+  padding: 0.15rem 0.55rem;
+  font-size: 0.7rem;
+  font-weight: 900;
+}
+
+/* Eigene eingereichte Vorschau während Pick */
+.bo-submitted-box {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.65rem;
+  padding: 0.5rem 0;
+}
+.bo-submitted-cards {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.7rem;
+}
+.bo-submitted-cards .bo-white {
+  width: 12.5rem;
+  min-height: 7.2rem;
+}
+
+/* Lesbare Mini-Vorschau der eigenen Hand für Judge / nach Abgabe (z. B. für Redraw-Vote) */
+.bo-peek {
+  width: min(62rem, 100%);
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  margin-top: 0.25rem;
+  padding-top: 0.65rem;
+  border-top: 1px solid rgb(255 255 255 / 0.08);
+}
+.bo-peek-label {
+  font-size: 0.7rem;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: rgb(255 255 255 / 0.45);
+  text-align: center;
+}
+.bo-peek-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr));
+  gap: 0.5rem;
+}
+.bo-peek-card {
+  border-radius: 0.7rem;
+  background: rgb(255 255 255 / 0.9);
+  color: #16161b;
+  padding: 0.55rem 0.65rem;
+  font-size: 0.78rem;
+  font-weight: 700;
+  line-height: 1.25;
+  opacity: 0.86;
+}
+
+/* Endstand */
+.bo-final {
+  width: min(46rem, 100%);
+  border-radius: 1.4rem;
+  background: rgb(255 255 255 / 0.05);
+  border: 1px solid rgb(255 255 255 / 0.1);
+  padding: 1.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1.15rem;
+  animation: bo-pop 0.4s cubic-bezier(0.2, 1.3, 0.4, 1) both;
+}
+.bo-final-scores {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+.bo-final-row {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  border-radius: 0.75rem;
+  background: rgb(255 255 255 / 0.04);
+  padding: 0.5rem 0.85rem;
+  font-size: 0.92rem;
+}
+.bo-final-row-me {
+  background: rgb(242 169 59 / 0.16);
+  box-shadow: inset 0 0 0 1px rgb(242 169 59 / 0.45);
+}
+.bo-highlights {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  max-height: 15rem;
+  overflow-y: auto;
+}
+.bo-highlight {
+  border-radius: 0.85rem;
+  background: #0d0d11;
+  border: 1px solid rgb(255 255 255 / 0.1);
+  padding: 0.7rem 0.9rem;
+  font-size: 0.88rem;
+  line-height: 1.35;
+}
+.bo-highlight-meta {
+  margin-top: 0.3rem;
+  font-size: 0.74rem;
+  color: rgb(255 255 255 / 0.55);
+}
+
+/* Mitspieler-Leiste unten */
+.bo-players {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.5rem;
+  padding: 0.25rem 1rem 4.1rem;
+}
+.bo-player {
+  --seat: rgb(255 255 255 / 0.5);
+  position: relative;
+  display: flex;
+  min-width: 0;
+  max-width: 12.5rem;
+  align-items: center;
+  gap: 0.5rem;
+  border-radius: 0.9rem;
+  background: rgb(255 255 255 / 0.06);
+  border: 1px solid rgb(255 255 255 / 0.08);
+  padding: 0.35rem 0.75rem 0.35rem 0.35rem;
+}
+.bo-player-me {
+  border-color: rgb(255 255 255 / 0.45);
+}
+.bo-player-judge {
+  border-color: rgb(242 169 59 / 0.65);
+  background: rgb(242 169 59 / 0.12);
+}
+
+@media (width < 52rem) {
+  .bo-hand {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .bo-white {
+    min-height: 7.4rem;
+    font-size: 0.85rem;
+  }
+  .bo-head {
+    padding-top: 3.4rem;
+  }
+  .bo-screen .game-menu {
+    top: 0.7rem;
+    bottom: auto;
+  }
+  .bo-players {
+    padding-bottom: 0.8rem;
+  }
+}
+
+@keyframes bo-pop {
+  from { opacity: 0; transform: scale(0.92); }
+}
+@keyframes bo-deal {
+  from { opacity: 0; transform: translateY(0.75rem); }
+}

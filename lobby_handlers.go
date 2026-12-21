@@ -175,6 +175,11 @@ func setReady(playerID, lobbyID string, ready bool) {
 		return
 	}
 	if lobby.match == nil {
+		if ready && !lobby.hasRequiredBotKey() {
+			lobby.Lock.Unlock()
+			sendErrorToID(playerID, "The lobby admin needs a Gemini API key in Settings to start this game with bots.")
+			return
+		}
 		lobby.setReady(playerID, ready)
 		lobby.updateBotVotes()
 	}
@@ -225,6 +230,10 @@ func sendLobbyChatMessageHandler(player *Player, msg SendLobbyChatMessageRequest
 	stopTyping(player.ID, lobby)
 
 	if !botsAnswer {
+		return
+	}
+	// Wer selbst "Save API quota" aktiviert hat, bekommt keine Bot-Antworten auf eigene Chat-Nachrichten
+	if getKeySaver(player.ID) {
 		return
 	}
 	if _, apiKey := botKeyFor(lobby, player.ID); apiKey == "" {

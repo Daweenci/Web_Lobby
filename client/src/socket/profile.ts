@@ -20,6 +20,10 @@ export const profileHandlers: Handlers = {
     if (data.error) useStore.getState().setFormError('apiKey', data.error);
     else toast(data.hasApiKey ? 'API key saved' : 'API key removed');
   },
+
+  [MessageTypes.ResponseKeySaver]: (data) => {
+    useStore.getState().setKeySaver(data.enabled);
+  },
 };
 
 let themeTimer: number | undefined;
@@ -28,6 +32,9 @@ export const cancelThemeSave = () => window.clearTimeout(themeTimer);
 export const profileRequests = (sendMessage: Send) => ({
   setApiKey: (apiKey: string) =>
     sendMessage({ type: MessageTypes.RequestSetAPIKey, apiKey }),
+
+  setKeySaver: (enabled: boolean) =>
+    sendMessage({ type: MessageTypes.RequestSetKeySaver, enabled }),
 
   setAvatar: (avatar: string) =>
     sendMessage({ type: MessageTypes.RequestSetAvatar, avatar }),

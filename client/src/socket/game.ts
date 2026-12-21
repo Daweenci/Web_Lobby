@@ -9,6 +9,7 @@ import type { Handlers, Send } from './types';
 export const gameHandlers: Handlers = {
   [MessageTypes.ResponseGameUpdate]: (data) => {
     if (data.state.kind === 'senses') useGame.getState().updateSenses(data.state, data.players, data.chat);
+    else if (data.state.kind === 'blanked') useGame.getState().updateBlanked(data.state, data.players, data.chat);
     else useGame.getState().update(data.state, data.events, data.players, data.chat);
   },
 
@@ -50,6 +51,16 @@ export const gameRequests = (sendMessage: Send) => ({
   // Sense Check: die Farbe auf den Reglern, mit lock endgültig
   sendSensesGuess: (lobbyID: string, answer: { h: number; s: number; v: number; hz: number }, lock: boolean) =>
     sendMessage({ type: MessageTypes.RequestSensesGuess, lobbyID, answer, lock }),
+
+  // Blackout: Karten abgeben, als Judge wählen, Handtausch abstimmen
+  submitBlanked: (lobbyID: string, cards: number[]) =>
+    sendMessage({ type: MessageTypes.RequestBlankedSubmit, lobbyID, cards }),
+
+  judgeBlanked: (lobbyID: string, entry: number) =>
+    sendMessage({ type: MessageTypes.RequestBlankedJudge, lobbyID, entry }),
+
+  voteBlankedRedraw: (lobbyID: string, yes: boolean) =>
+    sendMessage({ type: MessageTypes.RequestBlankedRedraw, lobbyID, yes }),
 
   sendEmote: (lobbyID: string, emote: string) =>
     sendMessage({ type: MessageTypes.RequestEmote, lobbyID, emote }),

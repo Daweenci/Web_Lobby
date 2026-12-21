@@ -20,6 +20,7 @@ import { LobbyForm } from '@/components/LobbyForm';
 import { StartCountdown } from '@/components/StartCountdown';
 import { GamePicker } from '@/components/GamePicker';
 import { Modal } from '@/components/ui/modal';
+import { gameInfo } from '@/games';
 
 type LobbyScreenProps = {
   startGame: () => void;
@@ -84,6 +85,15 @@ export function LobbyScreen({
   };
 
   const totalOccupied = (lobby.players?.length ?? 0) + (lobby.bots?.length ?? 0);
+  const currentGame = gameInfo(lobby.game);
+  const notEnoughPlayers = totalOccupied < currentGame.minPlayers;
+  const needsBotKey = lobby.botKeyReady === false;
+  const startDisabled = !gameStarting && (notEnoughPlayers || needsBotKey);
+  const startHint = needsBotKey
+    ? `${currentGame.name} requires a Gemini API key when playing with bots`
+    : notEnoughPlayers
+      ? `You need at least ${currentGame.minPlayers} players or bots`
+      : undefined;
 
   return (
     <>
@@ -106,8 +116,8 @@ export function LobbyScreen({
           <Button
             variant={gameStarting ? 'soft' : 'default'}
             onClick={handleToggleGameStart}
-            disabled={totalOccupied < 2 && !gameStarting}
-            title={totalOccupied < 2 ? 'You need at least one more player or a bot' : undefined}
+            disabled={startDisabled}
+            title={startHint}
           >
             {gameStarting ? <X /> : <Play />}
             {gameStarting ? 'Cancel start' : 'Start game'} ({lobby.gameStart?.length ?? 0}/{totalOccupied})
@@ -125,6 +135,13 @@ export function LobbyScreen({
         {/* Mitspieler */}
         <aside className="flex max-h-[45%] shrink-0 flex-col gap-5 overflow-y-auto bg-sidebar p-3 lg:max-h-none lg:w-72">
           <GamePicker selected={lobby.game} canChoose={isAdmin && !playing} onSelect={selectGame} />
+          {needsBotKey && !playing && (
+            <p className="-mt-3 rounded-md border border-primary/40 bg-primary/10 px-2.5 py-2 text-xs leading-snug text-highlight">
+              {isAdmin
+                ? `${currentGame.name} needs your Gemini API key in Settings to start with bots (or remove the bots to play human-only).`
+                : `${currentGame.name} needs the lobby admin to add a Gemini API key in Settings to start with bots.`}
+            </p>
+          )}
 
           <div>
             <h2 className="mb-1.5 px-2 text-sm font-semibold text-muted-foreground">

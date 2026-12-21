@@ -97,6 +97,7 @@ export function useWebSocket() {
     useStore.getState().resetPrivateChats(data.unreadMessages);
     useStore.getState().setBotPresets(data.botPresets);
     useStore.getState().setHasApiKey(data.hasApiKey);
+    useStore.getState().setKeySaver(Boolean(data.keySaver));
     useStore.getState().setOwnPicture(data.ownPicture);
     applyTheme(data.theme);
   };

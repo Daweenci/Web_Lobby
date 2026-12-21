@@ -119,6 +119,24 @@ func (lobby *Lobby) endIfAbandoned() {
 	})
 }
 
+// endIfNoBotKey beendet ein laufendes KI-abhängiges Spiel mit Bots sauber, wenn der
+// zahlende Spieler die Lobby verlässt oder seinen Key entfernt und kein Ersatz-Key da ist.
+func (lobby *Lobby) endIfNoBotKey() {
+	m := lobby.match
+	if m == nil || len(lobby.Bots) == 0 || !gameInfo(lobby.Game).KeyRequiredForBots {
+		return
+	}
+	if _, key := lobby.matchBotKeyLocked(m); key != "" {
+		return
+	}
+	viewers := lobby.viewers()
+	lobby.endMatch()
+	sendToAll(viewers, GameEndedResponse{
+		BaseResponse: newBaseResponse(ResponseGameEnded),
+		Message:      "The game ended because the Gemini API key is no longer available",
+	})
+}
+
 // leaveSeat: Ein Mitglied verlässt die Lobby. Sein Platz gehört ab jetzt dem Computer.
 func (lobby *Lobby) leaveSeat(player *Player) {
 	m := lobby.match

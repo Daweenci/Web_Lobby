@@ -1,0 +1,750 @@
+{
+    "nameIdeas":  [
+                      "Blackout",
+                      "Filthy Blanks",
+                      "Wrong Hole",
+                      "Regret Everything"
+                  ],
+    "black":  [
+                  {
+                      "text":  "My vibrator has a new setting called ___.",
+                      "pick":  1
+                  },
+                  {
+                      "text":  "___? In this economy?",
+                      "pick":  1
+                  },
+                  {
+                      "text":  "My OnlyFans is just ___ and feet.",
+                      "pick":  1
+                  },
+                  {
+                      "text":  "I can\u0027t believe I came to ___.",
+                      "pick":  1
+                  },
+                  {
+                      "text":  "___ won\u0027t fit, but I admire your confidence.",
+                      "pick":  1
+                  },
+                  {
+                      "text":  "Roses are red, violets are blue, ___ gave me ___, now you have it too.",
+                      "pick":  2
+                  },
+                  {
+                      "text":  "Cause of death: ___.",
+                      "pick":  1
+                  },
+                  {
+                      "text":  "I\u0027d ruin my marriage for ___.",
+                      "pick":  1
+                  },
+                  {
+                      "text":  "Tonight\u0027s stripper goes by ___.",
+                      "pick":  1
+                  },
+                  {
+                      "text":  "Nothing kills a boner faster than ___.",
+                      "pick":  1
+                  },
+                  {
+                      "text":  "They buried Grandpa with ___ still inside him.",
+                      "pick":  1
+                  },
+                  {
+                      "text":  "___ got me hard, but ___ got me pregnant.",
+                      "pick":  2
+                  },
+                  {
+                      "text":  "I ordered ___ on Temu and got ___.",
+                      "pick":  2
+                  },
+                  {
+                      "text":  "Never Google ___ and ___ on a work laptop.",
+                      "pick":  2
+                  },
+                  {
+                      "text":  "Put ___ back in your pants, this is a funeral.",
+                      "pick":  1
+                  },
+                  {
+                      "text":  "Is ___ supposed to itch this much?",
+                      "pick":  1
+                  },
+                  {
+                      "text":  "___: because therapy is too expensive.",
+                      "pick":  1
+                  },
+                  {
+                      "text":  "My ex got the house. I got ___ and ___.",
+                      "pick":  2
+                  },
+                  {
+                      "text":  "Airport security pulled ___ out of me and applauded.",
+                      "pick":  1
+                  },
+                  {
+                      "text":  "Step 1: ___. Step 2: ___. Step 3: Restraining order.",
+                      "pick":  2
+                  },
+                  {
+                      "text":  "In my defense, I was drunk and thought ___ was ___.",
+                      "pick":  2
+                  },
+                  {
+                      "text":  "If ___ was a mistake, why am I still hard?",
+                      "pick":  1
+                  },
+                  {
+                      "text":  "___ got me kicked out of the orgy.",
+                      "pick":  1
+                  },
+                  {
+                      "text":  "He put ___ in his Tinder bio and still got laid.",
+                      "pick":  1
+                  },
+                  {
+                      "text":  "My Twitter is just ___ and feet.",
+                      "pick":  1
+                  },
+                  {
+                      "text":  "___ is the reason aliens refuse to talk to us.",
+                      "pick":  1
+                  },
+                  {
+                      "text":  "My lawyer strongly advised me not to mention ___.",
+                      "pick":  1
+                  },
+                  {
+                      "text":  "___? Bold choice for a wedding gift.",
+                      "pick":  1
+                  },
+                  {
+                      "text":  "I got fired on my first day for ___.",
+                      "pick":  1
+                  },
+                  {
+                      "text":  "The doctor looked at my X-ray and whispered, \"Is that ___?\"",
+                      "pick":  1
+                  },
+                  {
+                      "text":  "___ is technically still legal in Florida.",
+                      "pick":  1
+                  },
+                  {
+                      "text":  "Mom, I can explain why ___ is in the microwave.",
+                      "pick":  1
+                  },
+                  {
+                      "text":  "Never bring ___ to a job interview.",
+                      "pick":  1
+                  },
+                  {
+                      "text":  "___ ruined the neighborhood BBQ.",
+                      "pick":  1
+                  },
+                  {
+                      "text":  "What\u0027s the secret ingredient in McDonald\u0027s Sprite? ___",
+                      "pick":  1
+                  },
+                  {
+                      "text":  "My toxic trait is thinking I could fight ___ and win.",
+                      "pick":  1
+                  },
+                  {
+                      "text":  "How did I end up on the No-Fly List? ___",
+                      "pick":  1
+                  },
+                  {
+                      "text":  "___: now 20% off at IKEA!",
+                      "pick":  1
+                  },
+                  {
+                      "text":  "Scientists finally found the cure for aging: ___.",
+                      "pick":  1
+                  },
+                  {
+                      "text":  "I knew the Airbnb was sketchy when I found ___ under the bed.",
+                      "pick":  1
+                  },
+                  {
+                      "text":  "___ is the only thing keeping the economy from collapsing.",
+                      "pick":  1
+                  },
+                  {
+                      "text":  "Your Honor, my client was simply defending ___.",
+                      "pick":  1
+                  },
+                  {
+                      "text":  "What\u0027s actually locked inside Area 51? ___",
+                      "pick":  1
+                  },
+                  {
+                      "text":  "___? Straight to jail, no trial.",
+                      "pick":  1
+                  },
+                  {
+                      "text":  "Please stop feeding ___ to the pigeons.",
+                      "pick":  1
+                  },
+                  {
+                      "text":  "Introducing the newest Olympic sport: ___.",
+                      "pick":  1
+                  },
+                  {
+                      "text":  "If ___ had a Google review, it would be 1.5 stars.",
+                      "pick":  1
+                  },
+                  {
+                      "text":  "What actually wiped out the dinosaurs? ___",
+                      "pick":  1
+                  },
+                  {
+                      "text":  "___: coming soon to Netflix, canceled after one season.",
+                      "pick":  1
+                  },
+                  {
+                      "text":  "I\u0027m not saying I\u0027m a hero, but I did survive ___.",
+                      "pick":  1
+                  },
+                  {
+                      "text":  "Nothing bonds coworkers faster than surviving ___.",
+                      "pick":  1
+                  },
+                  {
+                      "text":  "___ is my Roman Empire.",
+                      "pick":  1
+                  },
+                  {
+                      "text":  "Sorry I missed your wedding, I was dealing with ___.",
+                      "pick":  1
+                  },
+                  {
+                      "text":  "The Pope just tweeted about ___ and deleted it two minutes later.",
+                      "pick":  1
+                  },
+                  {
+                      "text":  "___: the real reason my dad never came back with the milk.",
+                      "pick":  1
+                  },
+                  {
+                      "text":  "Whoever left ___ in the break room, we need to talk.",
+                      "pick":  1
+                  },
+                  {
+                      "text":  "Look, ___ sounded way smarter when I was six beers deep.",
+                      "pick":  1
+                  },
+                  {
+                      "text":  "The haunted house wasn\u0027t scary until we ran into ___.",
+                      "pick":  1
+                  },
+                  {
+                      "text":  "___ is the only reason I still show up to family reunions.",
+                      "pick":  1
+                  },
+                  {
+                      "text":  "If I win the lottery, I won\u0027t tell anyone, but there will be signs — mostly ___.",
+                      "pick":  1
+                  },
+                  {
+                      "text":  "My landlord raised my rent by $400 and gave me ___ as a \"perk.\"",
+                      "pick":  1
+                  },
+                  {
+                      "text":  "Every true crime documentary starts with ___.",
+                      "pick":  1
+                  },
+                  {
+                      "text":  "___: tested on interns, approved by nobody.",
+                      "pick":  1
+                  },
+                  {
+                      "text":  "The escape room got real dark when we unlocked ___.",
+                      "pick":  1
+                  },
+                  {
+                      "text":  "You\u0027re telling me ___ was in the tap water this whole time?",
+                      "pick":  1
+                  },
+                  {
+                      "text":  "My therapist just quit and left a sticky note that says \"___.\"",
+                      "pick":  1
+                  },
+                  {
+                      "text":  "___ is a weird thing to flex on LinkedIn.",
+                      "pick":  1
+                  },
+                  {
+                      "text":  "What did the FBI find on my old hard drive? ___",
+                      "pick":  1
+                  },
+                  {
+                      "text":  "You\u0027re stranded on a desert island with only ___ and ___.",
+                      "pick":  2
+                  },
+                  {
+                      "text":  "I\u0027m not saying ___ caused ___, I\u0027m just saying the timing is suspicious.",
+                      "pick":  2
+                  },
+                  {
+                      "text":  "___ is a gateway drug to ___.",
+                      "pick":  2
+                  },
+                  {
+                      "text":  "My 2026 New Year\u0027s resolution: more ___, less ___.",
+                      "pick":  2
+                  },
+                  {
+                      "text":  "For my next magic trick, I\u0027ll turn ___ into ___!",
+                      "pick":  2
+                  },
+                  {
+                      "text":  "Swap ___ for ___ and suddenly Christmas dinner gets way more interesting.",
+                      "pick":  2
+                  },
+                  {
+                      "text":  "The police report mentions ___, ___, and a stolen golf cart.",
+                      "pick":  2
+                  },
+                  {
+                      "text":  "Two things you should never mix at a house party: ___ and ___.",
+                      "pick":  2
+                  },
+                  {
+                      "text":  "History class conveniently left out the part about ___ and ___.",
+                      "pick":  2
+                  },
+                  {
+                      "text":  "I went to Vegas for ___ and came home with ___.",
+                      "pick":  2
+                  },
+                  {
+                      "text":  "My grandma\u0027s secret recipe is just ___ soaked in ___.",
+                      "pick":  2
+                  },
+                  {
+                      "text":  "If you survive ___ without ___, you deserve a medal.",
+                      "pick":  2
+                  },
+                  {
+                      "text":  "Step 1: ___. Step 2: ___. Step 3: Witness protection.",
+                      "pick":  2
+                  },
+                  {
+                      "text":  "Scientists crossed ___ with ___ and God immediately left the chat.",
+                      "pick":  2
+                  },
+                  {
+                      "text":  "My search history started at ___ and somehow ended at ___.",
+                      "pick":  2
+                  },
+                  {
+                      "text":  "Tonight on Shark Tank: we\u0027re pitching ___ powered by ___!",
+                      "pick":  2
+                  }
+              ],
+    "white":  [
+                  "Donald Trump.",
+                  "P. Diddy.",
+                  "Diddy\u0027s baby oil.",
+                  "The Pope.",
+                  "Elon Musk.",
+                  "Vladimir Putin.",
+                  "Kim Jong Un.",
+                  "Mark Zuckerberg.",
+                  "Jeff Bezos.",
+                  "Kanye West.",
+                  "Andrew Tate.",
+                  "Joe Rogan.",
+                  "Drake.",
+                  "Jake Paul.",
+                  "MrBeast.",
+                  "Gordon Ramsay.",
+                  "Snoop Dogg.",
+                  "Danny DeVito.",
+                  "Nicolas Cage.",
+                  "Mike Tyson.",
+                  "Keanu Reeves.",
+                  "Johnny Sins.",
+                  "Mia Khalifa.",
+                  "Taylor Swift\u0027s private jet.",
+                  "Morgan Freeman.",
+                  "Bob Ross.",
+                  "David Attenborough.",
+                  "Arnold Schwarzenegger.",
+                  "Dwayne \"The Rock\" Johnson.",
+                  "Heidi Klum.",
+                  "Oprah.",
+                  "Will Smith\u0027s right hand.",
+                  "Batman.",
+                  "Spider-Man.",
+                  "Superman.",
+                  "Iron Man.",
+                  "Homelander.",
+                  "Thanos.",
+                  "Darth Vader.",
+                  "Shrek.",
+                  "Gollum.",
+                  "Pikachu.",
+                  "Mario.",
+                  "Waluigi.",
+                  "SpongeBob.",
+                  "Scooby-Doo.",
+                  "Gandalf.",
+                  "Voldemort.",
+                  "Walter White.",
+                  "John Wick.",
+                  "Garfield.",
+                  "Hello Kitty.",
+                  "Sonic the Hedgehog.",
+                  "The Minions.",
+                  "Ronald McDonald.",
+                  "Santa Claus.",
+                  "The Easter Bunny.",
+                  "Jesus Christ.",
+                  "Satan.",
+                  "Florida Man.",
+                  "Your mom.",
+                  "My stepdad.",
+                  "My naked grandma.",
+                  "My therapist.",
+                  "My landlord.",
+                  "My boss.",
+                  "A priest.",
+                  "The FBI.",
+                  "The tax office.",
+                  "Bananas.",
+                  "An eggplant.",
+                  "A suspiciously large cucumber.",
+                  "A crusty baguette.",
+                  "An entire rotisserie chicken.",
+                  "Hot dog water.",
+                  "Whipped cream.",
+                  "Warm mayonnaise.",
+                  "Peanut butter.",
+                  "Gas station sushi.",
+                  "A 3 a.m. kebab.",
+                  "Cold McDonald\u0027s fries.",
+                  "Duct tape.",
+                  "A toilet plunger.",
+                  "A cactus.",
+                  "A bowling ball.",
+                  "A leaf blower.",
+                  "A traffic cone.",
+                  "Crocs in sport mode.",
+                  "A folding chair.",
+                  "A microwave.",
+                  "A wet sponge.",
+                  "A garden hose.",
+                  "A pool noodle.",
+                  "A trampoline.",
+                  "A shopping cart.",
+                  "A Roomba.",
+                  "Glitter.",
+                  "IKEA instructions.",
+                  "A mattress on the floor.",
+                  "Five-in-one shampoo.",
+                  "A used Band-Aid.",
+                  "Chewing gum from under the table.",
+                  "A cursed Furby.",
+                  "A body pillow with a name.",
+                  "Grandma\u0027s ashes.",
+                  "Grandpa\u0027s Viagra.",
+                  "A suspiciously warm toilet seat.",
+                  "A golden retriever.",
+                  "Three raccoons in a trench coat.",
+                  "A raccoon on meth.",
+                  "A horny dolphin.",
+                  "Fighting a goose.",
+                  "A wasp in my beer.",
+                  "A swan with anger issues.",
+                  "An emotionally distant cat.",
+                  "A beached whale.",
+                  "A seagull stealing my kebab.",
+                  "An unlicensed petting zoo.",
+                  "A horse.",
+                  "A gorilla.",
+                  "Pigeons.",
+                  "A clown.",
+                  "A mime.",
+                  "League of Legends.",
+                  "CS:GO.",
+                  "A CS:GO knife skin.",
+                  "Minecraft.",
+                  "Valorant.",
+                  "Fortnite.",
+                  "GTA VI.",
+                  "World of Warcraft.",
+                  "Getting flashbanged.",
+                  "Friendly fire.",
+                  "Rage quitting.",
+                  "Lag.",
+                  "A LAN party.",
+                  "My gaming chair.",
+                  "Monster Energy.",
+                  "A Discord mod.",
+                  "A Twitch simp.",
+                  "A Reddit moderator.",
+                  "ChatGPT.",
+                  "Getting dumped by an AI girlfriend.",
+                  "Free Wi-Fi.",
+                  "Incognito mode.",
+                  "My search history.",
+                  "Alexa hearing everything.",
+                  "AirPods connecting to the wrong speaker.",
+                  "Porn at full volume.",
+                  "Brainrot.",
+                  "Skibidi Toilet.",
+                  "Crypto bros.",
+                  "NFTs.",
+                  "Losing everything on a meme coin.",
+                  "An unskippable ad.",
+                  "Used bathwater.",
+                  "Alpha male podcasts.",
+                  "The Titanic.",
+                  "Chernobyl.",
+                  "The Trojan Horse.",
+                  "The Black Death.",
+                  "A Viking funeral.",
+                  "Napoleon\u0027s tiny horse.",
+                  "Julius Caesar\u0027s group chat.",
+                  "Getting deported to North Korea.",
+                  "Breaking into Area 51.",
+                  "Licking a Berlin nightclub bathroom floor.",
+                  "Getting stuck in the IKEA ball pit.",
+                  "A Russian submarine.",
+                  "Getting banned from Vatican City.",
+                  "Getting arrested on Mallorca.",
+                  "A strip club buffet.",
+                  "Clapping when the plane lands.",
+                  "The family group chat.",
+                  "Running into my boss at the sauna.",
+                  "Saying \"you too\" to the waiter.",
+                  "Uncomfortably long hugs.",
+                  "Forgetting someone\u0027s name mid-sentence.",
+                  "Sending a voice note to the wrong chat.",
+                  "Small talk in the elevator.",
+                  "Oversharing with the barber.",
+                  "Aggressive eye contact.",
+                  "Absolute silence.",
+                  "My gynecologist.",
+                  "An overconfident surgeon.",
+                  "The IT guy.",
+                  "A substitute teacher.",
+                  "A wedding DJ.",
+                  "A corrupt referee.",
+                  "A life coach.",
+                  "A sleep-deprived pilot.",
+                  "A shady lawyer.",
+                  "A fortune teller.",
+                  "A bouncer on a power trip.",
+                  "An overworked intern.",
+                  "A cult leader.",
+                  "Getting blackout drunk at Oktoberfest.",
+                  "Ruining Christmas with the in-laws.",
+                  "The office Christmas party.",
+                  "A drunk wedding speech.",
+                  "Secret Santa.",
+                  "A Black Friday stampede.",
+                  "An open bar.",
+                  "A bachelor party.",
+                  "Passing out in Sunday church.",
+                  "Lizard people.",
+                  "Faking the moon landing.",
+                  "A black hole.",
+                  "An alien probe.",
+                  "5G mind control.",
+                  "A glitch in the Matrix.",
+                  "Time travel.",
+                  "Cloning myself.",
+                  "A rogue AI.",
+                  "Being invisible, but only naked.",
+                  "Reading minds during sex.",
+                  "A disappointed genie.",
+                  "Sneezing glitter forever.",
+                  "Pooping confetti.",
+                  "Being immortal in prison.",
+                  "Talking to pigeons.",
+                  "X-ray vision at the sauna.",
+                  "The Shrek soundtrack.",
+                  "Karaoke with no survivors.",
+                  "Rickrolling.",
+                  "Auto-Tune.",
+                  "A terrible cover band.",
+                  "A big black cock.",
+                  "Three dicks at once.",
+                  "My nuts.",
+                  "Your mouth.",
+                  "Wrong hole.",
+                  "No lube.",
+                  "Rawdogging.",
+                  "Pegging.",
+                  "Ass to mouth.",
+                  "Double penetration.",
+                  "A glory hole.",
+                  "A butt plug.",
+                  "Anal beads.",
+                  "A strap-on.",
+                  "Handcuffs.",
+                  "Nipple clamps.",
+                  "A ball gag.",
+                  "A golden shower.",
+                  "A creampie.",
+                  "A rimjob.",
+                  "Teeth during a blowjob.",
+                  "Cumming in 12 seconds.",
+                  "Post-nut clarity.",
+                  "Blue balls.",
+                  "Morning wood.",
+                  "Erectile dysfunction.",
+                  "A crusty sock.",
+                  "Squirting.",
+                  "Ball sweat.",
+                  "A micropenis.",
+                  "Small dick energy.",
+                  "Crying during sex.",
+                  "Faking an orgasm.",
+                  "Calling her by my ex\u0027s name.",
+                  "OnlyFans.",
+                  "Unsolicited dick pics.",
+                  "Two girls, one cup.",
+                  "A broken condom.",
+                  "Pulling out too late.",
+                  "The morning-after pill.",
+                  "Chlamydia.",
+                  "Hentai.",
+                  "Tentacle porn.",
+                  "Step-bro.",
+                  "Getting stuck in the dryer.",
+                  "A casting couch.",
+                  "A boner at a funeral.",
+                  "A second-hand sex swing.",
+                  "Forgetting the safe word.",
+                  "Hot sauce on my dick.",
+                  "Asking \"is it in yet?\"",
+                  "A goth mommy.",
+                  "A horny MILF.",
+                  "A sugar daddy.",
+                  "A furry in full suit.",
+                  "A femboy.",
+                  "A dominatrix with a day job.",
+                  "A stripper named Destiny.",
+                  "A haunted dildo.",
+                  "Fucking the Roomba.",
+                  "Cocaine.",
+                  "Ketamine.",
+                  "LSD.",
+                  "Magic mushrooms.",
+                  "MDMA.",
+                  "Crack.",
+                  "Weed brownies.",
+                  "Eating the entire edible.",
+                  "Ritalin.",
+                  "Ozempic.",
+                  "Steroids.",
+                  "Tequila.",
+                  "Jägermeister.",
+                  "Absinthe.",
+                  "A questionable white powder.",
+                  "A bong rip before church.",
+                  "Drinking the bong water.",
+                  "Trusting a fart on mushrooms.",
+                  "Explosive diarrhea.",
+                  "A shart.",
+                  "Shitting myself.",
+                  "Throwing up in an Uber.",
+                  "Waking up in jail.",
+                  "Peeing in the shower.",
+                  "Peeing in the hotel kettle.",
+                  "Pissing on an electric fence.",
+                  "Licking the toilet seat.",
+                  "Clogging the toilet at her place.",
+                  "Hemorrhoids.",
+                  "A colonoscopy.",
+                  "A vasectomy.",
+                  "A kidney stone.",
+                  "A cavity search.",
+                  "A mystery rash.",
+                  "Tax evasion.",
+                  "Money laundering.",
+                  "Insider trading.",
+                  "Identity theft.",
+                  "Vehicular manslaughter.",
+                  "Arson.",
+                  "Faking my own death.",
+                  "Stealing a police horse.",
+                  "Selling a kidney.",
+                  "Losing a finger to fireworks.",
+                  "Snorting Grandpa.",
+                  "Twerking at a funeral.",
+                  "Daddy issues.",
+                  "Mommy issues.",
+                  "A toxic ex.",
+                  "A situationship.",
+                  "Being left on read.",
+                  "Getting ghosted after sex.",
+                  "Drunk dialing my ex.",
+                  "Sending nudes to HR.",
+                  "Sexting my boss.",
+                  "Matching with my cousin on Tinder.",
+                  "A fish pic on Tinder.",
+                  "A Tinder date with a coupon.",
+                  "Sending her an invoice for the condom.",
+                  "Accidentally liking a photo from 2014.",
+                  "Crying in the club.",
+                  "Crying in a McDonald\u0027s bathroom.",
+                  "A Karen demanding the manager.",
+                  "A drunk British tourist.",
+                  "A gym bro.",
+                  "A finance bro.",
+                  "A cougar on her fourth margarita.",
+                  "A DILF in cargo shorts.",
+                  "A SoundCloud rapper.",
+                  "A flat-earther.",
+                  "A cult with great snacks.",
+                  "A pyramid scheme.",
+                  "Late-stage capitalism.",
+                  "Crippling debt.",
+                  "Unpaid alimony.",
+                  "Putting the rent on red.",
+                  "A gender reveal explosion.",
+                  "A LinkedIn post about my divorce.",
+                  "A podcast nobody asked for.",
+                  "Rizz.",
+                  "Gooning.",
+                  "Trauma dumping on the first date.",
+                  "The consequences of my actions.",
+                  "Dying alone.",
+                  "A closed casket.",
+                  "An open casket and open bar.",
+                  "Being eaten by my cats.",
+                  "The electric chair.",
+                  "Hell.",
+                  "A face tattoo.",
+                  "A tramp stamp in Comic Sans.",
+                  "A prison tattoo of Garfield.",
+                  "Getting married in Vegas on mushrooms.",
+                  "Getting banned from IKEA.",
+                  "Waking up wearing someone else\u0027s pants.",
+                  "Dropping my phone in the urinal.",
+                  "A suspicious stain.",
+                  "Batman\u0027s dead parents.",
+                  "A flamethrower.",
+                  "A chainsaw.",
+                  "A suspiciously heavy suitcase.",
+                  "A fake ID.",
+                  "A bag of teeth.",
+                  "A leaked voice note.",
+                  "A haunted Victorian doll.",
+                  "A suspiciously damp towel.",
+                  "A medieval torture device.",
+                  "A parachute that doesn\u0027t open.",
+                  "Stealing Wi-Fi from the neighbors.",
+                  "Getting tased by security.",
+                  "Lying on my resume.",
+                  "A lukewarm energy drink.",
+                  "The Roman Empire.",
+                  "Therapy.",
+                  "Foot pics."
+              ]
+}
