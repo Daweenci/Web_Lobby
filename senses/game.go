@@ -1,7 +1,6 @@
-// Package senses enthält die Regeln von Sense Check: Neun Aufgaben, je drei aus einer
-// Kategorie, prüfen die Sinne. Farben (eine Farbe ist kurz zu sehen und wird mit drei
-// Reglern nachgestellt), Töne (ein Ton ist kurz zu hören und wird mit einem Regler
-// nachgestellt) und Rhythmus (eine Folge von Klängen wird nachgeklopft).
+// Package senses enthält die Regeln von Sense Check: Zehn Aufgaben, je zwei aus einer
+// Kategorie, prüfen die Sinne. Farben, Töne, Rhythmus, Formen (Position und Größe im
+// 2D-Raum) und Zeitgefühl (einen weichen Ton ebenso lang gedrückt halten).
 //
 // Wie das Paket game kennt es weder Lobby noch Verbindungen. Die Zeit kommt von außen
 // (Advance), so lässt es sich ohne Warten testen.
@@ -33,14 +32,16 @@ const (
 	Colors Category = "colors"
 	Tones  Category = "tones"
 	Rhythm Category = "rhythm"
+	Shape  Category = "shape"
+	Time   Category = "time"
 )
 
 // Die Kategorien der Reihe nach, je PerCategory Runden
-var Categories = []Category{Colors, Tones, Rhythm}
+var Categories = []Category{Colors, Tones, Rhythm, Shape, Time}
 
 const (
-	PerCategory = 3
-	Rounds      = 3 * PerCategory
+	PerCategory = 2
+	Rounds      = 5 * PerCategory
 )
 
 func categoryOf(round int) Category { return Categories[min(round/PerCategory, len(Categories)-1)] }
@@ -111,6 +112,11 @@ func (g *Game) begin(round int) {
 	case Rhythm:
 		g.target = g.randomRhythm(round)
 		g.show = rhythmShow(g.target)
+	case Shape:
+		g.target = g.randomShape(round)
+	case Time:
+		g.target = g.randomTime()
+		g.show = timeShow(g.target)
 	default:
 		g.target = g.randomTarget()
 	}
@@ -121,6 +127,10 @@ func (g *Game) begin(round int) {
 		case Tones:
 			s.start = Answer{Hz: LowHz * math.Pow(2, 4*g.rng.Float64())}
 		case Rhythm:
+			s.start = Answer{}
+		case Shape:
+			s.start = Answer{Shape: g.target.Shape, X: 0, Y: 0, Scale: 1}
+		case Time:
 			s.start = Answer{}
 		}
 		s.guess, s.locked, s.lockAt = s.start, false, time.Time{}
@@ -235,18 +245,32 @@ func (g *Game) maybeAllLocked() {
 	g.reveal()
 }
 
-// Wie genau und wie schnell die Bots sind, je Spielstärke
+// Wie genau und wie schnell die Bots sind, je Spielstärke:
+// 1 = schwach (~60), 2 = locker (~73), 3 = guter Mensch (~85), 4 = stark (~93), 5 = Cheater (~97)
 var botNoise = [5]struct {
 	hue, sat, light float64          // Streuung bei Farben
 	cents           float64          // Streuung bei Tönen
 	ms              float64          // Streuung je Klopfer beim Rhythmus
+	pos, scaleLog   float64          // Streuung bei Formen (Zentrum, Größe in log2)
+	timeLog         float64          // Streuung bei Zeitgefühl (in log2)
 	lock            [2]time.Duration // legt zwischen diesen Zeiten fest
 }{
-	{20, 16, 12, 320, 178, [2]time.Duration{12 * time.Second, 18 * time.Second}},
-	{14, 12, 9, 240, 130, [2]time.Duration{10 * time.Second, 16 * time.Second}},
-	{9, 8, 6, 160, 86, [2]time.Duration{7 * time.Second, 14 * time.Second}},
-	{6, 5, 4, 105, 58, [2]time.Duration{5 * time.Second, 10 * time.Second}},
-	{3, 3, 2, 50, 28, [2]time.Duration{3 * time.Second, 6 * time.Second}},
+	{20, 16, 12, 340, 178, 0.28, 0.42, 0.30, [2]time.Duration{12 * time.Second, 18 * time.Second}},
+	{12, 10, 7.5, 215, 110, 0.17, 0.25, 0.19, [2]time.Duration{10 * time.Second, 16 * time.Second}},
+	{6, 5, 4, 120, 58, 0.09, 0.13, 0.11, [2]time.Duration{7 * time.Second, 14 * time.Second}},
+	{3, 3, 2, 60, 28, 0.045, 0.06, 0.055, [2]time.Duration{5 * time.Second, 10 * time.Second}},
+	{1.4, 1.3, 1.0, 28, 12, 0.020, 0.028, 0.024, [2]time.Duration{2 * time.Second, 5 * time.Second}},
+}
+
+// botSpread: radial gestreuter Fehler mit Vorzeichen für 1D-Aufgaben (Töne, Zeit).
+// Verhindert, dass eine 1D-Glockenkurve ständig Punktlandungen nahe 0 (100/100) würfelt,
+// während der typische Abstand weiter exakt der Spielstärke entspricht.
+func (g *Game) botSpread(sigma float64) float64 {
+	r := math.Hypot(g.rng.NormFloat64(), g.rng.NormFloat64()) / 1.57
+	if g.rng.Intn(2) == 0 {
+		return -r * sigma
+	}
+	return r * sigma
 }
 
 func (g *Game) planBot(i int) {
@@ -263,7 +287,7 @@ func (g *Game) planBot(i int) {
 	}.clamp(cat, g.target)
 	switch cat {
 	case Tones:
-		s.guess = Answer{Hz: g.target.Hz * math.Pow(2, g.rng.NormFloat64()*n.cents/1200)}.clamp(cat, g.target)
+		s.guess = Answer{Hz: g.target.Hz * math.Pow(2, g.botSpread(n.cents)/1200)}.clamp(cat, g.target)
 	case Rhythm:
 		// Jeder Abstand mit eigenem Fehler, vom eigenen vorigen Klopfer aus
 		taps := []int{0}
@@ -272,6 +296,16 @@ func (g *Game) planBot(i int) {
 			taps = append(taps, taps[i-1]+max(0, gap+int(g.rng.NormFloat64()*n.ms)))
 		}
 		s.guess = Answer{Taps: taps}.clamp(cat, g.target)
+	case Shape:
+		s.guess = Answer{
+			Shape: g.target.Shape,
+			X:     g.target.X + g.rng.NormFloat64()*n.pos,
+			Y:     g.target.Y + g.rng.NormFloat64()*n.pos,
+			Scale: g.target.Scale * math.Pow(2, g.rng.NormFloat64()*n.scaleLog),
+		}.clamp(cat, g.target)
+	case Time:
+		ms := int(math.Round(float64(g.target.Ms) * math.Pow(2, g.botSpread(n.timeLog))))
+		s.guess = Answer{Ms: max(100, ms)}.clamp(cat, g.target)
 	}
 	s.lockAt = g.now.Add(n.lock[0] + time.Duration(g.rng.Int63n(int64(n.lock[1]-n.lock[0]))))
 }

@@ -19,6 +19,7 @@ type View struct {
 	ShowMs      int64      `json:"showMs"`
 	Sound       string     `json:"sound,omitempty"` // Rhythmus: welcher Klang
 	Beats       int        `json:"beats,omitempty"` // Rhythmus: wie viele Klänge
+	Shape       string     `json:"shape,omitempty"` // Formen: welche Form
 	Target      *Answer    `json:"target,omitempty"`
 	Targets     []Answer   `json:"targets"` // gesuchte Farben der fertigen Runden
 	You         int        `json:"you"`
@@ -45,6 +46,9 @@ func (g *Game) View(you int) View {
 	}
 	if categoryOf(g.round) == Rhythm && g.phase != Done {
 		v.Sound, v.Beats = g.target.Sound, len(g.target.Taps)
+	}
+	if categoryOf(g.round) == Shape && g.phase != Done {
+		v.Shape = g.target.Shape
 	}
 	if g.phase == Show || g.phase == Reveal {
 		t := g.target

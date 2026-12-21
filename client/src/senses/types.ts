@@ -3,9 +3,22 @@
 // Was gesucht und eingestellt wird. Farben: HSV wie auf den Reglern, Farbton 0–360,
 // Sättigung (grau bis kräftig) und Helligkeit (schwarz bis zur vollen Farbe) je 0–100.
 // Töne: nur hz. Rhythmus: Zeiten der Klänge in ms ab dem ersten, und welcher Klang.
-export type Answer = { h: number; s: number; v: number; hz: number; taps?: number[]; sound?: string };
+// Formen: Formtyp, Zentrum (-1 bis 1) und Skalierung. Zeit: Dauer in ms.
+export type Answer = {
+  h: number;
+  s: number;
+  v: number;
+  hz: number;
+  taps?: number[];
+  sound?: string;
+  shape?: string;
+  x?: number;
+  y?: number;
+  scale?: number;
+  ms?: number;
+};
 export type HSV = Pick<Answer, 'h' | 's' | 'v'>;
-export type Category = 'colors' | 'tones' | 'rhythm';
+export type Category = 'colors' | 'tones' | 'rhythm' | 'shape' | 'time';
 
 export type SensesPhase = 'ready' | 'show' | 'guess' | 'reveal' | 'done';
 
@@ -32,6 +45,7 @@ export type SensesView = {
   showMs: number;
   sound?: string; // Rhythmus: welcher Klang
   beats?: number; // Rhythmus: wie viele Klänge
+  shape?: string; // Formen: welche Form
   target?: Answer; // nur solange sie gezeigt oder gespielt wird und bei der Auflösung
   targets: Answer[]; // was in den fertigen Runden gesucht war
   you: number; // -1: Zuschauer

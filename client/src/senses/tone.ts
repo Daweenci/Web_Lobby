@@ -102,3 +102,86 @@ export function describeGap(target: number, guess: number) {
   const amount = semis >= 11.5 ? `${(semis / 12).toFixed(1)} octaves` : `${semis.toFixed(semis < 2 ? 1 : 0)} semitones`;
   return `${amount} too ${cents > 0 ? 'high' : 'low'}`;
 }
+
+// Weicher, ruhiger Ton für das Zeitgefühl: eine warme Quinte (G3 + D4), sanft
+// gefiltert und ohne hartes Piepen.
+const WARM_BASE = 196; // G3
+const WARM_FIFTH = 293.66; // D4
+const WARM_GAIN = 0.55;
+const WARM_ATTACK = 0.025;
+const WARM_RELEASE = 0.045;
+
+function createWarmVoice(ctx: AudioContext) {
+  const filter = ctx.createBiquadFilter();
+  filter.type = 'lowpass';
+  filter.frequency.value = 520;
+  filter.Q.value = 0.6;
+  const env = ctx.createGain();
+  env.gain.value = 0;
+
+  const osc1 = ctx.createOscillator();
+  osc1.type = 'triangle';
+  osc1.frequency.value = WARM_BASE;
+  const g1 = ctx.createGain();
+  g1.gain.value = 0.72;
+
+  const osc2 = ctx.createOscillator();
+  osc2.type = 'sine';
+  osc2.frequency.value = WARM_FIFTH;
+  const g2 = ctx.createGain();
+  g2.gain.value = 0.28;
+
+  osc1.connect(g1).connect(filter);
+  osc2.connect(g2).connect(filter);
+  filter.connect(env).connect(master!);
+  return { osc1, osc2, env };
+}
+
+// Spielt den warmen Ton, solange on true ist (z. B. beim Gedrückthalten)
+export function useWarmTone(on: boolean) {
+  useEffect(() => {
+    if (!on) return;
+    const ctx = audio();
+    const { osc1, osc2, env } = createWarmVoice(ctx);
+    const now = ctx.currentTime;
+    env.gain.setValueAtTime(0, now);
+    env.gain.linearRampToValueAtTime(WARM_GAIN, now + WARM_ATTACK);
+    osc1.start(now);
+    osc2.start(now);
+    return () => {
+      const t = ctx.currentTime;
+      env.gain.cancelScheduledValues(t);
+      env.gain.setValueAtTime(env.gain.value, t);
+      env.gain.linearRampToValueAtTime(0, t + WARM_RELEASE);
+      const stopAt = t + WARM_RELEASE + 0.05;
+      osc1.stop(stopAt);
+      osc2.stop(stopAt);
+    };
+  }, [on]);
+}
+
+// Spielt den warmen Ton ab startPerf (performance.now()) für genau durationMs
+export function playWarmTone(durationMs: number, startPerf: number) {
+  const ctx = audio();
+  const { osc1, osc2, env } = createWarmVoice(ctx);
+  const start = Math.max(ctx.currentTime + 0.01, ctx.currentTime + (startPerf - performance.now()) / 1000);
+  const end = start + Math.max(0.05, durationMs / 1000);
+  env.gain.setValueAtTime(0, start);
+  env.gain.linearRampToValueAtTime(WARM_GAIN, start + WARM_ATTACK);
+  env.gain.setValueAtTime(WARM_GAIN, Math.max(start + WARM_ATTACK, end - 0.01));
+  env.gain.linearRampToValueAtTime(0, end + WARM_RELEASE);
+  osc1.start(start);
+  osc2.start(start);
+  osc1.stop(end + WARM_RELEASE + 0.05);
+  osc2.stop(end + WARM_RELEASE + 0.05);
+  return () => {
+    const t = ctx.currentTime;
+    env.gain.cancelScheduledValues(t);
+    env.gain.setValueAtTime(env.gain.value, t);
+    env.gain.linearRampToValueAtTime(0, t + WARM_RELEASE);
+    try {
+      osc1.stop(t + WARM_RELEASE + 0.05);
+      osc2.stop(t + WARM_RELEASE + 0.05);
+    } catch { /* schon gestoppt */ }
+  };
+}

@@ -15,7 +15,9 @@ const (
 // cents: Abstand zweier Töne, 100 Cent sind ein Halbton, 1200 eine Oktave
 func cents(a, b float64) float64 { return 1200 * math.Abs(math.Log2(a/b)) }
 
-// Ein Halbton daneben gibt 83 Punkte, eine halbe Oktave daneben 0
+// Ein Halbton daneben gibt 83 Punkte, eine halbe Oktave daneben 0.
+// Da Ziel- und geratene Frequenz auf ganze Hz gerundet werden, stimmt die Bewertung
+// immer exakt mit der angezeigten Hz-Zahl überein.
 func tonePoints(target, guess Answer) int {
 	return max(0, int(math.Round(100-cents(target.Hz, guess.Hz)/6)))
 }
@@ -27,7 +29,7 @@ const MinToneGap = 0.5
 
 func (g *Game) randomTone() Answer {
 	for {
-		hz := LowHz * math.Pow(2, 0.25+3.5*g.rng.Float64())
+		hz := math.Round(LowHz * math.Pow(2, 0.25+3.5*g.rng.Float64()))
 		if !g.tooClose(Tones, func(a Answer) bool { return math.Abs(math.Log2(a.Hz/hz)) < MinToneGap }) {
 			return Answer{Hz: hz}
 		}

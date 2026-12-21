@@ -144,10 +144,24 @@ func TestTones(t *testing.T) {
 	for _, c := range []struct {
 		hz   float64
 		want int
-	}{{440, 100}, {440 * math.Pow(2, 1.0/12), 83}, {440 * math.Pow(2, -1.0/12), 83}, {440 * math.Sqrt2, 0}, {880, 0}} {
+	}{
+		{440, 100},
+		{440 * math.Pow(2, 1.0/12), 83}, // ein Halbton daneben -> 83
+		{440 * math.Pow(2, -1.0/12), 83},
+		{440 * math.Sqrt2, 0}, // halbe Oktave -> 0
+		{880, 0},
+	} {
 		if p := points(Tones, a, Answer{Hz: c.hz}); p != c.want {
 			t.Fatalf("%v Hz for 440 gives %d, want %d", c.hz, p, c.want)
 		}
+	}
+	// Ziel und Guess sind ganze Hz: 522 vs 522 gibt immer 100, 520 vs 522 gibt 99
+	clamped := Answer{Hz: 521.52}.clamp(Tones, Answer{Hz: 522})
+	if clamped.Hz != 522 || points(Tones, Answer{Hz: 522}, clamped) != 100 {
+		t.Fatalf("clamped %v gave %d, want 100", clamped, points(Tones, Answer{Hz: 522}, clamped))
+	}
+	if p := points(Tones, Answer{Hz: 522}, Answer{Hz: 520}); p != 99 {
+		t.Fatalf("520 vs 522 gave %d, want 99", p)
 	}
 	// Nach drei Farbrunden kommen die Töne
 	g := New([]Seat{{ID: "me"}, {ID: "bot", Auto: true, Skill: 3}}, rand.New(rand.NewSource(4)), t0)
@@ -246,7 +260,7 @@ func TestBotsOnRhythm(t *testing.T) {
 				next, _ := g.NextEvent()
 				g.Advance(next)
 			}
-			for _, p := range g.seats[0].points[2*PerCategory:] {
+			for _, p := range g.seats[0].points[2*PerCategory : 3*PerCategory] {
 				sum, n = sum+p, n+1
 			}
 		}
@@ -289,8 +303,144 @@ func TestTargetsKeepTheirDistance(t *testing.T) {
 		if len(g.rhythms) != PerCategory {
 			t.Fatalf("seed %d: %d rhythms", seed, len(g.rhythms))
 		}
+		// Formen: nicht zweimal dieselbe Form, Abstand zwischen Zentren, und Runde 2 weiter außen & klar skaliert
+		var shapeStart = 3 * PerCategory
+		a, b := g.history[shapeStart], g.history[shapeStart+1]
+		if a.Shape == b.Shape || math.Hypot(a.X-b.X, a.Y-b.Y) < MinShapePosGap {
+			t.Fatalf("seed %d: shapes %+v and %+v", seed, a, b)
+		}
+		if math.Hypot(b.X, b.Y) < 0.45 || math.Abs(math.Log2(b.Scale)) < 0.45 {
+			t.Fatalf("seed %d: round 2 shape not bold enough: %+v", seed, b)
+		}
+		// Zeiten: ausreichend Abstand im Verhältnis
+		timeStart := 4 * PerCategory
+		ta, tb := g.history[timeStart], g.history[timeStart+1]
+		if math.Abs(math.Log2(float64(ta.Ms)/float64(tb.Ms))) < MinTimeGap {
+			t.Fatalf("seed %d: times %d and %d ms", seed, ta.Ms, tb.Ms)
+		}
 	}
 	if hueGap(350, 20) != 30 || hueGap(10, 190) != 180 {
 		t.Fatal("hue gap wraps wrong")
+	}
+}
+
+func TestShape(t *testing.T) {
+	target := Answer{Shape: "star", X: 0.25, Y: -0.15, Scale: 1.2}
+	if p := points(Shape, target, target); p != 100 {
+		t.Fatalf("exact shape gives %d", p)
+	}
+	// Doppelt so groß / halb so groß kosten genau den Größenanteil (50 Punkte)
+	if p := points(Shape, target, Answer{Shape: "star", X: 0.25, Y: -0.15, Scale: 2.4}); p != 50 {
+		t.Fatalf("double scale gives %d", p)
+	}
+	if p := points(Shape, target, Answer{Shape: "star", X: 0.25, Y: -0.15, Scale: 0.6}); p != 50 {
+		t.Fatalf("half scale gives %d", p)
+	}
+	// Position weit weg kostet genau den Positionsanteil (50 Punkte)
+	if p := points(Shape, target, Answer{Shape: "star", X: -0.5, Y: -0.15, Scale: 1.2}); p != 50 {
+		t.Fatalf("far position gives %d", p)
+	}
+	// clamp hält die Form im Feld und lässt die Form nicht tauschen
+	clamped := Answer{Shape: "circle", X: 5, Y: -5, Scale: 9}.clamp(Shape, target)
+	lim := shapeLimit(MaxShapeScale, 0)
+	if clamped.Shape != "star" || clamped.Scale != MaxShapeScale || clamped.X != lim || clamped.Y != -lim {
+		t.Fatalf("clamped shape wrong: %+v", clamped)
+	}
+	// View liefert den Formtyp in Guess, aber kein Ziel
+	g := New([]Seat{{ID: "me"}, {ID: "bot", Auto: true, Skill: 3}}, rand.New(rand.NewSource(6)), t0)
+	for g.round < 3*PerCategory {
+		next, _ := g.NextEvent()
+		g.Advance(next)
+	}
+	g.Advance(g.now.Add(ReadyTime + ShowTime))
+	v := g.View(0)
+	if v.Category != Shape || v.Shape == "" || v.Target != nil || v.Start == nil || v.Start.Shape != v.Shape || v.Start.X != 0 || v.Start.Y != 0 || v.Start.Scale != 1 {
+		t.Fatalf("shape guess view wrong: %+v", v)
+	}
+}
+
+func TestBotsOnShape(t *testing.T) {
+	last := 0.0
+	for skill := 1; skill <= 5; skill++ {
+		sum, n := 0, 0
+		for seed := range 300 {
+			g := New([]Seat{{ID: "x", Auto: true, Skill: skill}}, rand.New(rand.NewSource(int64(seed))), t0)
+			for !g.Over() {
+				next, _ := g.NextEvent()
+				g.Advance(next)
+			}
+			for _, p := range g.seats[0].points[3*PerCategory : 4*PerCategory] {
+				sum, n = sum+p, n+1
+			}
+		}
+		avg := float64(sum) / float64(n)
+		t.Logf("skill %d: %.0f points per shape", skill, avg)
+		if avg <= last {
+			t.Fatalf("shape skill %d (%.1f) not better than %d (%.1f)", skill, avg, skill-1, last)
+		}
+		last = avg
+	}
+}
+
+func TestTime(t *testing.T) {
+	target := Answer{Ms: 3000}
+	if p := points(Time, target, Answer{Ms: 3000}); p != 100 {
+		t.Fatalf("exact time gives %d", p)
+	}
+	if p := points(Time, target, Answer{Ms: 0}); p != 0 {
+		t.Fatalf("zero time gives %d", p)
+	}
+	// Symmetrie: doppelt/halb bzw. 1.2× / (1/1.2)× geben identische Punkte
+	if points(Time, target, Answer{Ms: 3600}) != points(Time, target, Answer{Ms: 2500}) {
+		t.Fatalf("asymmetric time scoring: +20%%=%d, /1.2=%d", points(Time, target, Answer{Ms: 3600}), points(Time, target, Answer{Ms: 2500}))
+	}
+	// Mehrfache Versuche überschreiben die vorherige Zeit, ohne festzulegen
+	g := New([]Seat{{ID: "me"}, {ID: "bot", Auto: true, Skill: 3}}, rand.New(rand.NewSource(7)), t0)
+	for g.round < 4*PerCategory {
+		next, _ := g.NextEvent()
+		g.Advance(next)
+	}
+	if g.show != timeShow(g.target) || g.target.Ms < MinTimeMs || g.target.Ms > MaxTimeMs {
+		t.Fatalf("time target wrong: %+v, show %v", g.target, g.show)
+	}
+	g.Advance(g.now.Add(ReadyTime + g.show))
+	if err := g.SetGuess(0, Answer{Ms: 1200}, false, g.now); err != nil {
+		t.Fatal(err)
+	}
+	if err := g.SetGuess(0, Answer{Ms: g.target.Ms}, false, g.now); err != nil {
+		t.Fatal(err)
+	}
+	if g.seats[0].locked {
+		t.Fatal("time guess locked without lock=true")
+	}
+	if err := g.SetGuess(0, Answer{Ms: g.target.Ms}, true, g.now); err != nil {
+		t.Fatal(err)
+	}
+	g.Advance(g.now.Add(20 * time.Second))
+	if p := g.seats[0].points[4*PerCategory]; p != 100 {
+		t.Fatalf("locked time gave %d points", p)
+	}
+}
+
+func TestBotsOnTime(t *testing.T) {
+	last := 0.0
+	for skill := 1; skill <= 5; skill++ {
+		sum, n := 0, 0
+		for seed := range 300 {
+			g := New([]Seat{{ID: "x", Auto: true, Skill: skill}}, rand.New(rand.NewSource(int64(seed))), t0)
+			for !g.Over() {
+				next, _ := g.NextEvent()
+				g.Advance(next)
+			}
+			for _, p := range g.seats[0].points[4*PerCategory:] {
+				sum, n = sum+p, n+1
+			}
+		}
+		avg := float64(sum) / float64(n)
+		t.Logf("skill %d: %.0f points per time", skill, avg)
+		if avg <= last {
+			t.Fatalf("time skill %d (%.1f) not better than %d (%.1f)", skill, avg, skill-1, last)
+		}
+		last = avg
 	}
 }

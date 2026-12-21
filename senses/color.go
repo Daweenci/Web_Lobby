@@ -5,7 +5,8 @@ import "math"
 // Answer ist, was gesucht und eingestellt wird. Bei Farben die drei Regler (HSV):
 // Farbton 0 bis 360, Sättigung (grau bis kräftig) und Helligkeit (schwarz bis zur
 // vollen Farbe) je 0 bis 100. Bei Tönen nur die Frequenz in Hz. Beim Rhythmus die
-// Zeiten der Klänge in ms ab dem ersten und welcher Klang.
+// Zeiten der Klänge in ms ab dem ersten und welcher Klang. Bei Formen Typ, Zentrum
+// (-1 bis 1) und Skalierung. Bei Zeit die Dauer in ms.
 type Answer struct {
 	H     float64 `json:"h"`
 	S     float64 `json:"s"`
@@ -13,16 +14,26 @@ type Answer struct {
 	Hz    float64 `json:"hz"`
 	Taps  []int   `json:"taps,omitempty"`
 	Sound string  `json:"sound,omitempty"`
+	Shape string  `json:"shape,omitempty"`
+	X     float64 `json:"x,omitempty"`
+	Y     float64 `json:"y,omitempty"`
+	Scale float64 `json:"scale,omitempty"`
+	Ms    int     `json:"ms,omitempty"`
 }
 
 func (c Answer) clamp(cat Category, target Answer) Answer {
-	if cat == Rhythm {
+	switch cat {
+	case Rhythm:
 		return Answer{Taps: cleanTaps(c.Taps, len(target.Taps))}
+	case Tones:
+		return Answer{Hz: math.Round(min(max(c.Hz, LowHz), HighHz))}
+	case Shape:
+		return clampShape(c, target)
+	case Time:
+		return Answer{Ms: min(max(c.Ms, 0), int(GuessTime.Milliseconds()))}
+	default:
+		return Answer{H: math.Mod(math.Mod(c.H, 360)+360, 360), S: min(max(c.S, 0), 100), V: min(max(c.V, 0), 100)}
 	}
-	if cat == Tones {
-		return Answer{Hz: min(max(c.Hz, LowHz), HighHz)}
-	}
-	return Answer{H: math.Mod(math.Mod(c.H, 360)+360, 360), S: min(max(c.S, 0), 100), V: min(max(c.V, 0), 100)}
 }
 
 // rgb: sRGB, je 0 bis 1
@@ -111,13 +122,18 @@ func ciede2000(l1, a1, b1, l2, a2, b2 float64) float64 {
 	return math.Sqrt(math.Pow(dL/sl, 2) + math.Pow(dC/sc, 2) + math.Pow(dH/sh, 2) + rt*(dC/sc)*(dH/sh))
 }
 
-// points: 100 für die genau getroffene Farbe, 0 ab einem Abstand von gut 28
+// points: 100 für die genau getroffene Antwort
 func points(cat Category, target, guess Answer) int {
-	if cat == Tones {
+	switch cat {
+	case Tones:
 		return tonePoints(target, guess)
-	}
-	if cat == Rhythm {
+	case Rhythm:
 		return rhythmPoints(target, guess)
+	case Shape:
+		return shapePoints(target, guess)
+	case Time:
+		return timePoints(target, guess)
+	default:
+		return max(0, int(math.Round(100-3.5*distance(target, guess))))
 	}
-	return max(0, int(math.Round(100-3.5*distance(target, guess))))
 }

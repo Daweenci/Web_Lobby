@@ -12,9 +12,11 @@ import type { Emote } from '@/game/emotes';
 import type { GamePlayer } from '@/game/types';
 import { ColorSlider } from './ColorSlider';
 import { categoryOf, css, inkOn, total, type Answer, type Category, type SensesView } from './types';
-import { audio, describeGap, hzAt, OCTAVES, octaveOf, pitchColor, useAudioBlocked, useTone } from './tone';
+import { audio, describeGap, hzAt, OCTAVES, octaveOf, pitchColor, useAudioBlocked, useTone, useWarmTone } from './tone';
 import { setVolume, toggleMute, useVolume } from '@/volume';
 import { RhythmReveal, RhythmShow, Tapper } from './Rhythm';
+import { SHAPE_NAMES, ShapeEditor, ShapeReveal, ShapeShow } from './Shape';
+import { TimeHolder, TimeReveal, TimeShow } from './Time';
 import { playSound, SOUND_NAMES } from './sounds';
 import '@/game/game.css';
 import './senses.css';
@@ -27,12 +29,19 @@ type Props = LobbyChatProps & {
 
 const SEND_EVERY = 150; // ms, solange jemand schiebt
 
-const NAMES: Record<Category, string> = { colors: 'Colors', tones: 'Tones', rhythm: 'Rhythm' };
+const NAMES: Record<Category, string> = {
+  colors: 'Colors',
+  tones: 'Tones',
+  rhythm: 'Rhythm',
+  shape: 'Shape',
+  time: 'Time',
+};
 
-// Wie eine Antwort aussieht: Farben als sie selbst, Töne in einer Farbe nach Tonhöhe
-// Rhythmus hat keine eigene Farbe, dort steht ein ruhiges Grau
-const RHYTHM_GRAY = { h: 0, s: 0, v: 72 };
-const shade = (cat: Category, a: Answer) => (cat === 'tones' ? pitchColor(a.hz) : cat === 'rhythm' ? RHYTHM_GRAY : a);
+// Wie eine Antwort aussieht: Farben als sie selbst, Töne in einer Farbe nach Tonhöhe.
+// Rhythmus, Formen und Zeit haben keine eigene Farbe, dort steht ein ruhiges Grau.
+const NEUTRAL_GRAY = { h: 0, s: 0, v: 72 };
+const hasSound = (cat: Category) => cat === 'tones' || cat === 'rhythm' || cat === 'time';
+const shade = (cat: Category, a: Answer) => (cat === 'tones' ? pitchColor(a.hz) : cat === 'colors' ? a : NEUTRAL_GRAY);
 const paint = (cat: Category, a: Answer) => css(shade(cat, a));
 const ink = (cat: Category, a: Answer) => inkOn(shade(cat, a));
 const hzText = (hz: number) => `${Math.round(hz)} Hz`;
@@ -53,7 +62,7 @@ export function SensesScreen({ sendGuess, sendEmote, leaveGame, ...chat }: Props
         <span className="senses-title">Sense Check</span>
         <span className="senses-chip">{NAMES[view.category]}</span>
         <Rounds view={view} />
-        {view.category !== 'colors' && <VolumeControl />}
+        {hasSound(view.category) && <VolumeControl />}
       </header>
 
       <main className="senses-stage">
@@ -61,16 +70,23 @@ export function SensesScreen({ sendGuess, sendEmote, leaveGame, ...chat }: Props
         {view.phase === 'show' && view.target && (
           view.category === 'tones' ? <Listen view={view} target={view.target} />
             : view.category === 'rhythm' ? <RhythmShow key={view.round} view={view} target={view.target} />
-              : <Show view={view} target={view.target} />
+              : view.category === 'shape' ? <ShapeShow view={view} target={view.target} />
+                : view.category === 'time' ? <TimeShow key={view.round} view={view} target={view.target} />
+                  : <Show view={view} target={view.target} />
         )}
         {view.phase === 'guess' && (view.you >= 0 && view.start
           ? (view.category === 'tones' ? <Tuner key={view.round} view={view} sendGuess={sendGuess} />
             : view.category === 'rhythm' ? <Tapper key={view.round} view={view} sendGuess={sendGuess} />
-              : <Mixer key={view.round} view={view} sendGuess={sendGuess} />)
+              : view.category === 'shape' ? <ShapeEditor key={view.round} view={view} sendGuess={sendGuess} />
+                : view.category === 'time' ? <TimeHolder key={view.round} view={view} sendGuess={sendGuess} />
+                  : <Mixer key={view.round} view={view} sendGuess={sendGuess} />)
           : <Waiting view={view} />)}
-        {view.phase === 'reveal' && view.target && (view.category === 'rhythm'
-          ? <RhythmReveal view={view} players={players} />
-          : <Reveal view={view} players={players} />)}
+        {view.phase === 'reveal' && view.target && (
+          view.category === 'rhythm' ? <RhythmReveal view={view} players={players} />
+            : view.category === 'shape' ? <ShapeReveal view={view} players={players} />
+              : view.category === 'time' ? <TimeReveal view={view} players={players} />
+                : <Reveal view={view} players={players} />
+        )}
         {view.phase === 'done' && <Final view={view} players={players} />}
       </main>
 
@@ -173,15 +189,23 @@ function Ready({ view }: { view: SensesView }) {
   return (
     <div className="senses-center">
       <p className="senses-kicker">Round {view.round + 1} of {view.rounds}</p>
-      <h1 className="senses-big">{{ colors: 'Memorize the color', tones: 'Memorize the tone', rhythm: 'Memorize the rhythm' }[cat]}</h1>
+      <h1 className="senses-big">{{
+        colors: 'Memorize the color',
+        tones: 'Memorize the tone',
+        rhythm: 'Memorize the rhythm',
+        shape: 'Memorize the shape',
+        time: 'Memorize the duration',
+      }[cat]}</h1>
       <p className="senses-sub">
         {{
           colors: `You will see it for ${view.showMs / 1000} seconds. Then mix it from memory.`,
           tones: `You will hear it for ${view.showMs / 1000} seconds. Then find it again with the slider.`,
           rhythm: `${view.beats} sounds in a rhythm. Then tap it back, every gap counts on its own.`,
+          shape: `Remember the position and size of the ${SHAPE_NAMES[view.shape ?? '']?.toLowerCase() ?? 'shape'}. Then drag and resize it back.`,
+          time: 'A soft tone will play. Then hold the button for the exact same length.',
         }[cat]}
       </p>
-      {cat !== 'colors' && <SoundCheck sound={cat === 'rhythm' ? view.sound : undefined} />}
+      {hasSound(cat) && <SoundCheck sound={cat === 'rhythm' ? view.sound : undefined} warm={cat === 'time'} />}
       <div key={left} className="senses-count">{left || ''}</div>
     </div>
   );
@@ -189,10 +213,11 @@ function Ready({ view }: { view: SensesView }) {
 
 // Hinweis auf den Ton, mit kurzem Probeton. Der Klick gibt den Ton im Browser frei,
 // falls er noch gesperrt ist.
-function SoundCheck({ sound }: { sound?: string }) {
+function SoundCheck({ sound, warm = false }: { sound?: string; warm?: boolean }) {
   const [testing, setTesting] = useState(false);
   const blocked = useAudioBlocked();
-  useTone(testing && !sound ? 440 : null);
+  useTone(testing && !sound && !warm ? 440 : null);
+  useWarmTone(testing && warm);
   const test = () => {
     audio();
     if (sound) playSound(sound);
@@ -287,7 +312,7 @@ function Mixer(props: GuessProps) {
   const { answer: color, change, lock, locked } = useAnswer(props);
   const { h, s, v } = color;
   return (
-    <div className="senses-mixer">
+    <div className="senses-mixer senses-mixer-tone">
       <div className="senses-preview" style={{ background: css(color) }}>
         {locked && <span className="senses-locked" style={{ color: inkOn(color) }}><Lock className="size-5" /> Locked in</span>}
       </div>
@@ -326,7 +351,7 @@ function Tuner(props: GuessProps) {
   useTone(on ? answer.hz : null);
   const octave = octaveOf(answer.hz);
   return (
-    <div className="senses-mixer">
+    <div className="senses-mixer senses-mixer-tone">
       <button
         type="button"
         className={cn('senses-preview senses-tuner-play', on && 'senses-tuner-on')}
@@ -345,7 +370,7 @@ function Tuner(props: GuessProps) {
       <div className="senses-controls">
         <TimeBar until={view.until} total={view.guessMs} urgent={5000} />
         <ColorSlider
-          label="Pitch" value={octave} max={OCTAVES} step={1 / 48} disabled={locked} thumb="#f4f4f5"
+          label="Pitch" value={octave} max={OCTAVES} step={1 / 300} disabled={locked} thumb="#f4f4f5"
           track="linear-gradient(to right, #34343c, #8a8a96 55%, #dcdce4)"
           onChange={(x) => { audio(); setDragging(true); change({ ...answer, hz: hzAt(x) }); }}
           onRelease={() => setDragging(false)}
@@ -362,7 +387,13 @@ function Tuner(props: GuessProps) {
 function Waiting({ view }: { view: SensesView }) {
   return (
     <div className="senses-center">
-      <h1 className="senses-big">{{ colors: 'Everyone is mixing', tones: 'Everyone is tuning', rhythm: 'Everyone is tapping' }[view.category]}</h1>
+      <h1 className="senses-big">{{
+        colors: 'Everyone is mixing',
+        tones: 'Everyone is tuning',
+        rhythm: 'Everyone is tapping',
+        shape: 'Everyone is placing the shape',
+        time: 'Everyone is holding the button',
+      }[view.category]}</h1>
       <div className="w-full max-w-[34rem]"><TimeBar until={view.until} total={view.guessMs} /></div>
     </div>
   );
@@ -462,7 +493,17 @@ function Final({ view, players }: { view: SensesView; players: GamePlayer[] }) {
               const cat = categoryOf(view, i);
               return (
                 <th key={i} className={cn(i > 0 && i % view.perCategory === 0 && 'senses-table-group')}>
-                  <i className="senses-swatch" style={{ background: paint(cat, t) }} title={cat === 'tones' ? hzText(t.hz) : cat === 'rhythm' ? SOUND_NAMES[t.sound ?? ''] : `Round ${i + 1}`} />
+                  <i
+                    className="senses-swatch"
+                    style={{ background: paint(cat, t) }}
+                    title={
+                      cat === 'tones' ? hzText(t.hz)
+                        : cat === 'rhythm' ? SOUND_NAMES[t.sound ?? '']
+                          : cat === 'shape' ? SHAPE_NAMES[t.shape ?? '']
+                            : cat === 'time' ? `${((t.ms ?? 0) / 1000).toFixed(2)} s`
+                              : `Round ${i + 1}`
+                    }
+                  />
                 </th>
               );
             })}

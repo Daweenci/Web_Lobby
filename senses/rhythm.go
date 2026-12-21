@@ -53,7 +53,7 @@ var songs = [][]int{
 	{2, 1, 1, 2, 2, 2, 2, 4, 2, 1, 1, 2, 2, 4},    // Hänschen klein
 }
 
-// beats: 6 Klänge in der ersten Runde, 8 in der zweiten, 10 in der dritten
+// beats: 6 Klänge in der ersten Runde, 8 in der zweiten
 func beats(round int) int { return 6 + 2*(round%PerCategory) }
 
 func (g *Game) randomRhythm(round int) Answer {
