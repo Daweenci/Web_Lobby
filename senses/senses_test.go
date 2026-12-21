@@ -3,6 +3,7 @@ package senses
 import (
 	"math"
 	"math/rand"
+	"slices"
 	"testing"
 	"time"
 )
@@ -250,5 +251,46 @@ func TestBotsOnRhythm(t *testing.T) {
 			}
 		}
 		t.Logf("skill %d: %.0f points per rhythm", skill, float64(sum)/float64(n))
+	}
+}
+
+// In einem Spiel kommt keine Aufgabe zweimal fast gleich
+func TestTargetsKeepTheirDistance(t *testing.T) {
+	for seed := range 500 {
+		g := New([]Seat{{ID: "x", Auto: true}}, rand.New(rand.NewSource(int64(seed))), t0)
+		for !g.Over() {
+			next, _ := g.NextEvent()
+			g.Advance(next)
+		}
+		for i, a := range g.history {
+			for j, b := range g.history[:i] {
+				if categoryOf(i) != categoryOf(j) {
+					continue
+				}
+				switch categoryOf(i) {
+				case Colors:
+					if hueGap(a.H, b.H) < MinHueGap {
+						t.Fatalf("seed %d: hues %.0f and %.0f", seed, a.H, b.H)
+					}
+				case Tones:
+					if math.Abs(math.Log2(a.Hz/b.Hz)) < MinToneGap {
+						t.Fatalf("seed %d: tones %.0f and %.0f Hz", seed, a.Hz, b.Hz)
+					}
+				}
+			}
+		}
+		for i, r := range g.rhythms {
+			for _, s := range g.rhythms[:i] {
+				if slices.Equal(r[:sameStart], s[:sameStart]) {
+					t.Fatalf("seed %d: rhythm %v twice", seed, r[:sameStart])
+				}
+			}
+		}
+		if len(g.rhythms) != PerCategory {
+			t.Fatalf("seed %d: %d rhythms", seed, len(g.rhythms))
+		}
+	}
+	if hueGap(350, 20) != 30 || hueGap(10, 190) != 180 {
+		t.Fatal("hue gap wraps wrong")
 	}
 }

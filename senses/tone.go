@@ -21,6 +21,15 @@ func tonePoints(target, guess Answer) int {
 }
 
 // randomTone: gleichverteilt nach Tonhöhe, mit etwas Abstand zu den Enden des Reglers
+// MinToneGap: so weit liegen die Töne eines Spiels mindestens auseinander (Oktaven),
+// eine halbe Oktave sind 6 Halbtöne
+const MinToneGap = 0.5
+
 func (g *Game) randomTone() Answer {
-	return Answer{Hz: LowHz * math.Pow(2, 0.25+3.5*g.rng.Float64())}
+	for {
+		hz := LowHz * math.Pow(2, 0.25+3.5*g.rng.Float64())
+		if !g.tooClose(Tones, func(a Answer) bool { return math.Abs(math.Log2(a.Hz/hz)) < MinToneGap }) {
+			return Answer{Hz: hz}
+		}
+	}
 }

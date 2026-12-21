@@ -87,6 +87,7 @@ type Game struct {
 	show    time.Duration // wie lange die Aufgabe zu sehen oder zu hören ist
 	target  Answer
 	history []Answer // gesuchte Farben der aufgelösten Runden
+	rhythms [][]int  // Notenlängen der bisherigen Rhythmen, damit keiner zweimal kommt
 	dirty   bool     // für alle sichtbar etwas geändert
 }
 
@@ -127,10 +128,35 @@ func (g *Game) begin(round int) {
 	g.dirty = true
 }
 
-// randomTarget: Der Farbton ist gleichverteilt. Sättigung und Helligkeit folgen je
-// einer Kurve, damit nicht ständig fast graue, fast schwarze oder grelle Farben kommen.
+// MinHueGap: so weit liegen die Farbtöne eines Spiels mindestens auseinander (Grad),
+// damit nicht zweimal Blau kommt. Blau und Blauviolett sind dann schon verschieden.
+const MinHueGap = 50
+
+// randomTarget: Der Farbton ist gleichverteilt, aber mit Abstand zu den bisherigen.
+// Sättigung und Helligkeit folgen je einer Kurve, damit nicht ständig fast graue, fast
+// schwarze oder grelle Farben kommen.
 func (g *Game) randomTarget() Answer {
-	return Answer{H: g.rng.Float64() * 360, S: 100 * g.draw(fullishCurve), V: 100 * g.draw(fullishCurve)}
+	h := g.rng.Float64() * 360
+	for g.tooClose(Colors, func(a Answer) bool { return hueGap(a.H, h) < MinHueGap }) {
+		h = g.rng.Float64() * 360
+	}
+	return Answer{H: h, S: 100 * g.draw(fullishCurve), V: 100 * g.draw(fullishCurve)}
+}
+
+// hueGap: Abstand zweier Farbtöne auf dem Farbkreis, 0 bis 180
+func hueGap(a, b float64) float64 {
+	d := math.Mod(math.Abs(a-b), 360)
+	return min(d, 360-d)
+}
+
+// tooClose: ob eine Aufgabe derselben Kategorie aus diesem Spiel zu nah dran ist
+func (g *Game) tooClose(cat Category, near func(Answer) bool) bool {
+	for i, a := range g.history {
+		if categoryOf(i) == cat && near(a) {
+			return true
+		}
+	}
+	return false
 }
 
 // Wahrscheinlichkeit über 0 bis 1, Stützpunkte dazwischen linear verbunden

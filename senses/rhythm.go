@@ -68,7 +68,7 @@ func (g *Game) randomRhythm(round int) Answer {
 			a, b, c := bars[g.rng.Intn(len(bars))], bars[g.rng.Intn(len(bars))], bars[g.rng.Intn(len(bars))]
 			lengths = slices.Concat(a, b, a, c)
 		}
-		if len(lengths) < n {
+		if len(lengths) < n || g.heard(lengths) {
 			continue
 		}
 		eighth := 30000 / float64(minBPM+g.rng.Intn(maxBPM-minBPM+1))
@@ -78,9 +78,21 @@ func (g *Game) randomRhythm(round int) Answer {
 			taps = append(taps, int(math.Round(float64(at)*eighth)))
 		}
 		if taps[n-1] <= MaxSpan {
+			g.rhythms = append(g.rhythms, lengths)
 			return Answer{Taps: taps, Sound: g.sound()}
 		}
 	}
+}
+
+// sameStart: so viele Abstände am Anfang dürfen nicht wie bei einem früheren
+// Rhythmus sein, sonst klingt es nach demselben (auch in anderem Tempo)
+const sameStart = 5
+
+// heard: ob ein Rhythmus in diesem Spiel schon so ähnlich dran war
+func (g *Game) heard(lengths []int) bool {
+	return slices.ContainsFunc(g.rhythms, func(r []int) bool {
+		return slices.Equal(r[:sameStart], lengths[:sameStart])
+	})
 }
 
 // sound: ein Klang, der in diesem Spiel noch nicht dran war
