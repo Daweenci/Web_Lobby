@@ -70,6 +70,7 @@ export function App() {
     kickPlayer,
     transferAdmin,
     selectGame,
+    setSensesConfig,
     sendPrivateMessage,
     openPrivateChat,
     readPrivateChat,
@@ -187,6 +188,7 @@ export function App() {
                 kickPlayer={(playerID) => kickPlayer(lobby.id, playerID)}
                 transferAdmin={(playerID) => transferAdmin(lobby.id, playerID)}
                 selectGame={(game) => selectGame(lobby.id, game)}
+                setSensesConfig={(config) => setSensesConfig(lobby.id, config)}
               />
             ) : (
               <MainMenu createLobby={createLobby} joinLobby={joinLobby} watchGame={watchGame} />

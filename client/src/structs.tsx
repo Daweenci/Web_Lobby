@@ -56,6 +56,13 @@ export type Friend = Player & { isOnline: boolean };
 // connected ist false, solange der Platz nach einem Verbindungsabbruch frei gehalten wird
 export type LobbyPlayer = Player & { connected: boolean };
 
+export type SensesCategory = 'colors' | 'tones' | 'rhythm' | 'shape' | 'time';
+
+export type SensesConfig = {
+  categories: SensesCategory[];
+  perCategory: number;
+};
+
 export type yourLobby = {
   id: string;
   name: string;
@@ -65,6 +72,7 @@ export type yourLobby = {
   bots: Bot[];
   gameStart: PlayersStarted[];
   game: string; // ausgewähltes Spiel, siehe games.ts
+  sensesConfig?: SensesConfig; // Einstellungen für Sense Check
   adminID: string;
   shareAdminKey: boolean;
   botKeyReady?: boolean;
@@ -138,6 +146,7 @@ export const MessageTypes = {
   RequestShareAPIKey: "share_api_key",
   RequestSetKeySaver: "set_key_saver",
   RequestSelectGame: "select_game",
+  RequestSetSensesConfig: "set_senses_config",
   RequestSetAvatar: "set_avatar",
   RequestSetTheme: "set_theme",
   RequestUpdateLobby: "update_lobby",

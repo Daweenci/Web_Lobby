@@ -6,6 +6,8 @@ import (
 	"log"
 	"sync"
 	"time"
+
+	"github.com/Daweenci/Web_Lobby/senses"
 )
 
 // Gespielt wird mit den Lobbys im Speicher, die Datenbank hält eine Kopie. Damit
@@ -26,6 +28,7 @@ type savedLobby struct {
 	ShareAdminKey bool
 	BotsLocked    bool
 	Game          string
+	SensesConfig  senses.Config
 	Memories      []RoundMemory
 }
 
@@ -158,6 +161,7 @@ func (lobby *Lobby) toSaved() savedLobby {
 		ShareAdminKey: lobby.ShareAdminKey,
 		BotsLocked:    lobby.BotsLocked,
 		Game:          lobby.Game,
+		SensesConfig:  lobby.SensesConfig.Normalize(),
 		Memories:      lobby.Memories,
 	}
 	for _, p := range lobby.Players {
@@ -244,6 +248,7 @@ func restoreLobby(s savedLobby, chat []LobbyChatMessage) {
 		ShareAdminKey: s.ShareAdminKey,
 		BotsLocked:    s.BotsLocked,
 		Game:          gameOrDefault(s.Game), // ältere Lobbys kennen noch keine Auswahl
+		SensesConfig:  s.SensesConfig.Normalize(),
 		ChatHistory:   chat,
 		Memories:      s.Memories,
 	}

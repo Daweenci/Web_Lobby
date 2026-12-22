@@ -28,10 +28,21 @@ func tonePoints(target, guess Answer) int {
 const MinToneGap = 0.5
 
 func (g *Game) randomTone() Answer {
-	for {
+	bestHz, bestGap := 0.0, -1.0
+	for range 80 {
 		hz := math.Round(LowHz * math.Pow(2, 0.25+3.5*g.rng.Float64()))
-		if !g.tooClose(Tones, func(a Answer) bool { return math.Abs(math.Log2(a.Hz/hz)) < MinToneGap }) {
+		gap := 10.0
+		for i, a := range g.history {
+			if g.categoryOf(i) == Tones && a.Hz > 0 {
+				gap = min(gap, math.Abs(math.Log2(a.Hz/hz)))
+			}
+		}
+		if gap >= MinToneGap {
 			return Answer{Hz: hz}
 		}
+		if gap > bestGap {
+			bestHz, bestGap = hz, gap
+		}
 	}
+	return Answer{Hz: bestHz}
 }

@@ -20,7 +20,7 @@ export const GAMES: GameInfo[] = [
   {
     id: 'sense-check',
     name: 'Sense Check',
-    description: 'Ten quick tests of your senses. Colors, tones, rhythm, shapes and time.',
+    description: 'Test your senses from memory: colors, tones, rhythm, shapes and time.',
     minPlayers: 2,
     maxPlayers: 8,
   },

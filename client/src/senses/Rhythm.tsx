@@ -128,7 +128,7 @@ export function Tapper({ view, sendGuess }: { view: SensesView; sendGuess: (answ
         </p>
         <div className="senses-tap-buttons">
           <Button size="lg" variant="ghost" className="senses-again" disabled={locked || taps.length === 0} onClick={again}>
-            <RotateCcw /> Again
+            <RotateCcw /> Clear
           </Button>
           <LockButton locked={locked} lock={() => sendGuess(answer(taps), true)} />
         </div>

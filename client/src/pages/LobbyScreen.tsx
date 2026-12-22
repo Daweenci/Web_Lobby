@@ -2,7 +2,7 @@ import { useState } from 'react';
 import {
   Bot, Check, Crown, DoorOpen, LoaderCircle, Lock, Play, Settings, SlidersHorizontal, X,
 } from 'lucide-react';
-import type { Bot as BotInfo, CustomBotConfig, LobbyPlayer, LobbySettings } from '@/structs';
+import type { Bot as BotInfo, CustomBotConfig, LobbyPlayer, LobbySettings, SensesConfig } from '@/structs';
 import { LEVELS } from '@/components/botLevels';
 import { resolveAvatar } from '@/avatars';
 import { Avatar } from '@/components/Avatar';
@@ -19,6 +19,7 @@ import { LobbyChat } from '@/components/LobbyChat';
 import { LobbyForm } from '@/components/LobbyForm';
 import { StartCountdown } from '@/components/StartCountdown';
 import { GamePicker } from '@/components/GamePicker';
+import { SensesSettingsModal } from '@/components/SensesSettings';
 import { Modal } from '@/components/ui/modal';
 import { gameInfo } from '@/games';
 
@@ -38,6 +39,7 @@ type LobbyScreenProps = {
   kickPlayer: (playerID: string) => void;
   transferAdmin: (playerID: string) => void;
   selectGame: (game: string) => void;
+  setSensesConfig: (config: SensesConfig) => void;
 };
 
 export function LobbyScreen({
@@ -56,6 +58,7 @@ export function LobbyScreen({
   kickPlayer,
   transferAdmin,
   selectGame,
+  setSensesConfig,
 }: LobbyScreenProps) {
   const { lobby, currentPlayer, botCreating, hasApiKey } = useStore(
     useShallow((state: Store) => ({
@@ -75,6 +78,7 @@ export function LobbyScreen({
   const canManageBots = !playing && (!lobby.botsLocked || isAdmin);
   const [showCustomBot, setShowCustomBot] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
+  const [showGameSettings, setShowGameSettings] = useState(false);
 
   const handleToggleGameStart = () => {
     if (gameStarting) {
@@ -134,7 +138,20 @@ export function LobbyScreen({
 
         {/* Mitspieler */}
         <aside className="flex max-h-[45%] shrink-0 flex-col gap-5 overflow-y-auto bg-sidebar p-3 lg:max-h-none lg:w-72">
-          <GamePicker selected={lobby.game} canChoose={isAdmin && !playing} onSelect={selectGame} />
+          <div>
+            <GamePicker selected={lobby.game} canChoose={isAdmin && !playing} onSelect={selectGame} />
+            {lobby.game === 'sense-check' && (
+              <Button
+                size="sm"
+                variant="soft"
+                className="mt-2 h-7 px-2.5 text-xs"
+                onClick={() => setShowGameSettings(true)}
+              >
+                <Settings className="size-3.5" />
+                Settings
+              </Button>
+            )}
+          </div>
           {needsBotKey && !playing && (
             <p className="-mt-3 rounded-md border border-primary/40 bg-primary/10 px-2.5 py-2 text-xs leading-snug text-highlight">
               {isAdmin
@@ -235,6 +252,14 @@ export function LobbyScreen({
       {lobby.startsIn && <StartCountdown startsIn={lobby.startsIn} onCancel={cancelGame} />}
       {showCustomBot && (
         <CustomBotModal onClose={() => setShowCustomBot(false)} onCreate={createCustomBot} />
+      )}
+      {showGameSettings && lobby.game === 'sense-check' && (
+        <SensesSettingsModal
+          config={lobby.sensesConfig}
+          canEdit={isAdmin && !playing}
+          onClose={() => setShowGameSettings(false)}
+          onSave={setSensesConfig}
+        />
       )}
       {showSettings && isAdmin && (
         <Modal title="Lobby settings" onClose={() => setShowSettings(false)}>

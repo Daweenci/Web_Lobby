@@ -53,12 +53,12 @@ var songs = [][]int{
 	{2, 1, 1, 2, 2, 2, 2, 4, 2, 1, 1, 2, 2, 4},    // Hänschen klein
 }
 
-// beats: 6 Klänge in der ersten Runde, 8 in der zweiten
-func beats(round int) int { return 6 + 2*(round%PerCategory) }
+// beats: 6 Klänge in der ersten Runde, 8 in der zweiten, danach 10
+func (g *Game) beats(round int) int { return min(10, 6+2*(round%g.perCategory)) }
 
 func (g *Game) randomRhythm(round int) Answer {
-	n := beats(round)
-	for {
+	n := g.beats(round)
+	for tries := 0; ; tries++ {
 		var lengths []int
 		if g.rng.Intn(5) < 2 {
 			lengths = songs[g.rng.Intn(len(songs))]
@@ -68,7 +68,7 @@ func (g *Game) randomRhythm(round int) Answer {
 			a, b, c := bars[g.rng.Intn(len(bars))], bars[g.rng.Intn(len(bars))], bars[g.rng.Intn(len(bars))]
 			lengths = slices.Concat(a, b, a, c)
 		}
-		if len(lengths) < n || g.heard(lengths) {
+		if len(lengths) < n || (tries < 200 && g.heard(lengths)) {
 			continue
 		}
 		eighth := 30000 / float64(minBPM+g.rng.Intn(maxBPM-minBPM+1))

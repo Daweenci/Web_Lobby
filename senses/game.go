@@ -1,6 +1,7 @@
-// Package senses enthält die Regeln von Sense Check: Zehn Aufgaben, je zwei aus einer
-// Kategorie, prüfen die Sinne. Farben, Töne, Rhythmus, Formen (Position und Größe im
-// 2D-Raum) und Zeitgefühl (einen weichen Ton ebenso lang gedrückt halten).
+// Package senses enthält die Regeln von Sense Check: Wählbare Kategorien in fester
+// Reihenfolge, je 1 bis 5 Runden pro Kategorie (Standard: alle fünf, je 2 Runden).
+// Farben, Töne, Rhythmus, Formen (Position und Größe im 2D-Raum) und Zeitgefühl
+// (einen weichen Ton ebenso lang gedrückt halten).
 //
 // Wie das Paket game kennt es weder Lobby noch Verbindungen. Die Zeit kommt von außen
 // (Advance), so lässt es sich ohne Warten testen.
@@ -10,6 +11,7 @@ import (
 	"errors"
 	"math"
 	"math/rand"
+	"slices"
 	"time"
 )
 
@@ -36,15 +38,53 @@ const (
 	Time   Category = "time"
 )
 
-// Die Kategorien der Reihe nach, je PerCategory Runden
+// Die Kategorien in fester Reihenfolge, je PerCategory Runden
 var Categories = []Category{Colors, Tones, Rhythm, Shape, Time}
 
 const (
-	PerCategory = 2
-	Rounds      = 5 * PerCategory
+	MinPerCategory = 1
+	MaxPerCategory = 5
+	PerCategory    = 2
+	Rounds         = 5 * PerCategory
 )
 
-func categoryOf(round int) Category { return Categories[min(round/PerCategory, len(Categories)-1)] }
+// Config legt fest, welche Kategorien gespielt werden (immer in der festen internen
+// Reihenfolge) und wie oft jede Kategorie drankommt (1 bis 5).
+type Config struct {
+	Categories  []Category `json:"categories"`
+	PerCategory int        `json:"perCategory"`
+}
+
+func DefaultConfig() Config {
+	return Config{Categories: slices.Clone(Categories), PerCategory: PerCategory}
+}
+
+// Normalize bringt beliebige Eingaben in die feste Reihenfolge, entfernt Unbekanntes
+// oder Doppeltes und klemmt PerCategory auf 1 bis 5. Leere Auswahl fällt auf Standard zurück.
+func (c Config) Normalize() Config {
+	per := c.PerCategory
+	if per == 0 {
+		per = PerCategory
+	}
+	per = min(max(per, MinPerCategory), MaxPerCategory)
+
+	var cats []Category
+	for _, known := range Categories {
+		if slices.Contains(c.Categories, known) {
+			cats = append(cats, known)
+		}
+	}
+	if len(cats) == 0 {
+		cats = slices.Clone(Categories)
+	}
+	return Config{Categories: cats, PerCategory: per}
+}
+
+func (g *Game) categoryOf(round int) Category {
+	return g.categories[min(round/g.perCategory, len(g.categories)-1)]
+}
+
+func (g *Game) rounds() int { return len(g.categories) * g.perCategory }
 
 type Phase string
 
@@ -78,22 +118,35 @@ type seat struct {
 }
 
 type Game struct {
-	seats   []seat
-	rng     *rand.Rand
-	now     time.Time
-	start   time.Time
-	round   int // 0 bis Rounds-1
-	phase   Phase
-	until   time.Time     // Ende des Abschnitts
-	show    time.Duration // wie lange die Aufgabe zu sehen oder zu hören ist
-	target  Answer
-	history []Answer // gesuchte Farben der aufgelösten Runden
-	rhythms [][]int  // Notenlängen der bisherigen Rhythmen, damit keiner zweimal kommt
-	dirty   bool     // für alle sichtbar etwas geändert
+	categories  []Category
+	perCategory int
+	seats       []seat
+	rng         *rand.Rand
+	now         time.Time
+	start       time.Time
+	round       int // 0 bis rounds()-1
+	phase       Phase
+	until       time.Time     // Ende des Abschnitts
+	show        time.Duration // wie lange die Aufgabe zu sehen oder zu hören ist
+	target      Answer
+	history     []Answer // gesuchte Antworten der aufgelösten Runden
+	rhythms     [][]int  // Notenlängen der bisherigen Rhythmen, damit keiner zweimal kommt
+	dirty       bool     // für alle sichtbar etwas geändert
 }
 
 func New(seats []Seat, rng *rand.Rand, now time.Time) *Game {
-	g := &Game{rng: rng, now: now, start: now}
+	return NewWithConfig(DefaultConfig(), seats, rng, now)
+}
+
+func NewWithConfig(cfg Config, seats []Seat, rng *rand.Rand, now time.Time) *Game {
+	cfg = cfg.Normalize()
+	g := &Game{
+		categories:  cfg.Categories,
+		perCategory: cfg.PerCategory,
+		rng:         rng,
+		now:         now,
+		start:       now,
+	}
 	for _, s := range seats {
 		g.seats = append(g.seats, seat{Seat: s})
 	}
@@ -104,7 +157,7 @@ func New(seats []Seat, rng *rand.Rand, now time.Time) *Game {
 func (g *Game) begin(round int) {
 	g.round = round
 	g.phase, g.until = Ready, g.now.Add(ReadyTime)
-	cat := categoryOf(round)
+	cat := g.categoryOf(round)
 	g.show = ShowTime
 	switch cat {
 	case Tones:
@@ -143,14 +196,27 @@ func (g *Game) begin(round int) {
 const MinHueGap = 50
 
 // randomTarget: Der Farbton ist gleichverteilt, aber mit Abstand zu den bisherigen.
-// Sättigung und Helligkeit folgen je einer Kurve, damit nicht ständig fast graue, fast
-// schwarze oder grelle Farben kommen.
+// Bei vielen Farbrunden (bis 5) nimmt er nach 80 Versuchen den Farbton mit dem größten
+// Mindestabstand zu den bisherigen, damit die Schleife nie hängen bleiben kann.
 func (g *Game) randomTarget() Answer {
-	h := g.rng.Float64() * 360
-	for g.tooClose(Colors, func(a Answer) bool { return hueGap(a.H, h) < MinHueGap }) {
-		h = g.rng.Float64() * 360
+	bestH, bestGap := 0.0, -1.0
+	for range 80 {
+		h := g.rng.Float64() * 360
+		gap := 180.0
+		for i, a := range g.history {
+			if g.categoryOf(i) == Colors {
+				gap = min(gap, hueGap(a.H, h))
+			}
+		}
+		if gap >= MinHueGap {
+			bestH = h
+			break
+		}
+		if gap > bestGap {
+			bestH, bestGap = h, gap
+		}
 	}
-	return Answer{H: h, S: 100 * g.draw(fullishCurve), V: 100 * g.draw(fullishCurve)}
+	return Answer{H: bestH, S: 100 * g.draw(fullishCurve), V: 100 * g.draw(fullishCurve)}
 }
 
 // hueGap: Abstand zweier Farbtöne auf dem Farbkreis, 0 bis 180
@@ -162,7 +228,7 @@ func hueGap(a, b float64) float64 {
 // tooClose: ob eine Aufgabe derselben Kategorie aus diesem Spiel zu nah dran ist
 func (g *Game) tooClose(cat Category, near func(Answer) bool) bool {
 	for i, a := range g.history {
-		if categoryOf(i) == cat && near(a) {
+		if g.categoryOf(i) == cat && near(a) {
 			return true
 		}
 	}
@@ -227,7 +293,7 @@ func (g *Game) SetGuess(seat int, c Answer, lock bool, now time.Time) error {
 	if s.locked {
 		return ErrLocked
 	}
-	s.guess = c.clamp(categoryOf(g.round), g.target)
+	s.guess = c.clamp(g.categoryOf(g.round), g.target)
 	if lock {
 		s.locked = true
 		g.dirty = true
@@ -246,31 +312,61 @@ func (g *Game) maybeAllLocked() {
 }
 
 // Wie genau und wie schnell die Bots sind, je Spielstärke:
-// 1 = schwach (~60), 2 = locker (~73), 3 = guter Mensch (~85), 4 = stark (~93), 5 = Cheater (~97)
+// 1 = schwach (~59), 2 = locker (~73), 3 = guter Mensch (~85), 4 = stark (~92), 5 = Cheater (~97)
 var botNoise = [5]struct {
-	hue, sat, light float64          // Streuung bei Farben
-	cents           float64          // Streuung bei Tönen
-	ms              float64          // Streuung je Klopfer beim Rhythmus
-	pos, scaleLog   float64          // Streuung bei Formen (Zentrum, Größe in log2)
-	timeLog         float64          // Streuung bei Zeitgefühl (in log2)
-	lock            [2]time.Duration // legt zwischen diesen Zeiten fest
+	colorDE       float64          // Streuung bei Farben (CIEDE2000-Abstand, unabhängig vom Farbton)
+	cents         float64          // Streuung bei Tönen
+	ms            float64          // Streuung je Klopfer beim Rhythmus
+	pos, scaleLog float64          // Streuung bei Formen (Zentrum, Größe in log2)
+	timeLog       float64          // Streuung bei Zeitgefühl (in log2)
+	lock          [2]time.Duration // legt zwischen diesen Zeiten fest
 }{
-	{20, 16, 12, 340, 178, 0.28, 0.42, 0.30, [2]time.Duration{12 * time.Second, 18 * time.Second}},
-	{12, 10, 7.5, 215, 110, 0.17, 0.25, 0.19, [2]time.Duration{10 * time.Second, 16 * time.Second}},
-	{6, 5, 4, 120, 58, 0.09, 0.13, 0.11, [2]time.Duration{7 * time.Second, 14 * time.Second}},
-	{3, 3, 2, 60, 28, 0.045, 0.06, 0.055, [2]time.Duration{5 * time.Second, 10 * time.Second}},
-	{1.4, 1.3, 1.0, 28, 12, 0.020, 0.028, 0.024, [2]time.Duration{2 * time.Second, 5 * time.Second}},
+	{14.6, 310, 160, 0.33, 0.48, 0.33, [2]time.Duration{12 * time.Second, 18 * time.Second}},
+	{9.6, 205, 102, 0.21, 0.30, 0.215, [2]time.Duration{10 * time.Second, 16 * time.Second}},
+	{5.4, 112, 58, 0.115, 0.16, 0.120, [2]time.Duration{7 * time.Second, 14 * time.Second}},
+	{2.85, 62, 30, 0.060, 0.085, 0.064, [2]time.Duration{5 * time.Second, 10 * time.Second}},
+	{1.07, 23, 12, 0.022, 0.030, 0.024, [2]time.Duration{2 * time.Second, 5 * time.Second}},
 }
 
-// botSpread: radial gestreuter Fehler mit Vorzeichen für 1D-Aufgaben (Töne, Zeit).
-// Verhindert, dass eine 1D-Glockenkurve ständig Punktlandungen nahe 0 (100/100) würfelt,
-// während der typische Abstand weiter exakt der Spielstärke entspricht.
+// botSpread: 3D-radial gestreuter Fehler mit Vorzeichen (Chi-3-Betrag).
+// Verhindert, dass 1D-Aufgaben oder Farben auf Skill 4 ständig 97–99 würfeln oder
+// tief abrutschen — der Fehler streut ähnlich natürlich wie bei Formen und Rhythmus.
 func (g *Game) botSpread(sigma float64) float64 {
-	r := math.Hypot(g.rng.NormFloat64(), g.rng.NormFloat64()) / 1.57
+	a, b, c := g.rng.NormFloat64(), g.rng.NormFloat64(), g.rng.NormFloat64()
+	r := math.Sqrt(a*a+b*b+c*c) / 2.0
 	if g.rng.Intn(2) == 0 {
 		return -r * sigma
 	}
 	return r * sigma
+}
+
+// botColor wählt eine zufällige Richtung im HSV-Raum und skaliert den Schritt so,
+// dass der wahrgenommene Farbabstand (CIEDE2000) zum Ziel etwa wantDE beträgt.
+// Dadurch trifft ein Bot auf Grün nicht systematisch viel besser als auf Rot.
+func (g *Game) botColor(target Answer, wantDE float64) Answer {
+	dh, ds, dv := g.rng.NormFloat64()*1.8, g.rng.NormFloat64(), g.rng.NormFloat64()*0.8
+	if dh == 0 && ds == 0 && dv == 0 {
+		dh = 1
+	}
+	at := func(t float64) Answer {
+		return Answer{H: target.H + t*dh, S: target.S + t*ds, V: target.V + t*dv}.clamp(Colors, target)
+	}
+	lo, hi := 0.0, 1.0
+	for range 8 {
+		if distance(target, at(hi)) >= wantDE {
+			break
+		}
+		hi *= 2
+	}
+	for range 10 {
+		mid := (lo + hi) / 2
+		if distance(target, at(mid)) < wantDE {
+			lo = mid
+		} else {
+			hi = mid
+		}
+	}
+	return at((lo + hi) / 2)
 }
 
 func (g *Game) planBot(i int) {
@@ -279,13 +375,10 @@ func (g *Game) planBot(i int) {
 	if s.Skill == 0 {
 		n = botNoise[2]
 	}
-	cat := categoryOf(g.round)
-	s.guess = Answer{
-		H: g.target.H + g.rng.NormFloat64()*n.hue,
-		S: g.target.S + g.rng.NormFloat64()*n.sat,
-		V: g.target.V + g.rng.NormFloat64()*n.light,
-	}.clamp(cat, g.target)
+	cat := g.categoryOf(g.round)
 	switch cat {
+	case Colors:
+		s.guess = g.botColor(g.target, math.Abs(g.botSpread(n.colorDE)))
 	case Tones:
 		s.guess = Answer{Hz: g.target.Hz * math.Pow(2, g.botSpread(n.cents)/1200)}.clamp(cat, g.target)
 	case Rhythm:
@@ -314,7 +407,7 @@ func (g *Game) reveal() {
 	for i := range g.seats {
 		s := &g.seats[i]
 		s.locked = true
-		s.points = append(s.points, points(categoryOf(g.round), g.target, s.guess))
+		s.points = append(s.points, points(g.categoryOf(g.round), g.target, s.guess))
 		s.guesses = append(s.guesses, s.guess)
 	}
 	g.history = append(g.history, g.target)
@@ -377,7 +470,7 @@ func (g *Game) step() {
 	case Guess:
 		g.reveal()
 	case Reveal:
-		if g.round+1 < Rounds {
+		if g.round+1 < g.rounds() {
 			g.begin(g.round + 1)
 		} else {
 			g.phase = Done

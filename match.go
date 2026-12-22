@@ -148,7 +148,7 @@ func (lobby *Lobby) startMatch() {
 		for _, s := range seats {
 			list = append(list, senses.Seat{ID: s.ID, Auto: s.Auto, Skill: s.Style.Skill})
 		}
-		m.senses = senses.New(list, rng, time.Now())
+		m.senses = senses.NewWithConfig(lobby.SensesConfig, list, rng, time.Now())
 		m.rules = m.senses
 	case blankedGame:
 		var list []blanked.Seat

@@ -228,9 +228,9 @@ func TestRhythm(t *testing.T) {
 	g := New([]Seat{{ID: "me"}, {ID: "bot", Auto: true, Skill: 3}}, rand.New(rand.NewSource(5)), t0)
 	sounds := map[string]bool{}
 	for !g.Over() {
-		if g.phase == Ready && categoryOf(g.round) == Rhythm {
+		if g.phase == Ready && g.categoryOf(g.round) == Rhythm {
 			taps := g.target.Taps
-			if len(taps) != beats(g.round) || g.show != rhythmShow(g.target) || g.target.Sound == "" {
+			if len(taps) != g.beats(g.round) || g.show != rhythmShow(g.target) || g.target.Sound == "" {
 				t.Fatalf("round %d: %v, show %v", g.round, g.target, g.show)
 			}
 			for i := 1; i < len(taps); i++ {
@@ -278,10 +278,10 @@ func TestTargetsKeepTheirDistance(t *testing.T) {
 		}
 		for i, a := range g.history {
 			for j, b := range g.history[:i] {
-				if categoryOf(i) != categoryOf(j) {
+				if g.categoryOf(i) != g.categoryOf(j) {
 					continue
 				}
-				switch categoryOf(i) {
+				switch g.categoryOf(i) {
 				case Colors:
 					if hueGap(a.H, b.H) < MinHueGap {
 						t.Fatalf("seed %d: hues %.0f and %.0f", seed, a.H, b.H)
@@ -442,5 +442,90 @@ func TestBotsOnTime(t *testing.T) {
 			t.Fatalf("time skill %d (%.1f) not better than %d (%.1f)", skill, avg, skill-1, last)
 		}
 		last = avg
+	}
+}
+
+// TestBotsPerCategory prüft Durchschnitt, Streuung und hohe Treffer je Kategorie und Skill
+func TestBotsPerCategory(t *testing.T) {
+	const seeds = 500
+	for ci, cat := range Categories {
+		last := 0.0
+		for skill := 1; skill <= 5; skill++ {
+			vals := make([]int, 0, seeds*PerCategory)
+			sum, hi := 0, 0
+			for seed := range seeds {
+				g := New([]Seat{{ID: "x", Auto: true, Skill: skill}}, rand.New(rand.NewSource(int64(seed))), t0)
+				for !g.Over() {
+					next, _ := g.NextEvent()
+					g.Advance(next)
+				}
+				for _, p := range g.seats[0].points[ci*PerCategory : (ci+1)*PerCategory] {
+					vals = append(vals, p)
+					sum += p
+					if p >= 96 {
+						hi++
+					}
+				}
+			}
+			slices.Sort(vals)
+			n := len(vals)
+			avg := float64(sum) / float64(n)
+			t.Logf("%-6s skill %d: avg=%5.1f  p10=%2d  med=%2d  p90=%2d  >=96:%4.1f%%",
+				cat, skill, avg, vals[n/10], vals[n/2], vals[n*9/10], 100*float64(hi)/float64(n))
+			if avg <= last {
+				t.Fatalf("%s skill %d (%.1f) not better than %d (%.1f)", cat, skill, avg, skill-1, last)
+			}
+			last = avg
+		}
+	}
+}
+
+func TestCustomConfig(t *testing.T) {
+	// Reihenfolge bleibt immer intern festgelegt, Duplikate/Unbekanntes werden gefiltert
+	cfg := (Config{Categories: []Category{Time, "nope", Colors, Time, Shape}, PerCategory: 3}).Normalize()
+	wantCats := []Category{Colors, Shape, Time}
+	if !slices.Equal(cfg.Categories, wantCats) || cfg.PerCategory != 3 {
+		t.Fatalf("normalized config wrong: %+v", cfg)
+	}
+	// Leere oder zu hohe/niedrige Werte werden sicher geklemmt
+	if def := (Config{}).Normalize(); !slices.Equal(def.Categories, Categories) || def.PerCategory != PerCategory {
+		t.Fatalf("zero config wrong: %+v", def)
+	}
+	if hi := (Config{Categories: []Category{Rhythm}, PerCategory: 99}).Normalize(); hi.PerCategory != MaxPerCategory {
+		t.Fatalf("clamped high perCategory: %+v", hi)
+	}
+	if lo := (Config{Categories: []Category{Rhythm}, PerCategory: -2}).Normalize(); lo.PerCategory != MinPerCategory {
+		t.Fatalf("clamped low perCategory: %+v", lo)
+	}
+
+	// Vollständiger Lauf mit ausgewählten Kategorien und 1 bis 5 Runden je Kategorie
+	for per := MinPerCategory; per <= MaxPerCategory; per++ {
+		for seed := range 40 {
+			g := NewWithConfig(Config{Categories: Categories, PerCategory: per}, []Seat{{ID: "a", Auto: true, Skill: 3}}, rand.New(rand.NewSource(int64(seed))), t0)
+			if v := g.View(0); v.PerCategory != per || v.Rounds != len(Categories)*per {
+				t.Fatalf("per %d view mismatch: %+v", per, v)
+			}
+			for !g.Over() {
+				next, _ := g.NextEvent()
+				g.Advance(next)
+			}
+			if len(g.history) != len(Categories)*per || len(g.seats[0].points) != len(Categories)*per {
+				t.Fatalf("per %d seed %d finished with %d rounds", per, seed, len(g.history))
+			}
+		}
+	}
+
+	// Einzelne Kategorie mit 3 Runden
+	g := NewWithConfig(Config{Categories: []Category{Time, Shape}, PerCategory: 3}, []Seat{{ID: "a", Auto: true}}, rand.New(rand.NewSource(1)), t0)
+	v := g.View(0)
+	if !slices.Equal(v.Categories, []Category{Shape, Time}) || v.Rounds != 6 || v.Category != Shape {
+		t.Fatalf("subset view wrong: %+v", v)
+	}
+	for !g.Over() {
+		next, _ := g.NextEvent()
+		g.Advance(next)
+	}
+	if len(g.history) != 6 || g.history[0].Shape == "" || g.history[3].Ms == 0 {
+		t.Fatalf("subset history wrong: %+v", g.history)
 	}
 }

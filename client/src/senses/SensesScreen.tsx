@@ -148,7 +148,7 @@ function useLeft(until: number) {
 
 function Rounds({ view }: { view: SensesView }) {
   return (
-    <ol className="senses-rounds" aria-label={`Round ${Math.min(view.round + 1, view.rounds)} of ${view.rounds}`}>
+    <ol className={cn('senses-rounds', view.rounds > 12 && 'senses-rounds-many')} aria-label={`Round ${Math.min(view.round + 1, view.rounds)} of ${view.rounds}`}>
       {Array.from({ length: view.rounds }, (_, i) => {
         const done = view.targets[i];
         return (
@@ -485,6 +485,7 @@ function Final({ view, players }: { view: SensesView; players: GamePlayer[] }) {
     <div className="senses-final">
       <Trophy className="mx-auto size-12 text-[#f3c65a]" />
       <h1 className="senses-big text-center">{view.winner === view.you ? 'You won!' : `${players[view.winner]?.name} won`}</h1>
+      <div className="senses-table-wrap">
       <table className="senses-table">
         <thead>
           <tr>
@@ -525,6 +526,7 @@ function Final({ view, players }: { view: SensesView; players: GamePlayer[] }) {
           ))}
         </tbody>
       </table>
+      </div>
       <Button className="senses-back mt-6 w-full" onClick={reset}>Back to the lobby</Button>
     </div>
   );

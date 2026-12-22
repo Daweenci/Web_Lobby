@@ -41,12 +41,20 @@ func clampShape(a, target Answer) Answer {
 	}
 }
 
-// randomShape: Runde 1 frei zufällig im ganzen Feld. Runde 2 bewusst deutlich weiter
+// randomShape: Runde 1 frei zufällig im ganzen Feld. Ab Runde 2 bewusst deutlich weiter
 // weg von der Mitte und spürbar größer oder kleiner als die Originalgröße (1.0).
 func (g *Game) randomShape(round int) Answer {
 	shape := g.unusedShape()
-	hard := round%PerCategory > 0
-	for {
+	hard := round%g.perCategory > 0
+	var prevScale float64
+	for i := len(g.history) - 1; i >= 0; i-- {
+		if g.categoryOf(i) == Shape && g.history[i].Scale > 0 {
+			prevScale = g.history[i].Scale
+			break
+		}
+	}
+	best, bestGap := Answer{}, -1.0
+	for range 120 {
 		var scale float64
 		if hard {
 			// Deutlich kleiner (0.40–0.72) oder deutlich größer (1.42–2.35)
@@ -55,10 +63,7 @@ func (g *Game) randomShape(round int) Answer {
 			} else {
 				scale = 1.42 * math.Pow(2.35/1.42, g.rng.Float64())
 			}
-			// Wenn möglich merklich andere Größe als Runde 1
-			if g.tooClose(Shape, func(a Answer) bool {
-				return a.Scale > 0 && math.Abs(math.Log2(a.Scale/scale)) < 0.35
-			}) {
+			if prevScale > 0 && math.Abs(math.Log2(prevScale/scale)) < 0.35 {
 				continue
 			}
 		} else {
@@ -72,11 +77,24 @@ func (g *Game) randomShape(round int) Answer {
 		if hard && math.Hypot(x, y) < max(0.45, 0.58*lim) {
 			continue
 		}
-		if g.tooClose(Shape, func(a Answer) bool { return math.Hypot(a.X-x, a.Y-y) < MinShapePosGap }) {
-			continue
+		gap := 10.0
+		for i, a := range g.history {
+			if g.categoryOf(i) == Shape {
+				gap = min(gap, math.Hypot(a.X-x, a.Y-y))
+			}
 		}
-		return Answer{Shape: shape, X: x, Y: y, Scale: scale}
+		cand := Answer{Shape: shape, X: x, Y: y, Scale: scale}
+		if gap >= MinShapePosGap {
+			return cand
+		}
+		if gap > bestGap {
+			best, bestGap = cand, gap
+		}
 	}
+	if best.Shape == "" {
+		return Answer{Shape: shape, X: 0.55, Y: 0.55, Scale: 0.55}
+	}
+	return best
 }
 
 func (g *Game) unusedShape() string {

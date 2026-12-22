@@ -38,16 +38,17 @@ type SeatView struct {
 }
 
 func (g *Game) View(you int) View {
+	cat := g.categoryOf(g.round)
 	v := View{
 		Kind: "senses", Now: g.now.UnixMilli(), StartAt: g.start.UnixMilli(),
-		Category: categoryOf(g.round), Categories: Categories, PerCategory: PerCategory,
-		Round: g.round, Rounds: Rounds, Phase: g.phase, Until: g.until.UnixMilli(),
+		Category: cat, Categories: append([]Category(nil), g.categories...), PerCategory: g.perCategory,
+		Round: g.round, Rounds: g.rounds(), Phase: g.phase, Until: g.until.UnixMilli(),
 		GuessMs: GuessTime.Milliseconds(), ShowMs: g.show.Milliseconds(), You: you, Winner: g.Winner(),
 	}
-	if categoryOf(g.round) == Rhythm && g.phase != Done {
+	if cat == Rhythm && g.phase != Done {
 		v.Sound, v.Beats = g.target.Sound, len(g.target.Taps)
 	}
-	if categoryOf(g.round) == Shape && g.phase != Done {
+	if cat == Shape && g.phase != Done {
 		v.Shape = g.target.Shape
 	}
 	if g.phase == Show || g.phase == Reveal {

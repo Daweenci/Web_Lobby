@@ -19,16 +19,25 @@ const (
 )
 
 func (g *Game) randomTime() Answer {
-	for {
+	bestMs, bestGap := MinTimeMs, -1.0
+	for range 80 {
 		// Gleichverteilt im Log-Raum, auf 10 ms gerundet
 		raw := float64(MinTimeMs) * math.Pow(float64(MaxTimeMs)/float64(MinTimeMs), g.rng.Float64())
 		ms := int(math.Round(raw/10)) * 10
-		if !g.tooClose(Time, func(a Answer) bool {
-			return a.Ms > 0 && math.Abs(math.Log2(float64(a.Ms)/float64(ms))) < MinTimeGap
-		}) {
+		gap := 10.0
+		for i, a := range g.history {
+			if g.categoryOf(i) == Time && a.Ms > 0 {
+				gap = min(gap, math.Abs(math.Log2(float64(a.Ms)/float64(ms))))
+			}
+		}
+		if gap >= MinTimeGap {
 			return Answer{Ms: ms}
 		}
+		if gap > bestGap {
+			bestMs, bestGap = ms, gap
+		}
 	}
+	return Answer{Ms: bestMs}
 }
 
 // timeShow: so lange dauert die Anzeige (Stille davor, Ton, Stille danach)

@@ -92,3 +92,56 @@ func selectGameHandler(player *Player, msg SelectGameRequest) {
 	broadcastLobbyUpdate(lobby)
 	saveLobby(lobby)
 }
+
+type SetSensesConfigRequest struct {
+	Type    MessageType   `json:"type"`
+	LobbyID string        `json:"lobbyID"`
+	Config  senses.Config `json:"config"`
+}
+
+// setSensesConfigHandler ändert die Sense-Check-Einstellungen der Lobby (Kategorien
+// in fester interner Reihenfolge und 1 bis 5 Runden je Kategorie).
+func setSensesConfigHandler(player *Player, msg SetSensesConfigRequest) {
+	lobby, ok := getLobby(msg.LobbyID)
+	if !ok {
+		return
+	}
+
+	var validCats []senses.Category
+	for _, known := range senses.Categories {
+		if slices.Contains(msg.Config.Categories, known) {
+			validCats = append(validCats, known)
+		}
+	}
+
+	lobby.Lock.Lock()
+	failure := ""
+	switch {
+	case lobby.AdminID != player.ID:
+		failure = notAdminMessage
+	case lobby.match != nil:
+		failure = "Wait until the current game is over"
+	case len(validCats) == 0:
+		failure = "Pick at least one category"
+	case msg.Config.PerCategory < senses.MinPerCategory || msg.Config.PerCategory > senses.MaxPerCategory:
+		failure = "Rounds per category must be between 1 and 5"
+	}
+	if failure != "" {
+		lobby.Lock.Unlock()
+		sendErrorToPlayer(player, failure)
+		return
+	}
+	next := senses.Config{Categories: validCats, PerCategory: msg.Config.PerCategory}
+	prev := lobby.SensesConfig.Normalize()
+	if prev.PerCategory == next.PerCategory && slices.Equal(prev.Categories, next.Categories) {
+		lobby.Lock.Unlock()
+		return
+	}
+	lobby.SensesConfig = next
+	lobby.GameStart = nil
+	lobby.updateCountdown()
+	lobby.Lock.Unlock()
+
+	broadcastLobbyUpdate(lobby)
+	saveLobby(lobby)
+}

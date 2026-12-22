@@ -7,6 +7,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Daweenci/Web_Lobby/senses"
 	"github.com/google/uuid"
 )
 
@@ -133,6 +134,7 @@ func createLobbyHandler(player *Player, msg CreateLobbyRequest) {
 		Players:      []*Player{player},
 		AdminID:      player.ID,
 		Game:         games[0].ID,
+		SensesConfig: senses.DefaultConfig(),
 		BotsLocked:   true,
 	}
 	newLobbyResponse := newLobby.toDTO()
