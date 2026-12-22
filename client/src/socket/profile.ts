@@ -1,4 +1,5 @@
 import { toast } from 'sonner';
+import { t, tServer } from '@/i18n';
 import { useStore } from '@/store';
 import { MessageTypes } from '@/structs';
 import { applyTheme, type Theme } from '@/theme';
@@ -17,8 +18,8 @@ export const profileHandlers: Handlers = {
 
   [MessageTypes.ResponseAPIKeyStatus]: (data) => {
     useStore.getState().setHasApiKey(data.hasApiKey);
-    if (data.error) useStore.getState().setFormError('apiKey', data.error);
-    else toast(data.hasApiKey ? 'API key saved' : 'API key removed');
+    if (data.code || data.error) useStore.getState().setFormError('apiKey', tServer(data.code, data.params, data.error));
+    else toast(data.hasApiKey ? t('toast.apiKeySaved') : t('toast.apiKeyRemoved'));
   },
 
   [MessageTypes.ResponseKeySaver]: (data) => {

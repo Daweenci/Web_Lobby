@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Lock } from 'lucide-react';
+import { t as translate, useT, type TranslationKey } from '@/i18n';
 import { cn } from '@/lib/utils';
 import type { GamePlayer } from '@/game/types';
 import { ColorSlider } from './ColorSlider';
@@ -14,14 +15,17 @@ export const BASE_SHAPE_RADIUS = 0.14; // wie BaseShapeRadius in senses/shape.go
 export const MIN_SHAPE_SCALE = 0.35;
 export const MAX_SHAPE_SCALE = 2.6;
 
-export const SHAPE_NAMES: Record<string, string> = {
-  circle: 'Circle',
-  square: 'Square',
-  triangle: 'Triangle',
-  diamond: 'Diamond',
-  hexagon: 'Hexagon',
-  star: 'Star',
+const SHAPE_KEYS: Record<string, TranslationKey> = {
+  circle: 'senses.shape.circle',
+  square: 'senses.shape.square',
+  triangle: 'senses.shape.triangle',
+  diamond: 'senses.shape.diamond',
+  hexagon: 'senses.shape.hexagon',
+  star: 'senses.shape.star',
 };
+
+export const shapeName = (shape: string | undefined, tr: (key: TranslationKey) => string = translate) =>
+  tr((shape && SHAPE_KEYS[shape]) || 'senses.shape.default');
 
 const toSvg = (v: number) => 50 + v * 50;
 const limitFor = (scale: number) => Math.max(0, 1 - BASE_SHAPE_RADIUS * scale);
@@ -89,9 +93,11 @@ export function ShapeBadge({ shape, className }: { shape?: string; className?: s
 }
 
 export function ShapeShow({ view, target }: { view: SensesView; target: Answer }) {
+  const t = useT();
+  const label = shapeName(target.shape, t);
   return (
     <div className="senses-shape-stage">
-      <div className="senses-shape-board" role="img" aria-label={`A ${SHAPE_NAMES[target.shape ?? ''] ?? 'shape'} to memorize`}>
+      <div className="senses-shape-board" role="img" aria-label={t('senses.shapeAria', { shape: label })}>
         <svg viewBox="0 0 100 100">
           <Axes />
           <ShapeGlyph shape={target.shape} x={target.x ?? 0} y={target.y ?? 0} scale={target.scale ?? 1} className="senses-shape-target-fill senses-shape-appear" />
@@ -99,7 +105,7 @@ export function ShapeShow({ view, target }: { view: SensesView; target: Answer }
       </div>
       <div className="senses-shape-foot">
         <TimeBar until={view.until} total={view.showMs} />
-        <p className="senses-tuner-hint text-center">Remember the position and size of the {SHAPE_NAMES[target.shape ?? '']?.toLowerCase() ?? 'shape'}.</p>
+        <p className="senses-tuner-hint text-center">{t('senses.shapeShowHint', { shape: label })}</p>
       </div>
     </div>
   );
@@ -112,6 +118,7 @@ export function ShapeEditor({
   view: SensesView;
   sendGuess: (answer: Answer, lock: boolean) => void;
 }) {
+  const t = useT();
   const locked = view.seats[view.you]?.locked ?? false;
   const init = view.guess ?? view.start!;
   const shape = view.shape ?? init.shape;
@@ -218,7 +225,7 @@ export function ShapeEditor({
         tabIndex={locked ? -1 : 0}
         onWheel={onWheel}
         onKeyDown={onKeyDown}
-        aria-label={`Place and resize the ${SHAPE_NAMES[shape ?? ''] ?? 'shape'}`}
+        aria-label={t('senses.shapeEditAria', { shape: shapeName(shape, t) })}
       >
         <svg
           ref={svgRef}
@@ -234,7 +241,7 @@ export function ShapeEditor({
         </svg>
         {locked && (
           <div className="senses-shape-overlay-lock">
-            <span className="senses-locked"><Lock className="size-5" /> Locked in</span>
+            <span className="senses-locked"><Lock className="size-5" /> {t('senses.lockedIn')}</span>
           </div>
         )}
       </div>
@@ -244,7 +251,7 @@ export function ShapeEditor({
         <div className="senses-shape-bar">
           <div className="min-w-0 flex-1">
             <ColorSlider
-              label={`Size · ${Math.round(scale * 100)}%`}
+              label={t('senses.shapeSize', { pct: Math.round(scale * 100) })}
               value={scale - MIN_SHAPE_SCALE}
               max={MAX_SHAPE_SCALE - MIN_SHAPE_SCALE}
               step={0.01}
@@ -300,6 +307,7 @@ function ShapeCompareCanvas({ target, guess, points, small = false }: { target: 
 }
 
 export function ShapeReveal({ view, players }: { view: SensesView; players: GamePlayer[] }) {
+  const t = useT();
   const round = view.round;
   const target = view.target!;
   const rows = view.seats
@@ -312,16 +320,16 @@ export function ShapeReveal({ view, players }: { view: SensesView; players: Game
     <div className={cn('senses-reveal', others.length === 0 && 'senses-reveal-solo')}>
       <div className="senses-compare senses-shape-reveal">
         <div className="senses-shape-reveal-head">
-          <span className="senses-chip">{SHAPE_NAMES[target.shape ?? ''] ?? 'Shape'}</span>
-          <span className="senses-shape-legend"><i className="senses-legend-orig" /> Original</span>
-          <span className="senses-shape-legend"><i className={cn('senses-legend-mine', mine && `senses-legend-${scoreTone(mine.points)}`)} /> Yours</span>
+          <span className="senses-chip">{shapeName(target.shape, t)}</span>
+          <span className="senses-shape-legend"><i className="senses-legend-orig" /> {t('senses.original')}</span>
+          <span className="senses-shape-legend"><i className={cn('senses-legend-mine', mine && `senses-legend-${scoreTone(mine.points)}`)} /> {t('senses.yours')}</span>
         </div>
         <ShapeCompareCanvas target={target} guess={mine?.guess} points={mine?.points ?? 0} />
         {mine && (
           <div className="senses-points senses-rhythm-points">
             <b>{mine.points}</b>
-            <span>points · #{rows.indexOf(mine) + 1} of {rows.length}</span>
-            {mine.guess && <span>Position {posSubScore(target, mine.guess)} · Size {scaleSubScore(target, mine.guess)}</span>}
+            <span>{t('senses.pointsRank', { rank: rows.indexOf(mine) + 1, total: rows.length })}</span>
+            {mine.guess && <span>{t('senses.shapeSplit', { pos: posSubScore(target, mine.guess), size: scaleSubScore(target, mine.guess) })}</span>}
           </div>
         )}
       </div>

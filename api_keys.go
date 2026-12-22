@@ -8,7 +8,6 @@ import (
 	"database/sql"
 	"errors"
 	"log"
-	"net/http"
 	"strings"
 )
 
@@ -144,7 +143,7 @@ func getKeySaver(playerID string) bool {
 func setKeySaverHandler(player *Player, msg SetKeySaverRequest) {
 	if err := saveKeySaver(player.ID, msg.Enabled); err != nil {
 		log.Printf("setKeySaverHandler: %v", err)
-		sendErrorToPlayer(player, "Could not save setting")
+		sendCodeError(player, CodeSaveSettingFailed, "Could not save setting", nil)
 		return
 	}
 	sendResponse(player, KeySaverResponse{
@@ -155,23 +154,25 @@ func setKeySaverHandler(player *Player, msg SetKeySaverRequest) {
 
 func setAPIKeyHandler(player *Player, msg SetAPIKeyRequest) {
 	apiKey := strings.TrimSpace(msg.APIKey)
-	fail := func(message string) {
+	fail := func(code MsgCode, message string) {
 		sendResponse(player, APIKeyStatusResponse{
 			BaseResponse: newBaseResponse(ResponseAPIKeyStatus),
 			HasAPIKey:    getAPIKey(player.ID) != "",
 			Error:        message,
+			Code:         code,
 		})
 	}
 	if apiKey != "" {
 		if err := checkGeminiKey(apiKey); err != nil {
 			log.Printf("setAPIKeyHandler: %v", err)
-			fail(geminiErrorText(err))
+			code, msg := geminiErrorCode(err)
+			fail(code, msg)
 			return
 		}
 	}
 	if err := saveAPIKey(player.ID, apiKey); err != nil {
 		log.Printf("setAPIKeyHandler: %v", err)
-		fail("Could not save the API key")
+		fail(CodeSaveAPIKeyFailed, "Could not save the API key")
 		return
 	}
 	sendResponse(player, APIKeyStatusResponse{
@@ -193,7 +194,7 @@ func shareAPIKeyHandler(player *Player, msg ShareAPIKeyRequest) {
 		return
 	}
 	if msg.Enabled && getAPIKey(player.ID) == "" {
-		sendErrorToPlayer(player, "Add your Gemini API key in the settings first")
+		sendCodeError(player, CodeAddAPIKeyFirst, "Add your Gemini API key in the settings first", nil)
 		return
 	}
 
@@ -207,11 +208,11 @@ func shareAPIKeyHandler(player *Player, msg ShareAPIKeyRequest) {
 	lobby.Lock.Unlock()
 
 	if !isAdmin {
-		sendErrorToPlayer(player, "Only the lobby admin can change this")
+		sendCodeError(player, CodeOnlyAdminChange, "Only the lobby admin can change this", nil)
 		return
 	}
 	if frozen {
-		sendErrorToPlayer(player, frozenMessage)
+		sendCodeError(player, CodeNotWhilePlaying, frozenMessage, nil)
 		return
 	}
 	saveLobby(lobby)
@@ -228,24 +229,6 @@ func (e *geminiError) Error() string { return "gemini API error: " + e.Message }
 
 // geminiErrorText formuliert einen Fehler so, dass klar ist, dass Google Gemini (nicht wir) das Problem hat.
 func geminiErrorText(err error) string {
-	if errors.Is(err, errBadScript) {
-		return "Google Gemini sent an unreadable response"
-	}
-	var apiErr *geminiError
-	if !errors.As(err, &apiErr) {
-		return "Google Gemini timed out or is unreachable right now"
-	}
-	switch apiErr.Status {
-	case http.StatusBadRequest:
-		if !strings.Contains(apiErr.Message, "API key") {
-			return "Google Gemini did not accept the request"
-		}
-		return "Google Gemini rejected the API key"
-	case http.StatusUnauthorized, http.StatusForbidden:
-		return "Google Gemini rejected the API key"
-	case http.StatusTooManyRequests:
-		return "Google Gemini quota for this API key is used up"
-	default:
-		return "Google Gemini is currently overloaded or down"
-	}
+	_, msg := geminiErrorCode(err)
+	return msg
 }

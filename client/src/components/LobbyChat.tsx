@@ -4,6 +4,7 @@ import type { ChatMessage } from '@/structs';
 import { Avatar } from '@/components/Avatar';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { useT } from '@/i18n';
 import { cn } from '@/lib/utils';
 import { useStore, type Store } from '@/store';
 import { useShallow } from 'zustand/react/shallow';
@@ -18,6 +19,7 @@ export type LobbyChatProps = {
 };
 
 export function LobbyChat({ sendLobbyChatMessage, startedTyping, stoppedTyping, compact = false, inGame = false }: LobbyChatProps) {
+  const t = useT();
   const { lobby, currentPlayer, lobbyChat, allTyping, memberAvatars } = useStore(
     useShallow((state: Store) => ({
       lobby: state.lobby,
@@ -37,7 +39,7 @@ export function LobbyChat({ sendLobbyChatMessage, startedTyping, stoppedTyping, 
   const typingTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const isTypingRef = useRef(false);
 
-  // Scroll to bottom when new messages arrive, not sure wether to keep
+  // Scroll to bottom when new messages arrive
   useEffect(() => {
     chatBottomRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [chatMessages]);
@@ -86,10 +88,10 @@ export function LobbyChat({ sendLobbyChatMessage, startedTyping, stoppedTyping, 
   const typingText = typingPlayers.length === 0
     ? null
     : typingPlayers.length === 1
-      ? `${typingPlayers[0].playerName} is typing...`
+      ? t('chat.typingOne', { a: typingPlayers[0].playerName })
       : typingPlayers.length === 2
-        ? `${typingPlayers[0].playerName} and ${typingPlayers[1].playerName} are typing...`
-        : 'Several people are typing...';
+        ? t('chat.typingTwo', { a: typingPlayers[0].playerName, b: typingPlayers[1].playerName })
+        : t('chat.typingMany');
 
   return (
     <section className="flex min-h-0 min-w-0 flex-1 flex-col">
@@ -97,7 +99,7 @@ export function LobbyChat({ sendLobbyChatMessage, startedTyping, stoppedTyping, 
         {chatMessages.length === 0 && (
           <div className="m-auto flex flex-col items-center gap-2 text-center text-muted-foreground">
             <MessageCircle className="size-10" strokeWidth={1.5} />
-            <p>No messages yet. Say hi!</p>
+            <p>{t('chat.noMessages')}</p>
           </div>
         )}
         {chatMessages.map((msg, index) => {
@@ -115,7 +117,7 @@ export function LobbyChat({ sendLobbyChatMessage, startedTyping, stoppedTyping, 
                 {!continued && (
                   <p className="flex items-center gap-1.5 leading-snug">
                     <span className={cn('truncate font-semibold', own && 'text-highlight')}>{msg.senderName}</span>
-                    {msg.isBot && <BotTag />}
+                    {msg.isBot && <BotTag label={t('common.bot')} />}
                   </p>
                 )}
                 <p className="leading-snug break-words text-foreground/90">{msg.content}</p>
@@ -134,11 +136,11 @@ export function LobbyChat({ sendLobbyChatMessage, startedTyping, stoppedTyping, 
             value={chatInput}
             onChange={handleChatInput}
             onKeyDown={handleChatKeyDown}
-            placeholder={inGame ? 'Message the game' : `Message ${lobby.name}`}
-            aria-label="Message"
+            placeholder={inGame ? t('chat.placeholderGame') : t('chat.placeholderLobby', { name: lobby.name })}
+            aria-label={t('common.message')}
             className="h-11"
           />
-          <Button size="icon" className="size-11" onClick={handleSendMessage} aria-label="Send">
+          <Button size="icon" className="size-11" onClick={handleSendMessage} aria-label={t('common.send')}>
             <SendHorizontal className="size-5" />
           </Button>
         </div>
@@ -147,6 +149,6 @@ export function LobbyChat({ sendLobbyChatMessage, startedTyping, stoppedTyping, 
   );
 }
 
-const BotTag = () => (
-  <span className="shrink-0 rounded bg-accent px-1.5 py-0.5 text-[11px] leading-none font-semibold text-muted-foreground">Bot</span>
+const BotTag = ({ label }: { label: string }) => (
+  <span className="shrink-0 rounded bg-accent px-1.5 py-0.5 text-[11px] leading-none font-semibold text-muted-foreground">{label}</span>
 );

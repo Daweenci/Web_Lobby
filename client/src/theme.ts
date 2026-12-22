@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import type { TranslationKey } from './i18n';
 
 export type Theme = {
   name: string;
@@ -6,32 +7,32 @@ export type Theme = {
 };
 
 // Die Farben dazu stehen in themes.css
-export const THEMES = [
-  { name: 'graphite', label: 'Graphite' },
-  { name: 'black', label: 'Black' },
-  { name: 'light', label: 'Light' },
-  { name: 'sand', label: 'Sand' },
-  { name: 'midnight', label: 'Midnight' },
-  { name: 'ocean', label: 'Ocean' },
-  { name: 'emerald', label: 'Emerald' },
-  { name: 'violet', label: 'Violet' },
-  { name: 'berry', label: 'Berry' },
-  { name: 'crimson', label: 'Crimson' },
-  { name: 'copper', label: 'Copper' },
-  { name: 'sky', label: 'Sky' },
-  { name: 'mint', label: 'Mint' },
-  { name: 'bubblegum', label: 'Bubblegum' },
-  { name: 'peach', label: 'Peach' },
+export const THEMES: { name: string; labelKey: TranslationKey }[] = [
+  { name: 'graphite', labelKey: 'settings.theme.graphite' },
+  { name: 'black', labelKey: 'settings.theme.black' },
+  { name: 'light', labelKey: 'settings.theme.light' },
+  { name: 'sand', labelKey: 'settings.theme.sand' },
+  { name: 'midnight', labelKey: 'settings.theme.midnight' },
+  { name: 'ocean', labelKey: 'settings.theme.ocean' },
+  { name: 'emerald', labelKey: 'settings.theme.emerald' },
+  { name: 'violet', labelKey: 'settings.theme.violet' },
+  { name: 'berry', labelKey: 'settings.theme.berry' },
+  { name: 'crimson', labelKey: 'settings.theme.crimson' },
+  { name: 'copper', labelKey: 'settings.theme.copper' },
+  { name: 'sky', labelKey: 'settings.theme.sky' },
+  { name: 'mint', labelKey: 'settings.theme.mint' },
+  { name: 'bubblegum', labelKey: 'settings.theme.bubblegum' },
+  { name: 'peach', labelKey: 'settings.theme.peach' },
 ];
 
-export const ACCENTS = [
-  { color: '#f2a93b', label: 'Amber' },
-  { color: '#f2775a', label: 'Coral' },
-  { color: '#ee6a9a', label: 'Pink' },
-  { color: '#a98bf5', label: 'Violet' },
-  { color: '#5b9df5', label: 'Blue' },
-  { color: '#3cc0d6', label: 'Cyan' },
-  { color: '#4fc27e', label: 'Green' },
+export const ACCENTS: { color: string; labelKey: TranslationKey }[] = [
+  { color: '#f2a93b', labelKey: 'settings.accent.amber' },
+  { color: '#f2775a', labelKey: 'settings.accent.coral' },
+  { color: '#ee6a9a', labelKey: 'settings.accent.pink' },
+  { color: '#a98bf5', labelKey: 'settings.accent.violet' },
+  { color: '#5b9df5', labelKey: 'settings.accent.blue' },
+  { color: '#3cc0d6', labelKey: 'settings.accent.cyan' },
+  { color: '#4fc27e', labelKey: 'settings.accent.green' },
 ];
 
 const DEFAULT_THEME: Theme = { name: THEMES[0].name, accent: ACCENTS[0].color };

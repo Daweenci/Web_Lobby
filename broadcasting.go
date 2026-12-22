@@ -128,9 +128,10 @@ func broadcastToLobbyPlayers(lobby *Lobby, response Response) {
 	sendToAll(players, response)
 }
 
-func broadcastBotCreationFailed(lobby *Lobby, message string) {
+func broadcastBotCreationFailed(lobby *Lobby, code MsgCode, message string) {
 	broadcastToLobbyPlayers(lobby, BotCreationFailedResponse{
 		BaseResponse: newBaseResponse(ResponseBotCreationFailed),
 		Message:      message,
+		Code:         code,
 	})
 }

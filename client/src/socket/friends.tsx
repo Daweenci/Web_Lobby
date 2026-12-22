@@ -1,4 +1,5 @@
 import { toast } from 'sonner';
+import { t, tServer } from '@/i18n';
 import { useStore } from '@/store';
 import { MessageTypes, type Player } from '@/structs';
 import type { Handlers, Send } from './types';
@@ -31,33 +32,36 @@ export const friendHandlers: Handlers = {
   },
 
   [MessageTypes.ResponseFriendRequestSent]: (data) => {
-    if (data.success) toast(data.message);
-    else useStore.getState().setFormError('friendName', data.message);
+    const msg = tServer(data.code, data.params, data.message);
+    if (data.success) toast(msg);
+    else useStore.getState().setFormError('friendName', msg);
   },
 
   [MessageTypes.ResponseFriendRequestReceived]: (data) => {
     useStore.getState().addPendingFriendRequest(data.player);
 
     // Beantwortet wird in der Seitenleiste
-    toast(<span><strong>{data.player.name}</strong> sent you a friend request</span>, {
+    toast(t('toast.friendRequestReceived', { name: data.player.name }), {
       id: `friend-request-${data.player.id}`,
     });
   },
 
   [MessageTypes.ResponseFriendRequestAccepted]: (data) => {
     useStore.getState().addFriend(data.friend);
-    toast('Friend request accepted by ' + data.friend.name);
+    toast(t('toast.friendAccepted', { name: data.friend.name }));
   },
 
   [MessageTypes.ResponseFriendOnlineStatus]: (data) => {
     useStore.getState().updateFriendStatus(data.friend);
-    toast(`${data.friend.name} is now ${data.friend.isOnline ? 'online' : 'offline'}`);
+    toast(data.friend.isOnline
+      ? t('toast.friendOnline', { name: data.friend.name })
+      : t('toast.friendOffline', { name: data.friend.name }));
   },
 
   [MessageTypes.ResponseFriendRemoved]: (data) => {
     const friend = useStore.getState().friendsList.find((f) => f.id === data.friendID);
     useStore.getState().removeFriend(data.friendID);
-    toast(`Removed ${friend?.name ?? ''} from friends list`);
+    toast(t('toast.friendRemoved', { name: friend?.name ?? '' }));
   },
 
   [MessageTypes.ResponsePrivateChat]: (data) => {

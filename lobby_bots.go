@@ -36,14 +36,14 @@ func clampSkill(skill int) int {
 
 func addBot(lobby *Lobby, playerID string, personality BotPersonality) {
 	lobby.Lock.Lock()
-	if failure := lobby.botChangeFailure(playerID); failure != "" {
+	if failure := lobby.botChangeFailure(playerID); failure.code != "" {
 		lobby.Lock.Unlock()
-		sendErrorToID(playerID, failure)
+		sendCodeErrorToID(playerID, failure.code, failure.text, failure.params)
 		return
 	}
 	if lobby.Closed || lobby.isFull() {
 		lobby.Lock.Unlock()
-		broadcastBotCreationFailed(lobby, "Lobby is full")
+		broadcastBotCreationFailed(lobby, CodeLobbyFull, "Lobby is full")
 		return
 	}
 	bot := newBot(generateBotName(lobby.memberNames()), personality)
@@ -68,9 +68,9 @@ func removeBotFromLobbyHandler(player *Player, msg RemoveBotFromLobbyRequest) {
 	}
 
 	lobby.Lock.Lock()
-	if failure := lobby.botChangeFailure(player.ID); failure != "" {
+	if failure := lobby.botChangeFailure(player.ID); failure.code != "" {
 		lobby.Lock.Unlock()
-		sendErrorToPlayer(player, failure)
+		sendCodedError(player, failure)
 		return
 	}
 	i := slices.IndexFunc(lobby.Bots, func(b *Bot) bool { return b.ID == msg.BotID })
@@ -100,7 +100,7 @@ func createCustomBotHandler(player *Player, msg CreateCustomBotRequest) {
 	}
 
 	if !slices.ContainsFunc(botArchetypes, func(a BotArchetype) bool { return a.ID == msg.ArchetypeID }) {
-		broadcastBotCreationFailed(lobby, "Invalid archetype")
+		broadcastBotCreationFailed(lobby, CodeInvalidArchetype, "Invalid archetype")
 		return
 	}
 

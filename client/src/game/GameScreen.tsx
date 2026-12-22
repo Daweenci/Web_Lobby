@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNo
 import { DoorOpen, Eye, EyeOff, Maximize, MessageCircle, Minimize, Smile, X } from 'lucide-react';
 import { LobbyChat, type LobbyChatProps } from '@/components/LobbyChat';
 import { Button } from '@/components/ui/button';
+import { useT, type TranslationKey } from '@/i18n';
 import { Board, type Aim } from './Board';
 import { CardShow } from './CardShow';
 import { FEED_LIFE, gameNow, useGame } from './gameStore';
@@ -11,7 +12,7 @@ import { Result } from './Result';
 import { fieldOf } from './geometry';
 import { isWalking, targetOf, threatsOf, usableFigures } from './rules';
 import { SeatCorner } from './SeatCorner';
-import { EMOTE_TEXT, EMOTES, type Emote } from './emotes';
+import { emoteText, EMOTES, type Emote } from './emotes';
 import { Sticker } from './Stickers';
 import { effectOf, HOME, numberOf, type CardKind, type GameView, type HandCard, type Move } from './types';
 import { useTimeLeft } from './useTimeLeft';
@@ -31,6 +32,7 @@ type GameScreenProps = LobbyChatProps & {
 const NOTHING: Aim = { figures: [], fields: false };
 
 export function GameScreen({ playCard, newHand, sendEmote, leaveGame, noChat = false, ...chat }: GameScreenProps) {
+  const t = useT();
   const view = useGame((state) => state.view);
   const players = useGame((state) => state.players);
   const rejected = useGame((state) => state.rejected);
@@ -104,10 +106,10 @@ export function GameScreen({ playCard, newHand, sendEmote, leaveGame, noChat = f
 
       <div className="game-bottom">
         {view.you < 0 ? (
-          <p className="py-4 text-center text-white/75">{watching ? 'You are watching this game.' : 'You are watching. You can play in the next round.'}</p>
+          <p className="py-4 text-center text-white/75">{watching ? t('ludo.watchingOutside') : t('ludo.watchingNextRound')}</p>
         ) : (
           <>
-            <Hint key={rejected?.id ?? 0} error={rejected?.message} text={hintFor(view, selected, kind, jokerValue, aim)} />
+            <Hint key={rejected?.id ?? 0} error={rejected?.message} text={hintFor(view, selected, kind, jokerValue, aim, t)} />
             {kind === 'joker' ? (
               <JokerPicker view={view} value={jokerValue} onPick={setJokerValue} onCancel={() => setSelectedID(null)} />
             ) : (
@@ -122,7 +124,7 @@ export function GameScreen({ playCard, newHand, sendEmote, leaveGame, noChat = f
 
       <nav className="game-menu">
         {!chatless && (
-          <MenuButton label={unread ? `Chat, ${unread} new` : 'Chat'} onClick={toggleChat}>
+          <MenuButton label={unread ? t('chat.chatUnread', { count: unread }) : t('chat.chat')} onClick={toggleChat}>
             <MessageCircle />
             {unread > 0 && <b className="game-menu-count">{unread}</b>}
           </MenuButton>
@@ -130,7 +132,7 @@ export function GameScreen({ playCard, newHand, sendEmote, leaveGame, noChat = f
         {!noChat && <Spectators />}
         <EmoteMenu onEmote={sendEmote} keys={kind !== 'joker'} />
         <FullscreenButton />
-        <MenuButton label={watching ? 'Stop watching' : 'Leave game'} onClick={leaveGame}><DoorOpen /></MenuButton>
+        <MenuButton label={watching ? t('ludo.stopWatching') : t('ludo.leaveGame')} onClick={leaveGame}><DoorOpen /></MenuButton>
       </nav>
 
       <CardShow dimOwn={selected !== null} />
@@ -139,8 +141,8 @@ export function GameScreen({ playCard, newHand, sendEmote, leaveGame, noChat = f
       {chatOpen && !chatless && (
         <aside className="game-chat">
           <div className="flex items-center justify-between border-b py-2 pr-2 pl-4 font-bold">
-            Game chat
-            <Button variant="ghost" size="icon" onClick={toggleChat} aria-label="Close chat"><X /></Button>
+            {t('chat.gameChat')}
+            <Button variant="ghost" size="icon" onClick={toggleChat} aria-label={t('chat.closeChat')}><X /></Button>
           </div>
           <LobbyChat {...chat} compact />
         </aside>
@@ -175,25 +177,32 @@ function aimOf(view: GameView, kind: CardKind, steps: number): Aim {
   }
 }
 
-function hintFor(view: GameView, card: HandCard | null, kind: CardKind | null, jokerValue: number, aim: Aim): string {
+function hintFor(
+  view: GameView,
+  card: HandCard | null,
+  kind: CardKind | null,
+  jokerValue: number,
+  aim: Aim,
+  t: (key: TranslationKey) => string,
+): string {
   if (view.hand.length === 0) return '';
-  if (!card) return threatsOf(view).some((t) => t.seat === view.you) ? 'Watch out, your figure is about to be captured!' : 'Pick a card';
-  if (!kind) return 'Play another card first, Echo repeats your last one';
+  if (!card) return threatsOf(view).some((th) => th.seat === view.you) ? t('ludo.hintCapture') : t('ludo.hintPickCard');
+  if (!kind) return t('ludo.hintEchoFirst');
   switch (kind) {
-    case 'stop': return aim.figures.length ? 'Click a figure to stop it for 5 seconds' : 'No figure on the track to stop';
-    case 'trap': return 'Choose a field. Best is where someone is about to land';
-    case 'lock': return 'Whose card do you want to lock?';
-    case 'thief': return 'Who do you want to steal from?';
-    case 'shield': return aim.figures.length ? 'Which figure do you want to protect?' : 'None of your figures is on the way';
-    case 'joker': if (jokerValue === 0) return 'Which number?';
+    case 'stop': return aim.figures.length ? t('ludo.hintStop') : t('ludo.hintStopNone');
+    case 'trap': return t('ludo.hintTrap');
+    case 'lock': return t('ludo.hintLock');
+    case 'thief': return t('ludo.hintThief');
+    case 'shield': return aim.figures.length ? t('ludo.hintShield') : t('ludo.hintShieldNone');
+    case 'joker': if (jokerValue === 0) return t('ludo.hintJokerNumber');
   }
   const own = view.seats[view.you].figures;
   const leaving = aim.figures.some((f) => own[f.figure].pos === HOME);
-  if (leaving) return aim.figures.some((f) => own[f.figure].pos !== HOME) ? 'Move a figure or click your base to bring one out' : 'Click your base to bring a figure out';
-  if (aim.figures.length) return 'Which figure should move?';
-  if (isWalking(view, view.you)) return 'Your figure is still moving';
-  if (own.every((f) => f.pos === HOME || f.pos >= view.lap)) return 'You need a 6 to bring a figure out';
-  return 'No figure can use this card right now';
+  if (leaving) return aim.figures.some((f) => own[f.figure].pos !== HOME) ? t('ludo.hintMoveOrBase') : t('ludo.hintClickBase');
+  if (aim.figures.length) return t('ludo.hintWhichFigure');
+  if (isWalking(view, view.you)) return t('ludo.hintStillMoving');
+  if (own.every((f) => f.pos === HOME || f.pos >= view.lap)) return t('ludo.hintNeedSix');
+  return t('ludo.hintCannotUse');
 }
 
 // Ein abgelehnter Zug steht kurz dort, wo man ohnehin hinschaut
@@ -216,6 +225,7 @@ function Hint({ error, text }: { error?: string; text: string }) {
 // in einem Stream-Chat: Neue kommen unten dazu, ältere rutschen hoch. Jedes bleibt so
 // lange wie ein Emote der Spieler, bei viel Betrieb verschwindet es früher.
 export function Spectators() {
+  const t = useT();
   const count = useGame((state) => state.spectators);
   const feed = useGame((state) => state.feed);
   const dropFeed = useGame((state) => state.dropFeed);
@@ -230,17 +240,24 @@ export function Spectators() {
   }, [oldest, dropFeed]);
 
   if (count === 0 && feed.length === 0) return null;
-  const label = `${count} ${count === 1 ? 'spectator' : 'spectators'}, emotes ${shown ? 'shown' : 'hidden'}`;
+  const label = t('ludo.spectatorLabel', {
+    count,
+    word: count === 1 ? t('ludo.spectatorOne') : t('ludo.spectatorMany'),
+    state: shown ? t('ludo.emotesShown') : t('ludo.emotesHidden'),
+  });
   return (
     <>
       <button
         className={shown ? 'game-menu-button game-watchers-eye game-watchers-on' : 'game-menu-button game-watchers-eye'}
-        onClick={() => setShown(!shown)} title={`${label}. Click to ${shown ? 'hide' : 'show'} them`} aria-label={label} aria-pressed={shown}
+        onClick={() => setShown(!shown)}
+        title={t('ludo.spectatorTitle', { label, action: shown ? t('ludo.hide') : t('ludo.show') })}
+        aria-label={label}
+        aria-pressed={shown}
       >
         {shown ? <Eye /> : <EyeOff />} {Math.min(count, 99)}
       </button>
       {shown && (
-        <ol className="game-feed" aria-label="Emotes of spectators">
+        <ol className="game-feed" aria-label={t('ludo.spectatorFeedAria')}>
           {feed.map((e) => (
             <li key={e.id} className="game-feed-row" style={{ animationDelay: `0s, ${FEED_LIFE - 400}ms` }}>
               <Sticker emote={e.emote} />
@@ -262,6 +279,7 @@ const EMOTE_COOLDOWN = 3000; // wie auf dem Server
 // Ein kleines Fach mit den Stickern. Danach ist kurz Pause, damit keiner nervt
 // Mit 1 bis 6 geht es auch ohne das Fach. Beim Joker wählen die Zahlen den Wert
 export function EmoteMenu({ onEmote, keys }: { onEmote: (emote: Emote) => void; keys: boolean }) {
+  const t = useT();
   const [open, setOpen] = useState(false);
   const [resting, setResting] = useState(false);
 
@@ -298,16 +316,16 @@ export function EmoteMenu({ onEmote, keys }: { onEmote: (emote: Emote) => void; 
   return (
     <div className="relative">
       {open && (
-        <div className="game-emote-menu" role="menu" aria-label="Emotes">
+        <div className="game-emote-menu" role="menu" aria-label={t('ludo.emotes')}>
           {EMOTES.map((emote, i) => (
-            <button key={emote} role="menuitem" onClick={() => send(emote)} disabled={resting} aria-label={EMOTE_TEXT[emote]} title={`Key ${i + 1}`}>
+            <button key={emote} role="menuitem" onClick={() => send(emote)} disabled={resting} aria-label={emoteText(emote, t)} title={t('ludo.keyN', { n: i + 1 })}>
               <Sticker emote={emote} />
               <kbd>{i + 1}</kbd>
             </button>
           ))}
         </div>
       )}
-      <MenuButton label="Emotes" onClick={() => setOpen(!open)}>
+      <MenuButton label={t('ludo.emotes')} onClick={() => setOpen(!open)}>
         <Smile />
         {resting && <i className="game-emote-rest" style={{ animationDuration: `${EMOTE_COOLDOWN}ms` }} />}
       </MenuButton>
@@ -345,6 +363,7 @@ function useTightMenu() {
 
 // Auch die Leisten des Browsers weg. iPhones können das nicht, dort fehlt der Knopf
 export function FullscreenButton() {
+  const t = useT();
   const [on, setOn] = useState(document.fullscreenElement !== null);
   useEffect(() => {
     const update = () => setOn(document.fullscreenElement !== null);
@@ -357,7 +376,7 @@ export function FullscreenButton() {
     const change = on ? document.exitFullscreen() : document.documentElement.requestFullscreen();
     change.catch(() => {}); // vom Browser abgelehnt, dann bleibt es eben so
   };
-  return <MenuButton label={on ? 'Exit full screen' : 'Full screen'} onClick={toggle}>{on ? <Minimize /> : <Maximize />}</MenuButton>;
+  return <MenuButton label={on ? t('ludo.exitFullScreen') : t('ludo.fullScreen')} onClick={toggle}>{on ? <Minimize /> : <Maximize />}</MenuButton>;
 }
 
 function Countdown({ startAt }: { startAt: number }) {

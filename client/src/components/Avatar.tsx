@@ -1,4 +1,5 @@
 import { avatarUrl } from '@/avatars';
+import { useT } from '@/i18n';
 import { cn } from '@/lib/utils';
 
 type AvatarProps = {
@@ -9,6 +10,7 @@ type AvatarProps = {
 };
 
 export function Avatar({ avatar, name, online, className }: AvatarProps) {
+  const t = useT();
   return (
     <span className={cn('relative inline-block size-9 shrink-0', className)}>
       {avatar ? (
@@ -25,7 +27,7 @@ export function Avatar({ avatar, name, online, className }: AvatarProps) {
       )}
       {online !== undefined && (
         <span
-          title={online ? 'Online' : 'Offline'}
+          title={online ? t('common.online') : t('common.offline')}
           className={cn(
             'absolute -bottom-0.5 -right-0.5 size-3.5 rounded-full border-[3px] border-sidebar',
             online ? 'bg-online' : 'bg-muted-foreground',

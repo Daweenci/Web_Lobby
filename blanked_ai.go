@@ -144,7 +144,8 @@ func (lobby *Lobby) runBlankedBotPicks(m *match, task *blanked.BotPickTask) {
 		if err != nil {
 			log.Printf("blanked Call 1 (lobby %s): %v", lobby.ID, err)
 			if owner, ok := getActivePlayer(ownerID); ok {
-				sendErrorToPlayer(owner, "Google Gemini error (not on our end): "+geminiErrorText(err)+". Bots picked randomly this round.")
+				code, msg := geminiErrorCode(err)
+				sendCodeError(owner, CodeBlankedGeminiPick, "Google Gemini error (not on our end): "+msg+". Bots picked randomly this round.", MsgParams{"reasonCode": string(code)})
 			}
 		} else {
 			var parsed struct {
@@ -217,7 +218,8 @@ func (lobby *Lobby) runBlankedBotJudge(m *match, task *blanked.BotJudgeTask) {
 		if err != nil {
 			log.Printf("blanked Call 2 (lobby %s): %v", lobby.ID, err)
 			if owner, ok := getActivePlayer(ownerID); ok {
-				sendErrorToPlayer(owner, "Google Gemini error (not on our end): "+geminiErrorText(err)+". Bot judge picked randomly this round.")
+				code, msg := geminiErrorCode(err)
+				sendCodeError(owner, CodeBlankedGeminiJudge, "Google Gemini error (not on our end): "+msg+". Bot judge picked randomly this round.", MsgParams{"reasonCode": string(code)})
 			}
 		} else {
 			var parsed struct {

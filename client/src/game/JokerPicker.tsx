@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { Undo2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { useT } from '@/i18n';
 import { cn } from '@/lib/utils';
 import { Card } from './GameCard';
 import { usableFigures } from './rules';
@@ -17,6 +18,7 @@ const NUMBERS: NumberKind[] = ['1', '2', '3', '4', '5', '6'];
 
 // Liegt anstelle der Hand da. Auch nach der Wahl, damit man sich noch umentscheiden kann
 export function JokerPicker({ view, value, onPick, onCancel }: JokerPickerProps) {
+  const t = useT();
   useEffect(() => {
     const handleKey = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLInputElement || e.ctrlKey || e.metaKey || e.altKey) return;
@@ -28,7 +30,7 @@ export function JokerPicker({ view, value, onPick, onCancel }: JokerPickerProps)
 
   return (
     <div className="game-hand-row">
-      <div className="game-hand game-hand-numbers" role="group" aria-label="Number for the joker">
+      <div className="game-hand game-hand-numbers" role="group" aria-label={t('ludo.jokerGroupAria')}>
         {NUMBERS.map((kind, i) => {
           const n = i + 1;
           return (
@@ -39,7 +41,7 @@ export function JokerPicker({ view, value, onPick, onCancel }: JokerPickerProps)
                 usableFigures(view, 'joker', n).length === 0 && 'game-hand-slot-useless',
               )}
             >
-              <button onClick={() => onPick(n)} aria-label={`Joker as ${n}`} aria-pressed={value === n}>
+              <button onClick={() => onPick(n)} aria-label={t('ludo.jokerAs', { n })} aria-pressed={value === n}>
                 <Card kind={kind} />
               </button>
             </span>
@@ -47,7 +49,7 @@ export function JokerPicker({ view, value, onPick, onCancel }: JokerPickerProps)
         })}
       </div>
       <div className="game-hand-side">
-        <Button size="sm" variant="secondary" onClick={onCancel}><Undo2 /> Back</Button>
+        <Button size="sm" variant="secondary" onClick={onCancel}><Undo2 /> {t('common.back')}</Button>
       </div>
     </div>
   );

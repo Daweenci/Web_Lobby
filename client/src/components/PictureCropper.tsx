@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { LoaderCircle, ZoomIn, ZoomOut } from 'lucide-react';
 import { drawCrop, type Crop } from '@/avatars';
 import { Button } from '@/components/ui/button';
+import { useT } from '@/i18n';
 
 const VIEW = 288; // Kantenlänge der Vorschau in CSS-Pixeln
 const MAX_ZOOM = 4;
@@ -17,6 +18,7 @@ type PictureCropperProps = {
 const clamp = (value: number, max: number) => Math.min(Math.max(value, 0), max);
 
 export function PictureCropper({ picture, saving, onCancel, onSave }: PictureCropperProps) {
+  const t = useT();
   const fullSize = Math.min(picture.width, picture.height);
   const [crop, setCrop] = useState<Crop>({
     x: (picture.width - fullSize) / 2,
@@ -69,10 +71,10 @@ export function PictureCropper({ picture, saving, onCancel, onSave }: PictureCro
 
   return (
     <div className="flex flex-col items-center gap-4">
-      <p className="text-sm text-muted-foreground">Drag the picture to move it.</p>
+      <p className="text-sm text-muted-foreground">{t('profile.dragHint')}</p>
       <div
         role="application"
-        aria-label="Picture position, move with the arrow keys"
+        aria-label={t('profile.positionAria')}
         tabIndex={0}
         onKeyDown={handleKeyDown}
         onPointerDown={(e) => {
@@ -95,7 +97,7 @@ export function PictureCropper({ picture, saving, onCancel, onSave }: PictureCro
         <ZoomOut className="size-4 shrink-0" />
         <input
           type="range"
-          aria-label="Zoom"
+          aria-label={t('profile.zoom')}
           min={1}
           max={MAX_ZOOM}
           step={0.01}
@@ -107,10 +109,10 @@ export function PictureCropper({ picture, saving, onCancel, onSave }: PictureCro
       </label>
 
       <div className="flex w-full justify-end gap-2">
-        <Button variant="soft" disabled={saving} onClick={onCancel}>Cancel</Button>
+        <Button variant="soft" disabled={saving} onClick={onCancel}>{t('common.cancel')}</Button>
         <Button disabled={saving} onClick={() => onSave(crop)}>
           {saving && <LoaderCircle className="animate-spin" />}
-          Save picture
+          {t('profile.savePicture')}
         </Button>
       </div>
     </div>

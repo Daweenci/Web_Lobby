@@ -26,18 +26,19 @@ func lobbyRoutes(r router) {
 
 func joinLobbyHandler(player *Player, msg JoinLobbyRequest) {
 	const wrongPassword = "Incorrect password"
-	fail := func(message string) {
+	fail := func(code MsgCode, message string) {
 		sendResponse(player, LobbyJoinFailedResponse{
 			BaseResponse:  newBaseResponse(ResponseJoinLobbyFailed),
 			Message:       message,
-			WrongPassword: message == wrongPassword,
+			Code:          code,
+			WrongPassword: code == CodeIncorrectPassword,
 		})
 	}
 
 	lobby, ok := getLobby(msg.LobbyID)
 	if !ok {
 		removeInvite(player.ID, msg.LobbyID)
-		fail("Lobby no longer exists")
+		fail(CodeLobbyNoLongerExist, "Lobby no longer exists")
 		return
 	}
 	invited := hasInvite(player.ID, lobby.ID)
@@ -53,21 +54,21 @@ func joinLobbyHandler(player *Player, msg JoinLobbyRequest) {
 	// Erst alles prüfen und beitreten, danach die alte Lobby verlassen.
 	// Ein fehlgeschlagener Beitritt ändert so nichts an der aktuellen Lobby.
 	lobby.Lock.Lock()
-	failure := ""
+	var failure codedText
 	switch {
 	case lobby.hasPlayer(player.ID):
 		lobby.Lock.Unlock()
 		return
 	case lobby.Closed:
-		failure = "Lobby no longer exists"
+		failure = codedText{code: CodeLobbyNoLongerExist, text: "Lobby no longer exists"}
 	case !passwordOK, !invited && lobby.PasswordHash != passwordHash: // gerade geändert
-		failure = wrongPassword
+		failure = codedText{code: CodeIncorrectPassword, text: wrongPassword}
 	case lobby.isFull():
-		failure = "Lobby is full"
+		failure = codedText{code: CodeLobbyFull, text: "Lobby is full"}
 	}
-	if failure != "" {
+	if failure.code != "" {
 		lobby.Lock.Unlock()
-		fail(failure)
+		fail(failure.code, failure.text)
 		return
 	}
 	lobby.Players = append(lobby.Players, player)
@@ -111,15 +112,15 @@ func leaveLobbyHandler(player *Player, msg LeaveLobbyRequest) {
 
 func createLobbyHandler(player *Player, msg CreateLobbyRequest) {
 	name := strings.TrimSpace(msg.LobbyName)
-	if failure := checkLobbySettings(name, msg.MaxPlayers, msg.IsPrivate, msg.Password); failure != "" {
-		sendErrorToPlayer(player, failure)
+	if failure := checkLobbySettings(name, msg.MaxPlayers, msg.IsPrivate, msg.Password); failure.code != "" {
+		sendCodedError(player, failure)
 		return
 	}
 	passwordHash := ""
 	if msg.IsPrivate {
 		hash, err := hashPassword(msg.Password)
 		if err != nil {
-			sendErrorToPlayer(player, "Password is too long")
+			sendCodeError(player, CodePasswordTooLong, "Password is too long", nil)
 			return
 		}
 		passwordHash = hash
@@ -179,7 +180,7 @@ func setReady(playerID, lobbyID string, ready bool) {
 	if lobby.match == nil {
 		if ready && !lobby.hasRequiredBotKey() {
 			lobby.Lock.Unlock()
-			sendErrorToID(playerID, "The lobby admin needs a Gemini API key in Settings to start this game with bots.")
+			sendCodeErrorToID(playerID, CodeAdminNeedsBotKey, "The lobby admin needs a Gemini API key in Settings to start this game with bots.", nil)
 			return
 		}
 		lobby.setReady(playerID, ready)
@@ -209,7 +210,7 @@ func sendLobbyChatMessageHandler(player *Player, msg SendLobbyChatMessageRequest
 	lobby.Lock.Lock()
 	if !lobby.hasPlayer(player.ID) {
 		lobby.Lock.Unlock()
-		sendErrorToPlayer(player, "You are not in this lobby")
+		sendCodeError(player, CodeNotInThisLobby, "You are not in this lobby", nil)
 		return
 	}
 	// In den Spiel-Chat schreibt nur, wer das Spiel gerade sieht. Das Spiel kann
@@ -304,11 +305,12 @@ func declineInviteHandler(player *Player, msg DeclineInviteRequest) {
 }
 
 func inviteToLobbyHandler(player *Player, msg InviteToLobbyRequest) {
-	result := func(success bool, message string) {
+	result := func(success bool, code MsgCode, message string) {
 		sendResponse(player, InviteSentResponse{
 			BaseResponse: newBaseResponse(ResponseInviteSent),
 			Success:      success,
 			Message:      message,
+			Code:         code,
 		})
 	}
 
@@ -316,16 +318,16 @@ func inviteToLobbyHandler(player *Player, msg InviteToLobbyRequest) {
 	// einladen und nur ihre Freunde.
 	lobby, inLobby := getOwnLobby(player.ID, msg.LobbyID)
 	if !inLobby {
-		result(false, "You are not in this lobby")
+		result(false, CodeNotInThisLobby, "You are not in this lobby")
 		return
 	}
 	if !areFriends(player.ID, msg.FriendID) {
-		result(false, "You can only invite friends")
+		result(false, CodeOnlyInviteFriends, "You can only invite friends")
 		return
 	}
 	friend, friendOnline := getActivePlayer(msg.FriendID)
 	if !friendOnline {
-		result(false, "Player is not online")
+		result(false, CodePlayerNotOnline, "Player is not online")
 		return
 	}
 
@@ -335,19 +337,19 @@ func inviteToLobbyHandler(player *Player, msg InviteToLobbyRequest) {
 	alreadyInLobby := lobby.hasPlayer(friend.ID)
 	lobby.Lock.RUnlock()
 	if alreadyInLobby {
-		result(false, "Player is already in this lobby")
+		result(false, CodePlayerAlreadyHere, "Player is already in this lobby")
 		return
 	}
 	if isFull {
-		result(false, "Lobby is full")
+		result(false, CodeLobbyFull, "Lobby is full")
 		return
 	}
 	if !addInvite(friend.ID, lobby.ID) {
-		result(false, "Invite already sent")
+		result(false, CodeInviteAlreadySent, "Invite already sent")
 		return
 	}
 
-	result(true, "Invite sent")
+	result(true, CodeInviteSent, "Invite sent")
 	sendResponse(friend, InviteReceivedResponse{
 		BaseResponse: newBaseResponse(ResponseInviteReceived),
 		LobbyID:      lobby.ID,

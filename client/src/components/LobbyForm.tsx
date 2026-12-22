@@ -3,6 +3,7 @@ import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { TextField } from '@/components/ui/field';
 import { Label } from '@/components/ui/label';
+import { useT } from '@/i18n';
 import { cn } from '@/lib/utils';
 import type { LobbySettings } from '@/structs';
 
@@ -20,6 +21,7 @@ type LobbyFormProps = {
 };
 
 export function LobbyForm({ initial, occupiedSeats = 0, hasPassword = false, submitLabel, onCancel, onSubmit }: LobbyFormProps) {
+  const t = useT();
   const [name, setName] = useState(initial.name);
   const [maxPlayers, setMaxPlayers] = useState(initial.maxPlayers);
   const [isPrivate, setIsPrivate] = useState(initial.isPrivate);
@@ -32,9 +34,9 @@ export function LobbyForm({ initial, occupiedSeats = 0, hasPassword = false, sub
     const settings = { name: name.trim(), maxPlayers, isPrivate, password: isPrivate ? password.trim() : '', botsLocked };
     const keepsPassword = hasPassword && !settings.password;
     const found = {
-      name: settings.name ? undefined : 'Please enter a lobby name',
+      name: settings.name ? undefined : t('lobbyForm.errName'),
       password: isPrivate && !keepsPassword && settings.password.length < MIN_PASSWORD_LENGTH
-        ? `The password needs at least ${MIN_PASSWORD_LENGTH} characters`
+        ? t('lobbyForm.errPassword', { min: MIN_PASSWORD_LENGTH })
         : undefined,
     };
     setErrors(found);
@@ -44,7 +46,7 @@ export function LobbyForm({ initial, occupiedSeats = 0, hasPassword = false, sub
   return (
     <form onSubmit={handleSubmit} className="flex flex-col gap-5">
       <TextField
-        label="Name"
+        label={t('lobbyForm.name')}
         autoFocus
         maxLength={MAX_NAME_LENGTH}
         value={name}
@@ -53,12 +55,12 @@ export function LobbyForm({ initial, occupiedSeats = 0, hasPassword = false, sub
       />
 
       <fieldset>
-        <legend className="mb-2 text-sm font-medium">Seats</legend>
+        <legend className="mb-2 text-sm font-medium">{t('lobbyForm.seats')}</legend>
         <div className="grid grid-cols-3 gap-2">
           {[2, 3, 4].map((seats) => (
             <label
               key={seats}
-              title={seats < occupiedSeats ? `${occupiedSeats} seats are taken` : undefined}
+              title={seats < occupiedSeats ? t('lobbyForm.seatsTaken', { count: occupiedSeats }) : undefined}
               className={cn(
                 'relative cursor-pointer rounded-md bg-input py-2 text-center font-semibold transition hover:bg-accent has-focus-visible:ring-2 has-focus-visible:ring-ring',
                 maxPlayers === seats && 'bg-primary text-primary-foreground hover:bg-primary',
@@ -82,7 +84,7 @@ export function LobbyForm({ initial, occupiedSeats = 0, hasPassword = false, sub
       <div className="flex flex-col gap-3">
         <Label className="cursor-pointer">
           <Checkbox checked={isPrivate} onCheckedChange={(checked) => setIsPrivate(checked === true)} />
-          Private, only with password
+          {t('lobbyForm.private')}
         </Label>
         {isPrivate && (
           <TextField
@@ -91,8 +93,8 @@ export function LobbyForm({ initial, occupiedSeats = 0, hasPassword = false, sub
             value={password}
             error={errors.password}
             onChange={(e) => { setPassword(e.target.value); setErrors({ ...errors, password: undefined }); }}
-            placeholder={hasPassword ? 'New password (empty keeps the old one)' : `At least ${MIN_PASSWORD_LENGTH} characters`}
-            aria-label="Password"
+            placeholder={hasPassword ? t('lobbyForm.newPasswordPlaceholder') : t('lobbyForm.minPasswordPlaceholder', { min: MIN_PASSWORD_LENGTH })}
+            aria-label={t('auth.password')}
             autoFocus={!initial.isPrivate}
           />
         )}
@@ -101,12 +103,12 @@ export function LobbyForm({ initial, occupiedSeats = 0, hasPassword = false, sub
       {botsLocked !== undefined && (
         <Label className="cursor-pointer">
           <Checkbox checked={botsLocked} onCheckedChange={(checked) => setBotsLocked(checked === true)} />
-          Only I can add and remove bots
+          {t('lobbyForm.botsLocked')}
         </Label>
       )}
 
       <div className="flex justify-end gap-2">
-        <Button type="button" variant="soft" onClick={onCancel}>Cancel</Button>
+        <Button type="button" variant="soft" onClick={onCancel}>{t('common.cancel')}</Button>
         <Button type="submit">{submitLabel}</Button>
       </div>
     </form>

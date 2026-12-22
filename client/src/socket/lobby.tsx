@@ -1,5 +1,6 @@
 import { toast } from 'sonner';
 import { useGame } from '@/game/gameStore';
+import { t, tServer } from '@/i18n';
 import { useStore } from '@/store';
 import { MessageTypes, Page, type CustomBotConfig, type LobbyInvite, type LobbySettings, type Player, type SensesConfig } from '@/structs';
 import type { Handlers, Send } from './types';
@@ -24,20 +25,21 @@ export const lobbyHandlers: Handlers = {
 
   [MessageTypes.ResponseLobbyCreated]: (data) => {
     useStore.getState().enterLobby({ lobby: data.lobby });
-    toast('Lobby created successfully');
+    toast(t('toast.lobbyCreated'));
   },
 
   [MessageTypes.ResponseJoinLobbySuccessful]: (data) => {
     useStore.getState().enterLobby({ lobby: data.lobby, chatMessages: data.chatHistory });
     useStore.getState().removeInvite(data.lobby.id);
     toast.dismiss();
-    toast('Joined lobby successfully');
+    toast(t('toast.lobbyJoined'));
   },
 
   [MessageTypes.ResponseJoinLobbyFailed]: (data) => {
     useGame.getState().watch(null);
-    if (data.wrongPassword) useStore.getState().setFormError('joinPassword', data.message);
-    else toast(data.message || 'Failed to join lobby');
+    const msg = tServer(data.code, data.params, data.message) || t('toast.lobbyJoinFailed');
+    if (data.wrongPassword) useStore.getState().setFormError('joinPassword', msg);
+    else toast(msg);
   },
 
   [MessageTypes.ResponseLobbyUpdated]: (data) => {
@@ -62,17 +64,17 @@ export const lobbyHandlers: Handlers = {
     // Während eines Spiels meldet der Server selbst, wer geht und wer zuschaut
     if (!prevLobby.playing && !newLobby.playing) {
       leftPlayers.forEach((p) => {
-        toast(`${p.name} left the lobby`);
+        toast(t('toast.leftLobby', { name: p.name }));
       });
 
       joinedPlayers.forEach((p) => {
-        toast(`${p.name} joined the lobby`);
+        toast(t('toast.joinedLobby', { name: p.name }));
       });
     }
 
     if (newLobby.adminID !== prevLobby.adminID) {
       const admin = newLobby.players.find((p: Player) => p.id === newLobby.adminID);
-      toast(newLobby.adminID === store.player.id ? 'You are now the lobby admin' : `${admin?.name} is now the lobby admin`);
+      toast(newLobby.adminID === store.player.id ? t('toast.youAdmin') : t('toast.nowAdmin', { name: admin?.name ?? '' }));
     }
 
     store.setLobby(newLobby);
@@ -81,7 +83,7 @@ export const lobbyHandlers: Handlers = {
   [MessageTypes.ResponseLobbyLeft]: (data) => {
     useGame.getState().reset();
     useStore.getState().resetLobbyState(Page.MainMenu);
-    if (data.message) toast(data.message);
+    if (data.code || data.message) toast(tServer(data.code, data.params, data.message));
   },
 
   [MessageTypes.ResponseInviteReceived]: (data) => {
@@ -93,13 +95,13 @@ export const lobbyHandlers: Handlers = {
     };
     useStore.getState().addInvite(invite);
 
-    toast(<span><strong>{data.inviterName}</strong> invited you to <strong>{data.lobbyName}</strong></span>, {
+    toast(t('sidebar.invitedYou', { inviter: data.inviterName, lobby: data.lobbyName }), {
       id: `invite-${data.lobbyID}`,
     });
   },
 
   [MessageTypes.ResponseInviteSent]: (data) => {
-    toast(data.message);
+    toast(tServer(data.code, data.params, data.message));
   },
 
   [MessageTypes.ResponseInviteDeclined]: (data) => {
@@ -113,24 +115,24 @@ export const lobbyHandlers: Handlers = {
 
   [MessageTypes.ResponseBotCreationFailed]: (data) => {
     useStore.getState().setBotCreating(false);
-    toast(data.message || 'Failed to add bot');
+    toast(tServer(data.code, data.params, data.message) || t('toast.botAddFailed'));
   },
 
   [MessageTypes.ResponseBotJoined]: (data) => {
     useStore.getState().setBotCreating(false);
     useStore.getState().addBot(data.bot);
-    toast(`${data.bot.name} joined the lobby`);
+    toast(t('toast.joinedLobby', { name: data.bot.name }));
   },
 
   [MessageTypes.ResponseBotLeft]: (data) => {
     useStore.getState().removeBot(data.botID);
-    toast(`${data.botName} left the lobby`);
+    toast(t('toast.leftLobby', { name: data.botName }));
   },
 
   [MessageTypes.ResponseBotKeyMissing]: () => {
     const { lobby, player } = useStore.getState();
-    const hint = lobby?.adminID === player?.id ? '' : ', or ask the lobby admin to turn on bot replies for everyone';
-    toast(`Bots can't answer you yet. Add your Gemini API key in the settings${hint}`, {
+    const isAdmin = lobby?.adminID === player?.id;
+    toast(isAdmin ? t('toast.botKeyMissingAdmin') : t('toast.botKeyMissingMember'), {
       id: 'bot-key-missing',
       position: useGame.getState().view ? 'top-center' : undefined, // im Spiel nicht über dem Menü
     });

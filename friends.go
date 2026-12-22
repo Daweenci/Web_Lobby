@@ -15,17 +15,17 @@ func friendRoutes(r router) {
 func sendFriendRequestHandler(player *Player, msg AddFriendRequest) {
 	friendID, friendOK := getPlayerIdByName(msg.FriendName)
 	if !friendOK {
-		sendFriendRequestResult(player, false, "Player not found")
+		sendFriendRequestResult(player, false, CodePlayerNotFound, "Player not found")
 		return
 	}
 
 	if player.ID == friendID {
-		sendFriendRequestResult(player, false, "You cannot add yourself")
+		sendFriendRequestResult(player, false, CodeCannotAddSelf, "You cannot add yourself")
 		return
 	}
 
 	if areFriends(player.ID, friendID) {
-		sendFriendRequestResult(player, false, "You are already friends")
+		sendFriendRequestResult(player, false, CodeAlreadyFriends, "You are already friends")
 		return
 	}
 
@@ -38,16 +38,16 @@ func sendFriendRequestHandler(player *Player, msg AddFriendRequest) {
 	err := createFriendRequest(player.ID, friendID)
 	if err != nil {
 		if errors.Is(err, ErrFriendRequestExists) {
-			sendFriendRequestResult(player, false, "Friend request already sent")
+			sendFriendRequestResult(player, false, CodeFriendReqExists, "Friend request already sent")
 			return
 		}
 
 		log.Printf("sendFriendRequestHandler: %v", err)
-		sendFriendRequestResult(player, false, "Error creating friend request")
+		sendFriendRequestResult(player, false, CodeFriendReqError, "Error creating friend request")
 		return
 	}
 
-	sendFriendRequestResult(player, true, "Friend request sent")
+	sendFriendRequestResult(player, true, CodeFriendReqSent, "Friend request sent")
 
 	activePlayersLock.RLock()
 	friend, ok := activePlayers[friendID]
@@ -63,11 +63,12 @@ func sendFriendRequestHandler(player *Player, msg AddFriendRequest) {
 	})
 }
 
-func sendFriendRequestResult(player *Player, success bool, message string) {
+func sendFriendRequestResult(player *Player, success bool, code MsgCode, message string) {
 	sendResponse(player, FriendRequestSentResponse{
 		BaseResponse: newBaseResponse(ResponseFriendRequestSent),
 		Success:      success,
 		Message:      message,
+		Code:         code,
 	})
 }
 
@@ -79,7 +80,7 @@ func acceptFriendRequestHandler(player *Player, msg AcceptFriendRequestRequest) 
 func answerFriendRequest(player *Player, friendID string, acceptRequest bool) {
 	playerID := player.ID
 	if err := handleFriendRequest(friendID, playerID, acceptRequest); err != nil {
-		sendErrorToPlayer(player, "Error handling friend request")
+		sendCodeError(player, CodeFriendHandleError, "Error handling friend request", nil)
 		log.Printf("answerFriendRequest: %v", err)
 		return
 	}
@@ -156,7 +157,7 @@ func getFriendsWithOnlineStatus(playerID string) []FriendDTO {
 func removeFriendHandler(player *Player, msg RemoveFriendRequest) {
 	if err := removeFriend(player.ID, msg.FriendID); err != nil {
 		log.Printf("removeFriendHandler: %v", err)
-		sendErrorToPlayer(player, "Error removing friend")
+		sendCodeError(player, CodeFriendRemoveError, "Error removing friend", nil)
 		return
 	}
 	sendResponse(player, FriendRemovedResponse{

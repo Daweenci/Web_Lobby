@@ -24,7 +24,7 @@ func getTheme(playerID string) (theme ThemeDTO) {
 // setThemeHandler antwortet nur bei Fehlern, der Client zeigt die Farben schon.
 func setThemeHandler(player *Player, msg SetThemeRequest) {
 	if !themeName.MatchString(msg.Theme.Name) || !accentColor.MatchString(msg.Theme.Accent) {
-		sendErrorToPlayer(player, "Unknown color scheme")
+		sendCodeError(player, CodeUnknownTheme, "Unknown color scheme", nil)
 		return
 	}
 	if _, err := db.Exec(
@@ -32,6 +32,6 @@ func setThemeHandler(player *Player, msg SetThemeRequest) {
 		msg.Theme.Name, msg.Theme.Accent, player.ID,
 	); err != nil {
 		log.Printf("setThemeHandler: %v", err)
-		sendErrorToPlayer(player, "Could not save the color scheme")
+		sendCodeError(player, CodeSaveThemeFailed, "Could not save the color scheme", nil)
 	}
 }

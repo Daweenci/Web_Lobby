@@ -344,10 +344,7 @@ func matchAction(player *Player, lobbyID string, action func(g *game.Game, seat 
 	err := action(m.game, seat)
 	lobby.broadcastMatch(nil)
 	if err != nil {
-		sendResponse(player, GameRejectedResponse{
-			BaseResponse: newBaseResponse(ResponseGameRejected),
-			Message:      err.Error(),
-		})
+		sendGameRejected(player, err)
 	}
 	m.poke()
 }
@@ -402,7 +399,7 @@ func sensesGuessHandler(player *Player, msg SensesGuessRequest) {
 	err := m.senses.SetGuess(seat, msg.Answer, msg.Lock, time.Now())
 	lobby.broadcastMatch(nil)
 	if err != nil && msg.Lock {
-		sendResponse(player, GameRejectedResponse{BaseResponse: newBaseResponse(ResponseGameRejected), Message: err.Error()})
+		sendGameRejected(player, err)
 	}
 	m.poke()
 }
@@ -443,7 +440,7 @@ func blankedAction(player *Player, lobbyID string, action func(g *blanked.Game, 
 	err := action(m.blanked, seat)
 	lobby.broadcastMatch(nil)
 	if err != nil {
-		sendResponse(player, GameRejectedResponse{BaseResponse: newBaseResponse(ResponseGameRejected), Message: err.Error()})
+		sendGameRejected(player, err)
 	}
 	m.poke()
 }

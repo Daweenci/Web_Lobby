@@ -66,18 +66,18 @@ func selectGameHandler(player *Player, msg SelectGameRequest) {
 	}
 
 	lobby.Lock.Lock()
-	failure := ""
+	var failure codedText
 	switch {
 	case lobby.AdminID != player.ID:
-		failure = notAdminMessage
+		failure = codedText{code: CodeOnlyAdmin, text: notAdminMessage}
 	case !knownGame(msg.Game):
-		failure = "This game does not exist"
+		failure = codedText{code: CodeUnknownGame, text: "This game does not exist"}
 	case lobby.match != nil:
-		failure = "Wait until the current game is over"
+		failure = codedText{code: CodeWaitGameOver, text: "Wait until the current game is over"}
 	}
-	if failure != "" {
+	if failure.code != "" {
 		lobby.Lock.Unlock()
-		sendErrorToPlayer(player, failure)
+		sendCodedError(player, failure)
 		return
 	}
 	if lobby.Game == msg.Game {
@@ -115,20 +115,20 @@ func setSensesConfigHandler(player *Player, msg SetSensesConfigRequest) {
 	}
 
 	lobby.Lock.Lock()
-	failure := ""
+	var failure codedText
 	switch {
 	case lobby.AdminID != player.ID:
-		failure = notAdminMessage
+		failure = codedText{code: CodeOnlyAdmin, text: notAdminMessage}
 	case lobby.match != nil:
-		failure = "Wait until the current game is over"
+		failure = codedText{code: CodeWaitGameOver, text: "Wait until the current game is over"}
 	case len(validCats) == 0:
-		failure = "Pick at least one category"
+		failure = codedText{code: CodePickOneCategory, text: "Pick at least one category"}
 	case msg.Config.PerCategory < senses.MinPerCategory || msg.Config.PerCategory > senses.MaxPerCategory:
-		failure = "Rounds per category must be between 1 and 5"
+		failure = codedText{code: CodeRoundsRange, text: "Rounds per category must be between 1 and 5"}
 	}
-	if failure != "" {
+	if failure.code != "" {
 		lobby.Lock.Unlock()
-		sendErrorToPlayer(player, failure)
+		sendCodedError(player, failure)
 		return
 	}
 	next := senses.Config{Categories: validCats, PerCategory: msg.Config.PerCategory}

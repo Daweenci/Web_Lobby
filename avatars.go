@@ -67,12 +67,12 @@ func setAvatarHandler(player *Player, msg SetAvatarRequest) {
 	defer avatarLock.Unlock()
 
 	if !slices.Contains(avatarPresets, msg.Avatar) && (msg.Avatar == "" || msg.Avatar != getOwnPicture(player.ID)) {
-		sendErrorToPlayer(player, "Unknown profile picture")
+		sendCodeError(player, CodeUnknownAvatar, "Unknown profile picture", nil)
 		return
 	}
 	if _, err := db.Exec(`UPDATE players SET avatar = $1 WHERE id = $2`, msg.Avatar, player.ID); err != nil {
 		log.Printf("setAvatarHandler: %v", err)
-		sendErrorToPlayer(player, "Could not save the profile picture")
+		sendCodeError(player, CodeSaveAvatarFailed, "Could not save the profile picture", nil)
 		return
 	}
 	publishAvatar(player.ID, msg.Avatar)
@@ -81,15 +81,15 @@ func setAvatarHandler(player *Player, msg SetAvatarRequest) {
 // handleUploadPicture nimmt ein eigenes Bild an. Es ersetzt das vorige und ist
 // sofort das aktuelle Profilbild.
 func handleUploadPicture(w http.ResponseWriter, r *http.Request) {
-	fail := func(status int, text string) {
+	fail := func(status int, code MsgCode, text string) {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(status)
-		json.NewEncoder(w).Encode(map[string]string{"message": text})
+		json.NewEncoder(w).Encode(map[string]any{"message": text, "code": code})
 	}
 
 	player, _, err := authenticateRequest(r)
 	if err != nil {
-		fail(http.StatusUnauthorized, "Unauthorized")
+		fail(http.StatusUnauthorized, CodeUnauthorized, "Unauthorized")
 		return
 	}
 
@@ -97,15 +97,15 @@ func handleUploadPicture(w http.ResponseWriter, r *http.Request) {
 	if _, err := raw.ReadFrom(http.MaxBytesReader(w, r.Body, maxPictureBytes)); err != nil {
 		var tooLarge *http.MaxBytesError
 		if errors.As(err, &tooLarge) {
-			fail(http.StatusRequestEntityTooLarge, "This picture is too large")
+			fail(http.StatusRequestEntityTooLarge, CodePictureTooLarge, "This picture is too large")
 		} else {
-			fail(http.StatusBadRequest, "Upload failed")
+			fail(http.StatusBadRequest, CodeUploadFailed, "Upload failed")
 		}
 		return
 	}
 	picture, err := reencodePicture(raw.Bytes())
 	if err != nil {
-		fail(http.StatusBadRequest, "This file is not a usable picture")
+		fail(http.StatusBadRequest, CodePictureNotUsable, "This file is not a usable picture")
 		return
 	}
 
@@ -114,7 +114,7 @@ func handleUploadPicture(w http.ResponseWriter, r *http.Request) {
 	avatar, err := savePicture(player.ID, picture)
 	if err != nil {
 		log.Printf("handleUploadPicture: %v", err)
-		fail(http.StatusInternalServerError, "Could not save the picture")
+		fail(http.StatusInternalServerError, CodeSavePictureFailed, "Could not save the picture")
 		return
 	}
 	publishAvatar(player.ID, avatar)

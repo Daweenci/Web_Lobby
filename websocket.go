@@ -37,13 +37,6 @@ const (
 	pongTimeout  = 60 * time.Second
 )
 
-func sendErrorToPlayer(player *Player, errorMsg string) {
-	sendResponse(player, ErrorResponse{
-		BaseResponse: newBaseResponse(ResponseError),
-		Error:        errorMsg,
-	})
-}
-
 func handleWebSocket(w http.ResponseWriter, r *http.Request) {
 	log.Printf("NEW WEBSOCKET CONNECTION from %s", r.RemoteAddr)
 	// Schon der Handshake braucht ein gültiges Access-Token. Ist es abgelaufen,
@@ -80,6 +73,8 @@ func handleWebSocket(w http.ResponseWriter, r *http.Request) {
 		BaseResponse:          newBaseResponse(ResponseWelcome),
 		Player:                player.toDTO(),
 		Message:               "Welcome back, " + player.Name + "!",
+		Code:                  CodeWelcomeBack,
+		Params:                MsgParams{"name": player.Name},
 		PendingFriendRequests: getPendingFriendRequests(player.ID),
 		FriendsList:           getFriendsWithOnlineStatus(player.ID),
 		HasAPIKey:             getAPIKey(player.ID) != "",
@@ -103,7 +98,7 @@ func handleWebSocket(w http.ResponseWriter, r *http.Request) {
 
 		// Postgres kann das Zeichen 0 nicht speichern
 		if bytes.Contains(msgBytes, []byte(`\u0000`)) {
-			sendErrorToPlayer(player, "Invalid message format")
+			sendCodeError(player, CodeInvalidFormat, "Invalid message format", nil)
 			continue
 		}
 
@@ -111,7 +106,7 @@ func handleWebSocket(w http.ResponseWriter, r *http.Request) {
 			Type MessageType `json:"type"`
 		}
 		if err := json.Unmarshal(msgBytes, &base); err != nil {
-			sendErrorToPlayer(player, "Invalid message format")
+			sendCodeError(player, CodeInvalidFormat, "Invalid message format", nil)
 			continue
 		}
 		dispatch(player, base.Type, msgBytes) // siehe router.go

@@ -21,20 +21,20 @@ func lobbyAdminRoutes(r router) {
 const notAdminMessage = "Only the lobby admin can do this"
 
 // checkLobbySettings prüft die Angaben beim Erstellen und beim Ändern. Das Ergebnis
-// ist eine Fehlermeldung oder leer. needsPassword ist false, wenn eine private Lobby
+// ist ein leerer codedText bei Erfolg. needsPassword ist false, wenn eine private Lobby
 // ihr bisheriges Passwort behält.
-func checkLobbySettings(name string, maxPlayers int, needsPassword bool, password string) string {
+func checkLobbySettings(name string, maxPlayers int, needsPassword bool, password string) codedText {
 	switch {
 	case name == "":
-		return "Lobby name required"
+		return lobbySettingErr(CodeLobbyNameRequired, "Lobby name required", nil)
 	case utf8.RuneCountInString(name) > maxLobbyNameLength:
-		return fmt.Sprintf("Lobby name can have at most %d characters", maxLobbyNameLength)
+		return lobbySettingErr(CodeLobbyNameTooLong, fmt.Sprintf("Lobby name can have at most %d characters", maxLobbyNameLength), MsgParams{"max": maxLobbyNameLength})
 	case maxPlayers < minLobbyPlayers || maxPlayers > maxLobbyPlayers:
-		return fmt.Sprintf("Player count must be between %d and %d", minLobbyPlayers, maxLobbyPlayers)
+		return lobbySettingErr(CodePlayerCountRange, fmt.Sprintf("Player count must be between %d and %d", minLobbyPlayers, maxLobbyPlayers), MsgParams{"min": minLobbyPlayers, "max": maxLobbyPlayers})
 	case needsPassword && utf8.RuneCountInString(password) < minLobbyPasswordLength:
-		return fmt.Sprintf("Password must have at least %d characters", minLobbyPasswordLength)
+		return lobbySettingErr(CodePasswordMinLength, fmt.Sprintf("Password must have at least %d characters", minLobbyPasswordLength), MsgParams{"min": minLobbyPasswordLength})
 	}
-	return ""
+	return codedText{}
 }
 
 func updateLobbyHandler(player *Player, msg UpdateLobbyRequest) {
@@ -44,35 +44,35 @@ func updateLobbyHandler(player *Player, msg UpdateLobbyRequest) {
 	}
 	name := strings.TrimSpace(msg.LobbyName)
 	newPassword := msg.IsPrivate && msg.Password != ""
-	if failure := checkLobbySettings(name, msg.MaxPlayers, newPassword, msg.Password); failure != "" {
-		sendErrorToPlayer(player, failure)
+	if failure := checkLobbySettings(name, msg.MaxPlayers, newPassword, msg.Password); failure.code != "" {
+		sendCodedError(player, failure)
 		return
 	}
 	passwordHash := ""
 	if newPassword {
 		hash, err := hashPassword(msg.Password) // vor dem Lock, weil absichtlich langsam
 		if err != nil {
-			sendErrorToPlayer(player, "Password is too long")
+			sendCodeError(player, CodePasswordTooLong, "Password is too long", nil)
 			return
 		}
 		passwordHash = hash
 	}
 
 	lobby.Lock.Lock()
-	failure := ""
+	var failure codedText
 	switch {
 	case lobby.AdminID != player.ID:
-		failure = notAdminMessage
+		failure = codedText{code: CodeOnlyAdmin, text: notAdminMessage}
 	case lobby.match != nil:
-		failure = frozenMessage
+		failure = codedText{code: CodeNotWhilePlaying, text: frozenMessage}
 	case msg.MaxPlayers < len(lobby.Players)+len(lobby.Bots):
-		failure = "There are more players in the lobby than that"
+		failure = codedText{code: CodeTooManyPlayers, text: "There are more players in the lobby than that"}
 	case msg.IsPrivate && !newPassword && lobby.PasswordHash == "":
-		failure = "A private lobby needs a password"
+		failure = codedText{code: CodePrivateNeedsPass, text: "A private lobby needs a password"}
 	}
-	if failure != "" {
+	if failure.code != "" {
 		lobby.Lock.Unlock()
-		sendErrorToPlayer(player, failure)
+		sendCodedError(player, failure)
 		return
 	}
 	lobby.Name = name
@@ -101,11 +101,11 @@ func kickPlayerHandler(player *Player, msg LobbyMemberRequest) {
 		return lobby.AdminID == player.ID && p.ID == msg.TargetID && !frozen
 	})
 	if !kicked {
-		message := "This player can't be kicked"
 		if frozen {
-			message = frozenMessage
+			sendCodeError(player, CodeNotWhilePlaying, frozenMessage, nil)
+		} else {
+			sendCodeError(player, CodeCannotKick, "This player can't be kicked", nil)
 		}
-		sendErrorToPlayer(player, message)
 		return
 	}
 
@@ -114,6 +114,8 @@ func kickPlayerHandler(player *Player, msg LobbyMemberRequest) {
 		sendResponse(target, LobbyLeftResponse{
 			BaseResponse: newBaseResponse(ResponseLobbyLeft),
 			Message:      player.Name + " kicked you from the lobby",
+			Code:         CodeKickedByAdmin,
+			Params:       MsgParams{"name": player.Name},
 		})
 	}
 }
@@ -125,18 +127,18 @@ func transferAdminHandler(player *Player, msg LobbyMemberRequest) {
 	}
 
 	lobby.Lock.Lock()
-	failure := ""
+	var failure codedText
 	switch {
 	case lobby.AdminID != player.ID:
-		failure = notAdminMessage
+		failure = codedText{code: CodeOnlyAdmin, text: notAdminMessage}
 	case lobby.match != nil:
-		failure = frozenMessage
+		failure = codedText{code: CodeNotWhilePlaying, text: frozenMessage}
 	case !lobby.hasPlayer(msg.TargetID): // Bots stehen nicht in Players
-		failure = "This player is not in the lobby"
+		failure = codedText{code: CodePlayerNotInLobby, text: "This player is not in the lobby"}
 	}
-	if failure != "" {
+	if failure.code != "" {
 		lobby.Lock.Unlock()
-		sendErrorToPlayer(player, failure)
+		sendCodedError(player, failure)
 		return
 	}
 	lobby.setAdmin(msg.TargetID)
@@ -146,20 +148,13 @@ func transferAdminHandler(player *Player, msg LobbyMemberRequest) {
 	saveLobby(lobby)
 }
 
-// botChangeFailure erwartet, dass der Aufrufer lobby.Lock hält. Das Ergebnis ist
-// eine Fehlermeldung oder leer.
-func (lobby *Lobby) botChangeFailure(playerID string) string {
+// botChangeFailure erwartet, dass der Aufrufer lobby.Lock hält.
+func (lobby *Lobby) botChangeFailure(playerID string) codedText {
 	switch {
 	case lobby.match != nil:
-		return frozenMessage
+		return codedText{code: CodeNotWhilePlaying, text: frozenMessage}
 	case lobby.BotsLocked && lobby.AdminID != playerID:
-		return "Only the lobby admin can manage bots"
+		return codedText{code: CodeOnlyAdminBots, text: "Only the lobby admin can manage bots"}
 	}
-	return ""
-}
-
-func sendErrorToID(playerID, message string) {
-	if player, ok := getActivePlayer(playerID); ok {
-		sendErrorToPlayer(player, message)
-	}
+	return codedText{}
 }

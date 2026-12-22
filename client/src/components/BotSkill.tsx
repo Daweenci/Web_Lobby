@@ -1,19 +1,22 @@
+import { useT } from '@/i18n';
 import { cn } from '@/lib/utils';
-import { SKILLS, skillName } from './skills';
+import { skillName, skillNames } from './skills';
 
 type PickerProps = { value: number; onChange: (skill: number) => void; dark?: boolean; className?: string };
 
 // Fünf Stufen nebeneinander, die gewählte mit Namen darunter
 export function SkillPicker({ value, onChange, dark, className }: PickerProps) {
+  const t = useT();
+  const names = skillNames(t);
   return (
     <div className={cn('flex flex-col gap-1.5', className)}>
-      <div className="grid grid-cols-5 gap-1" role="radiogroup" aria-label="Bot skill">
-        {SKILLS.map((name, i) => {
+      <div className="grid grid-cols-5 gap-1" role="radiogroup" aria-label={t('bot.skill')}>
+        {names.map((name, i) => {
           const skill = i + 1;
           const on = skill === value;
           return (
             <button
-              key={name} type="button" role="radio" aria-checked={on} title={`${skill}: ${name}`}
+              key={skill} type="button" role="radio" aria-checked={on} title={`${skill}: ${name}`}
               onClick={() => onChange(skill)}
               className={cn(
                 'rounded-md border py-1.5 text-sm font-bold tabular-nums transition outline-none focus-visible:ring-2 focus-visible:ring-ring',
@@ -27,7 +30,7 @@ export function SkillPicker({ value, onChange, dark, className }: PickerProps) {
           );
         })}
       </div>
-      <p className={cn('text-center text-xs', dark ? 'text-white/60' : 'text-muted-foreground')}>{skillName(value)}</p>
+      <p className={cn('text-center text-xs', dark ? 'text-white/60' : 'text-muted-foreground')}>{skillName(value, t)}</p>
     </div>
   );
 }

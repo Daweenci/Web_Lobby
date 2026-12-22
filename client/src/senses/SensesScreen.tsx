@@ -4,6 +4,7 @@ import { LobbyChat, type LobbyChatProps } from '@/components/LobbyChat';
 import { Avatar } from '@/components/Avatar';
 import { Button } from '@/components/ui/button';
 import { resolveAvatar } from '@/avatars';
+import { formatDecimal, useLanguage, useT, type TranslationKey } from '@/i18n';
 import { cn } from '@/lib/utils';
 import { EmoteMenu, FullscreenButton, MenuButton, Spectators } from '@/game/GameScreen';
 import { serverNow, useGame } from '@/game/gameStore';
@@ -15,9 +16,9 @@ import { categoryOf, css, inkOn, total, type Answer, type Category, type SensesV
 import { audio, describeGap, hzAt, OCTAVES, octaveOf, pitchColor, useAudioBlocked, useTone, useWarmTone } from './tone';
 import { setVolume, toggleMute, useVolume } from '@/volume';
 import { RhythmReveal, RhythmShow, Tapper } from './Rhythm';
-import { SHAPE_NAMES, ShapeEditor, ShapeReveal, ShapeShow } from './Shape';
+import { shapeName, ShapeEditor, ShapeReveal, ShapeShow } from './Shape';
 import { TimeHolder, TimeReveal, TimeShow } from './Time';
-import { playSound, SOUND_NAMES } from './sounds';
+import { playSound, soundName } from './sounds';
 import '@/game/game.css';
 import './senses.css';
 
@@ -29,12 +30,28 @@ type Props = LobbyChatProps & {
 
 const SEND_EVERY = 150; // ms, solange jemand schiebt
 
-const NAMES: Record<Category, string> = {
-  colors: 'Colors',
-  tones: 'Tones',
-  rhythm: 'Rhythm',
-  shape: 'Shape',
-  time: 'Time',
+const CAT_KEYS: Record<Category, TranslationKey> = {
+  colors: 'senses.cat.colors',
+  tones: 'senses.cat.tones',
+  rhythm: 'senses.cat.rhythm',
+  shape: 'senses.cat.shape',
+  time: 'senses.cat.time',
+};
+
+const READY_KEYS: Record<Category, TranslationKey> = {
+  colors: 'senses.ready.colors',
+  tones: 'senses.ready.tones',
+  rhythm: 'senses.ready.rhythm',
+  shape: 'senses.ready.shape',
+  time: 'senses.ready.time',
+};
+
+const WAITING_KEYS: Record<Category, TranslationKey> = {
+  colors: 'senses.waiting.colors',
+  tones: 'senses.waiting.tones',
+  rhythm: 'senses.waiting.rhythm',
+  shape: 'senses.waiting.shape',
+  time: 'senses.waiting.time',
 };
 
 // Wie eine Antwort aussieht: Farben als sie selbst, Töne in einer Farbe nach Tonhöhe.
@@ -47,6 +64,7 @@ const ink = (cat: Category, a: Answer) => inkOn(shade(cat, a));
 const hzText = (hz: number) => `${Math.round(hz)} Hz`;
 
 export function SensesScreen({ sendGuess, sendEmote, leaveGame, ...chat }: Props) {
+  const t = useT();
   const view = useGame((state) => state.senses)!;
   const players = useGame((state) => state.players);
   const watching = useGame((state) => state.watching !== null);
@@ -59,8 +77,8 @@ export function SensesScreen({ sendGuess, sendEmote, leaveGame, ...chat }: Props
   return (
     <div className="senses-screen">
       <header className="senses-head">
-        <span className="senses-title">Sense Check</span>
-        <span className="senses-chip">{NAMES[view.category]}</span>
+        <span className="senses-title">{t('senses.title')}</span>
+        <span className="senses-chip">{t(CAT_KEYS[view.category])}</span>
         <Rounds view={view} />
         {hasSound(view.category) && <VolumeControl />}
       </header>
@@ -94,7 +112,7 @@ export function SensesScreen({ sendGuess, sendEmote, leaveGame, ...chat }: Props
 
       <nav className="game-menu">
         {!watching && (
-          <MenuButton label={unread ? `Chat, ${unread} new` : 'Chat'} onClick={toggleChat}>
+          <MenuButton label={unread ? t('chat.chatUnread', { count: unread }) : t('chat.chat')} onClick={toggleChat}>
             <MessageCircle />
             {unread > 0 && <b className="game-menu-count">{unread}</b>}
           </MenuButton>
@@ -102,14 +120,14 @@ export function SensesScreen({ sendGuess, sendEmote, leaveGame, ...chat }: Props
         <Spectators />
         <EmoteMenu onEmote={sendEmote} keys={view.phase !== 'guess'} />
         <FullscreenButton />
-        <MenuButton label={watching ? 'Stop watching' : 'Leave game'} onClick={leaveGame}><DoorOpen /></MenuButton>
+        <MenuButton label={watching ? t('ludo.stopWatching') : t('ludo.leaveGame')} onClick={leaveGame}><DoorOpen /></MenuButton>
       </nav>
 
       {chatOpen && !watching && (
         <aside className="game-chat">
           <div className="flex items-center justify-between border-b py-2 pr-2 pl-4 font-bold">
-            Game chat
-            <Button variant="ghost" size="icon" onClick={toggleChat} aria-label="Close chat"><X /></Button>
+            {t('chat.gameChat')}
+            <Button variant="ghost" size="icon" onClick={toggleChat} aria-label={t('chat.closeChat')}><X /></Button>
           </div>
           <LobbyChat {...chat} compact />
         </aside>
@@ -120,15 +138,21 @@ export function SensesScreen({ sendGuess, sendEmote, leaveGame, ...chat }: Props
 
 // Lautstärke der Töne
 function VolumeControl() {
+  const t = useT();
   const volume = useVolume('sfx');
   const Icon = volume === 0 ? VolumeX : volume < 0.5 ? Volume1 : Volume2;
+  const sfxLabel = t('settings.sfx');
   return (
-    <label className="senses-volume" title="Sound effects">
-      <button type="button" aria-label={volume === 0 ? 'Unmute' : 'Mute'} onClick={() => toggleMute('sfx')}>
+    <label className="senses-volume" title={sfxLabel}>
+      <button
+        type="button"
+        aria-label={volume === 0 ? t('settings.unmute', { label: sfxLabel }) : t('settings.mute', { label: sfxLabel })}
+        onClick={() => toggleMute('sfx')}
+      >
         <Icon className="size-4" />
       </button>
       <input
-        type="range" min={0} max={1} step={0.01} value={volume} aria-label="Sound effects volume"
+        type="range" min={0} max={1} step={0.01} value={volume} aria-label={t('settings.volumeAria', { label: sfxLabel })}
         style={{ '--fill': `${volume * 100}%` } as React.CSSProperties}
         onChange={(e) => { audio(); setVolume('sfx', Number(e.target.value)); }}
       />
@@ -147,8 +171,12 @@ function useLeft(until: number) {
 }
 
 function Rounds({ view }: { view: SensesView }) {
+  const t = useT();
   return (
-    <ol className={cn('senses-rounds', view.rounds > 12 && 'senses-rounds-many')} aria-label={`Round ${Math.min(view.round + 1, view.rounds)} of ${view.rounds}`}>
+    <ol
+      className={cn('senses-rounds', view.rounds > 12 && 'senses-rounds-many')}
+      aria-label={t('common.roundOf', { n: Math.min(view.round + 1, view.rounds), total: view.rounds })}
+    >
       {Array.from({ length: view.rounds }, (_, i) => {
         const done = view.targets[i];
         return (
@@ -184,27 +212,20 @@ export function TimeBar({ until, total: length, urgent = 0 }: { until: number; t
 }
 
 function Ready({ view }: { view: SensesView }) {
+  const t = useT();
   const left = Math.ceil(useLeft(view.until) / 1000);
   const cat = view.category;
+  const sub =
+    cat === 'colors' ? t('senses.sub.colors', { sec: view.showMs / 1000 })
+      : cat === 'tones' ? t('senses.sub.tones', { sec: view.showMs / 1000 })
+        : cat === 'rhythm' ? t('senses.sub.rhythm', { beats: view.beats ?? 0 })
+          : cat === 'shape' ? t('senses.sub.shape', { shape: shapeName(view.shape, t) })
+            : t('senses.sub.time');
   return (
     <div className="senses-center">
-      <p className="senses-kicker">Round {view.round + 1} of {view.rounds}</p>
-      <h1 className="senses-big">{{
-        colors: 'Memorize the color',
-        tones: 'Memorize the tone',
-        rhythm: 'Memorize the rhythm',
-        shape: 'Memorize the shape',
-        time: 'Memorize the duration',
-      }[cat]}</h1>
-      <p className="senses-sub">
-        {{
-          colors: `You will see it for ${view.showMs / 1000} seconds. Then mix it from memory.`,
-          tones: `You will hear it for ${view.showMs / 1000} seconds. Then find it again with the slider.`,
-          rhythm: `${view.beats} sounds in a rhythm. Then tap it back, every gap counts on its own.`,
-          shape: `Remember the position and size of the ${SHAPE_NAMES[view.shape ?? '']?.toLowerCase() ?? 'shape'}. Then drag and resize it back.`,
-          time: 'A soft tone will play. Then hold the button for the exact same length.',
-        }[cat]}
-      </p>
+      <p className="senses-kicker">{t('common.roundOf', { n: view.round + 1, total: view.rounds })}</p>
+      <h1 className="senses-big">{t(READY_KEYS[cat])}</h1>
+      <p className="senses-sub">{sub}</p>
       {hasSound(cat) && <SoundCheck sound={cat === 'rhythm' ? view.sound : undefined} warm={cat === 'time'} />}
       <div key={left} className="senses-count">{left || ''}</div>
     </div>
@@ -214,6 +235,7 @@ function Ready({ view }: { view: SensesView }) {
 // Hinweis auf den Ton, mit kurzem Probeton. Der Klick gibt den Ton im Browser frei,
 // falls er noch gesperrt ist.
 function SoundCheck({ sound, warm = false }: { sound?: string; warm?: boolean }) {
+  const t = useT();
   const [testing, setTesting] = useState(false);
   const blocked = useAudioBlocked();
   useTone(testing && !sound && !warm ? 440 : null);
@@ -230,7 +252,12 @@ function SoundCheck({ sound, warm = false }: { sound?: string; warm?: boolean })
   }, [testing]);
   return (
     <button type="button" className={cn('senses-sound', blocked && 'senses-sound-blocked')} onClick={test}>
-      <Volume2 className="size-4" /> {blocked ? 'Click to turn the sound on' : sound ? `Sound on? Hear the ${SOUND_NAMES[sound]?.toLowerCase() ?? 'sound'}` : 'Sound on? Test it'}
+      <Volume2 className="size-4" />{' '}
+      {blocked
+        ? t('senses.soundBlocked')
+        : sound
+          ? t('senses.soundTestNamed', { sound: soundName(sound, t) })
+          : t('senses.soundTest')}
     </button>
   );
 }
@@ -238,17 +265,18 @@ function SoundCheck({ sound, warm = false }: { sound?: string; warm?: boolean })
 // Der Ton spielt, solange er dran ist. Zu sehen ist nur, dass etwas spielt, nicht wie
 // hoch, sonst könnte man es ablesen statt zu hören.
 function Listen({ view, target }: { view: SensesView; target: Answer }) {
+  const t = useT();
   const blocked = useAudioBlocked();
   useTone(target.hz);
   return (
     <div className="senses-center">
-      <div className="senses-listen" role="img" aria-label="The tone to memorize">
+      <div className="senses-listen" role="img" aria-label={t('senses.toneAria')}>
         <Volume2 className="size-16" />
         {[0, 1, 2].map((i) => <i key={i} style={{ animationDelay: `${i * 0.6}s` }} />)}
       </div>
       {blocked && (
         <button type="button" className="senses-sound senses-sound-blocked" onClick={() => audio()}>
-          <Volume2 className="size-4" /> Click to hear it
+          <Volume2 className="size-4" /> {t('senses.clickToHear')}
         </button>
       )}
       <div className="w-full max-w-[34rem]"><TimeBar until={view.until} total={view.showMs} /></div>
@@ -257,9 +285,10 @@ function Listen({ view, target }: { view: SensesView; target: Answer }) {
 }
 
 function Show({ view, target }: { view: SensesView; target: Answer }) {
+  const t = useT();
   return (
     <div className="senses-center">
-      <div className="senses-show" style={{ background: css(target) }} aria-label="The color to memorize" role="img" />
+      <div className="senses-show" style={{ background: css(target) }} aria-label={t('senses.colorAria')} role="img" />
       <div className="w-full max-w-[34rem]"><TimeBar until={view.until} total={view.showMs} /></div>
     </div>
   );
@@ -300,36 +329,38 @@ function useAnswer({ view, sendGuess }: GuessProps) {
 }
 
 export function LockButton({ locked, lock }: { locked: boolean; lock: () => void }) {
+  const t = useT();
   return (
     <Button size="lg" className="senses-lock" disabled={locked} onClick={lock}>
-      {locked ? <><Check /> Waiting for the others</> : <><Lock /> Lock in</>}
+      {locked ? <><Check /> {t('senses.waitingOthers')}</> : <><Lock /> {t('senses.lockIn')}</>}
     </Button>
   );
 }
 
 function Mixer(props: GuessProps) {
+  const t = useT();
   const { view } = props;
   const { answer: color, change, lock, locked } = useAnswer(props);
   const { h, s, v } = color;
   return (
-    <div className="senses-mixer senses-mixer-tone">
+    <div className="senses-mixer">
       <div className="senses-preview" style={{ background: css(color) }}>
-        {locked && <span className="senses-locked" style={{ color: inkOn(color) }}><Lock className="size-5" /> Locked in</span>}
+        {locked && <span className="senses-locked" style={{ color: inkOn(color) }}><Lock className="size-5" /> {t('senses.lockedIn')}</span>}
       </div>
       <div className="senses-controls">
         <TimeBar until={view.until} total={view.guessMs} urgent={5000} />
         <ColorSlider
-          label="Hue" value={h} max={360} disabled={locked} thumb={`hsl(${h} 100% 50%)`}
+          label={t('senses.hue')} value={h} max={360} disabled={locked} thumb={`hsl(${h} 100% 50%)`}
           track="linear-gradient(to right, hsl(0 100% 50%), hsl(60 100% 50%), hsl(120 100% 50%), hsl(180 100% 50%), hsl(240 100% 50%), hsl(300 100% 50%), hsl(360 100% 50%))"
           onChange={(x) => change({ ...color, h: x })}
         />
         <ColorSlider
-          label="Saturation" value={s} max={100} disabled={locked} thumb={css(color)}
+          label={t('senses.saturation')} value={s} max={100} disabled={locked} thumb={css(color)}
           track={`linear-gradient(to right, ${css({ h, s: 0, v })}, ${css({ h, s: 100, v })})`}
           onChange={(x) => change({ ...color, s: x })}
         />
         <ColorSlider
-          label="Brightness" value={v} max={100} disabled={locked} thumb={css(color)}
+          label={t('senses.brightness')} value={v} max={100} disabled={locked} thumb={css(color)}
           track={`linear-gradient(to right, #000, ${css({ h, s, v: 100 })})`}
           onChange={(x) => change({ ...color, v: x })}
         />
@@ -342,6 +373,7 @@ function Mixer(props: GuessProps) {
 // Ein Regler für die Tonhöhe, gleich weit je Oktave. Beim Schieben spielt der eigene
 // Ton, sonst auf Knopfdruck.
 function Tuner(props: GuessProps) {
+  const t = useT();
   const { view } = props;
   const { answer, change, lock, locked } = useAnswer(props);
   const [listening, setListening] = useState(false);
@@ -357,26 +389,26 @@ function Tuner(props: GuessProps) {
         className={cn('senses-preview senses-tuner-play', on && 'senses-tuner-on')}
         disabled={locked}
         onClick={() => { audio(); setListening(!listening); }}
-        aria-label={listening ? 'Stop your tone' : 'Play your tone'}
+        aria-label={listening ? t('senses.stopTone') : t('senses.playTone')}
       >
         {locked
-          ? <span className="senses-locked"><Lock className="size-5" /> Locked in</span>
+          ? <span className="senses-locked"><Lock className="size-5" /> {t('senses.lockedIn')}</span>
           : <>
               {listening ? <Square className="size-12" /> : <Play className="size-14" />}
-              <span>{listening ? 'Stop' : 'Play your tone'}</span>
+              <span>{listening ? t('senses.stop') : t('senses.playTone')}</span>
               {[0, 1, 2].map((i) => <i key={i} style={{ animationDelay: `${i * 0.6}s` }} />)}
             </>}
       </button>
       <div className="senses-controls">
         <TimeBar until={view.until} total={view.guessMs} urgent={5000} />
         <ColorSlider
-          label="Pitch" value={octave} max={OCTAVES} step={1 / 300} disabled={locked} thumb="#f4f4f5"
+          label={t('senses.pitch')} value={octave} max={OCTAVES} step={1 / 300} disabled={locked} thumb="#f4f4f5"
           track="linear-gradient(to right, #34343c, #8a8a96 55%, #dcdce4)"
           onChange={(x) => { audio(); setDragging(true); change({ ...answer, hz: hzAt(x) }); }}
           onRelease={() => setDragging(false)}
         />
         <p className="senses-tuner-hint">
-          {blocked ? 'Click anywhere to turn the sound on.' : 'Low on the left, high on the right. You hear your tone while you drag.'}
+          {blocked ? t('senses.tunerBlocked') : t('senses.tunerHint')}
         </p>
         <LockButton locked={locked} lock={lock} />
       </div>
@@ -385,15 +417,10 @@ function Tuner(props: GuessProps) {
 }
 
 function Waiting({ view }: { view: SensesView }) {
+  const t = useT();
   return (
     <div className="senses-center">
-      <h1 className="senses-big">{{
-        colors: 'Everyone is mixing',
-        tones: 'Everyone is tuning',
-        rhythm: 'Everyone is tapping',
-        shape: 'Everyone is placing the shape',
-        time: 'Everyone is holding the button',
-      }[view.category]}</h1>
+      <h1 className="senses-big">{t(WAITING_KEYS[view.category])}</h1>
       <div className="w-full max-w-[34rem]"><TimeBar until={view.until} total={view.guessMs} /></div>
     </div>
   );
@@ -401,6 +428,8 @@ function Waiting({ view }: { view: SensesView }) {
 
 // Groß der eigene Vergleich, darunter kleiner die der anderen
 function Reveal({ view, players }: { view: SensesView; players: GamePlayer[] }) {
+  const t = useT();
+  const lang = useLanguage();
   const round = view.round;
   const target = view.target!;
   const cat = view.category;
@@ -415,19 +444,19 @@ function Reveal({ view, players }: { view: SensesView; players: GamePlayer[] }) 
       <div className="senses-compare">
         <div className="senses-half" style={{ background: paint(cat, target), color: ink(cat, target) }}>
           {tones && <PlayHz hz={target.hz} />}
-          <span className="senses-half-label">Original</span>
+          <span className="senses-half-label">{t('senses.original')}</span>
         </div>
         {mine?.guess && (
           <div className="senses-half senses-half-yours" style={{ background: paint(cat, mine.guess), color: ink(cat, mine.guess) }}>
             {tones && <PlayHz hz={mine.guess.hz} />}
-            <span className="senses-half-label">Yours</span>
+            <span className="senses-half-label">{t('senses.yours')}</span>
           </div>
         )}
         {mine && (
           <div className="senses-points">
             <b>{mine.points}</b>
-            <span>points · #{rows.indexOf(mine) + 1} of {rows.length}</span>
-            {tones && mine.guess && <span>{describeGap(target.hz, mine.guess.hz)}</span>}
+            <span>{t('senses.pointsRank', { rank: rows.indexOf(mine) + 1, total: rows.length })}</span>
+            {tones && mine.guess && <span>{describeGap(target.hz, mine.guess.hz, t, lang)}</span>}
           </div>
         )}
       </div>
@@ -438,10 +467,10 @@ function Reveal({ view, players }: { view: SensesView; players: GamePlayer[] }) 
               {/* Wie der eigene Vergleich: links das Original, rechts ihre Farbe */}
               <span className="senses-pair">
                 <i style={{ background: paint(cat, target), color: ink(cat, target) }}>
-                  {tones && <PlayHz hz={target.hz} small />}Original
+                  {tones && <PlayHz hz={target.hz} small />}{t('senses.original')}
                 </i>
                 <i style={{ background: r.guess ? paint(cat, r.guess) : 'transparent', color: r.guess ? ink(cat, r.guess) : undefined }}>
-                  {tones && r.guess && <PlayHz hz={r.guess.hz} small />}Theirs
+                  {tones && r.guess && <PlayHz hz={r.guess.hz} small />}{t('senses.theirs')}
                 </i>
               </span>
               <span className="senses-other-name">
@@ -458,6 +487,7 @@ function Reveal({ view, players }: { view: SensesView; players: GamePlayer[] }) 
 
 // Frequenz mit Knopf zum Anhören
 function PlayHz({ hz, small = false }: { hz: number; small?: boolean }) {
+  const t = useT();
   const [playing, setPlaying] = useState(false);
   useTone(playing ? hz : null);
   useEffect(() => {
@@ -470,7 +500,7 @@ function PlayHz({ hz, small = false }: { hz: number; small?: boolean }) {
       type="button"
       className={cn('senses-hz', small && 'senses-hz-small', playing && 'senses-hz-on')}
       onClick={() => { audio(); setPlaying(!playing); }}
-      aria-label={`Play ${hzText(hz)}`}
+      aria-label={t('senses.playHzAria', { hz: hzText(hz) })}
     >
       {playing ? <Square /> : <Play />}
       {hzText(hz)}
@@ -479,61 +509,66 @@ function PlayHz({ hz, small = false }: { hz: number; small?: boolean }) {
 }
 
 function Final({ view, players }: { view: SensesView; players: GamePlayer[] }) {
+  const t = useT();
+  const lang = useLanguage();
   const reset = useGame((state) => state.reset);
   const rows = view.seats.map((s, seat) => ({ seat, s })).sort((a, b) => total(b.s.points) - total(a.s.points));
   return (
     <div className="senses-final">
       <Trophy className="mx-auto size-12 text-[#f3c65a]" />
-      <h1 className="senses-big text-center">{view.winner === view.you ? 'You won!' : `${players[view.winner]?.name} won`}</h1>
+      <h1 className="senses-big text-center">
+        {view.winner === view.you ? t('common.youWon') : t('common.playerWon', { name: players[view.winner]?.name ?? t('common.someone') })}
+      </h1>
       <div className="senses-table-wrap">
-      <table className="senses-table">
-        <thead>
-          <tr>
-            <th colSpan={2} className="text-left">Player</th>
-            {view.targets.map((t, i) => {
-              const cat = categoryOf(view, i);
-              return (
-                <th key={i} className={cn(i > 0 && i % view.perCategory === 0 && 'senses-table-group')}>
-                  <i
-                    className="senses-swatch"
-                    style={{ background: paint(cat, t) }}
-                    title={
-                      cat === 'tones' ? hzText(t.hz)
-                        : cat === 'rhythm' ? SOUND_NAMES[t.sound ?? '']
-                          : cat === 'shape' ? SHAPE_NAMES[t.shape ?? '']
-                            : cat === 'time' ? `${((t.ms ?? 0) / 1000).toFixed(2)} s`
-                              : `Round ${i + 1}`
-                    }
-                  />
-                </th>
-              );
-            })}
-            <th>Total</th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map(({ seat, s }, place) => (
-            <tr key={seat} className={cn(seat === view.you && 'senses-me')}>
-              <td className="w-6 text-white/60 tabular-nums">{place + 1}.</td>
-              <td className="max-w-[10rem] truncate font-semibold">{players[seat]?.name}</td>
-              {s.points.map((p, i) => (
-                <td key={i} className={cn('tabular-nums', i > 0 && i % view.perCategory === 0 && 'senses-table-group')}>
-                  <span className="senses-cell"><i style={{ background: s.guesses?.[i] ? paint(categoryOf(view, i), s.guesses[i]) : 'transparent' }} />{p}</span>
-                </td>
-              ))}
-              <td className="font-bold tabular-nums">{total(s.points)}</td>
+        <table className="senses-table">
+          <thead>
+            <tr>
+              <th colSpan={2} className="text-left">{t('common.player')}</th>
+              {view.targets.map((target, i) => {
+                const cat = categoryOf(view, i);
+                return (
+                  <th key={i} className={cn(i > 0 && i % view.perCategory === 0 && 'senses-table-group')}>
+                    <i
+                      className="senses-swatch"
+                      style={{ background: paint(cat, target) }}
+                      title={
+                        cat === 'tones' ? hzText(target.hz)
+                          : cat === 'rhythm' ? soundName(target.sound, t)
+                            : cat === 'shape' ? shapeName(target.shape, t)
+                              : cat === 'time' ? `${formatDecimal((target.ms ?? 0) / 1000, 2, lang)} s`
+                                : t('common.round', { n: i + 1 })
+                      }
+                    />
+                  </th>
+                );
+              })}
+              <th>{t('common.total')}</th>
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {rows.map(({ seat, s }, place) => (
+              <tr key={seat} className={cn(seat === view.you && 'senses-me')}>
+                <td className="w-6 text-white/60 tabular-nums">{place + 1}.</td>
+                <td className="max-w-[10rem] truncate font-semibold">{players[seat]?.name}</td>
+                {s.points.map((p, i) => (
+                  <td key={i} className={cn('tabular-nums', i > 0 && i % view.perCategory === 0 && 'senses-table-group')}>
+                    <span className="senses-cell"><i style={{ background: s.guesses?.[i] ? paint(categoryOf(view, i), s.guesses[i]) : 'transparent' }} />{p}</span>
+                  </td>
+                ))}
+                <td className="font-bold tabular-nums">{total(s.points)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
       </div>
-      <Button className="senses-back mt-6 w-full" onClick={reset}>Back to the lobby</Button>
+      <Button className="senses-back mt-6 w-full" onClick={reset}>{t('common.backToLobby')}</Button>
     </div>
   );
 }
 
 // Wer mitspielt, mit Punktestand, Häkchen beim Festlegen und dem letzten Emote
 function PlayerStrip({ view, players }: { view: SensesView; players: GamePlayer[] }) {
+  const t = useT();
   return (
     <ul className="senses-players">
       {view.seats.map((s, seat) => {
@@ -543,9 +578,9 @@ function PlayerStrip({ view, players }: { view: SensesView; players: GamePlayer[
             <Avatar avatar={resolveAvatar(s.id, p?.avatar ?? '')} name={p?.name ?? ''} className="size-8" />
             <span className="min-w-0">
               <span className="block truncate text-sm font-semibold">{p?.name}</span>
-              <span className="block text-xs text-white/60 tabular-nums">{total(s.points)} pts</span>
+              <span className="block text-xs text-white/60 tabular-nums">{total(s.points)} {t('common.pts')}</span>
             </span>
-            {view.phase === 'guess' && s.locked && <Check className="senses-player-check" aria-label="Locked in" />}
+            {view.phase === 'guess' && s.locked && <Check className="senses-player-check" aria-label={t('senses.lockedIn')} />}
             <PlayerEmote seat={seat} />
           </li>
         );

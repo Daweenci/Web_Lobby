@@ -3,16 +3,17 @@ import { Drum, Eye, Music2, Shapes, Timer } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Modal } from '@/components/ui/modal';
+import { useT, type TranslationKey } from '@/i18n';
 import { cn } from '@/lib/utils';
 import type { SensesCategory, SensesConfig } from '@/structs';
 
 // Feste interne Reihenfolge der Kategorien (wie Categories in senses/game.go)
-const ALL_CATEGORIES: { id: SensesCategory; label: string; hint: string; icon: typeof Eye }[] = [
-  { id: 'colors', label: 'Colors', hint: 'Mix a color from memory', icon: Eye },
-  { id: 'tones', label: 'Tones', hint: 'Find a tone with the pitch slider', icon: Music2 },
-  { id: 'rhythm', label: 'Rhythm', hint: 'Tap back a rhythm of sounds', icon: Drum },
-  { id: 'shape', label: 'Shape', hint: 'Place and resize a shape on an X/Y cross', icon: Shapes },
-  { id: 'time', label: 'Time', hint: 'Hold the button for the exact duration', icon: Timer },
+const ALL_CATEGORIES: { id: SensesCategory; labelKey: TranslationKey; hintKey: TranslationKey; icon: typeof Eye }[] = [
+  { id: 'colors', labelKey: 'senses.cat.colors', hintKey: 'sensesSettings.cat.colors.hint', icon: Eye },
+  { id: 'tones', labelKey: 'senses.cat.tones', hintKey: 'sensesSettings.cat.tones.hint', icon: Music2 },
+  { id: 'rhythm', labelKey: 'senses.cat.rhythm', hintKey: 'sensesSettings.cat.rhythm.hint', icon: Drum },
+  { id: 'shape', labelKey: 'senses.cat.shape', hintKey: 'sensesSettings.cat.shape.hint', icon: Shapes },
+  { id: 'time', labelKey: 'senses.cat.time', hintKey: 'sensesSettings.cat.time.hint', icon: Timer },
 ];
 
 const DEFAULT_CONFIG: SensesConfig = {
@@ -28,6 +29,7 @@ type SensesSettingsModalProps = {
 };
 
 export function SensesSettingsModal({ config, canEdit, onClose, onSave }: SensesSettingsModalProps) {
+  const t = useT();
   const initial = config && config.categories.length > 0 ? config : DEFAULT_CONFIG;
   const [selected, setSelected] = useState<Set<SensesCategory>>(() => new Set(initial.categories));
   const [perCategory, setPerCategory] = useState(initial.perCategory);
@@ -52,15 +54,15 @@ export function SensesSettingsModal({ config, canEdit, onClose, onSave }: Senses
   };
 
   return (
-    <Modal title="Sense Check settings" onClose={onClose} className="max-w-md">
+    <Modal title={t('sensesSettings.title')} onClose={onClose} className="max-w-md">
       <div className="flex flex-col gap-6">
         <div>
           <div className="mb-2 flex items-center justify-between">
-            <h3 className="text-sm font-semibold">Categories</h3>
-            <span className="text-xs text-muted-foreground">Fixed order</span>
+            <h3 className="text-sm font-semibold">{t('sensesSettings.categories')}</h3>
+            <span className="text-xs text-muted-foreground">{t('sensesSettings.fixedOrder')}</span>
           </div>
           <ul className="flex flex-col gap-1.5">
-            {ALL_CATEGORIES.map(({ id, label, hint, icon: Icon }) => {
+            {ALL_CATEGORIES.map(({ id, labelKey, hintKey, icon: Icon }) => {
               const on = selected.has(id);
               const lastOne = on && selected.size === 1;
               return (
@@ -80,8 +82,8 @@ export function SensesSettingsModal({ config, canEdit, onClose, onSave }: Senses
                     <Checkbox checked={on} disabled={!canEdit || lastOne} tabIndex={-1} className="pointer-events-none" />
                     <Icon className={cn('size-4 shrink-0', on ? 'text-primary' : 'text-muted-foreground')} aria-hidden />
                     <span className="min-w-0 flex-1 leading-tight">
-                      <span className="block text-sm font-semibold">{label}</span>
-                      <span className="block text-xs text-muted-foreground">{hint}</span>
+                      <span className="block text-sm font-semibold">{t(labelKey)}</span>
+                      <span className="block text-xs text-muted-foreground">{t(hintKey)}</span>
                     </span>
                   </button>
                 </li>
@@ -92,9 +94,13 @@ export function SensesSettingsModal({ config, canEdit, onClose, onSave }: Senses
 
         <div className="flex items-center justify-between gap-4">
           <div className="leading-tight">
-            <h3 className="text-sm font-semibold">Rounds per category</h3>
+            <h3 className="text-sm font-semibold">{t('sensesSettings.roundsPerCat')}</h3>
             <p className="mt-0.5 text-xs text-muted-foreground tabular-nums">
-              {perCategory}× · {totalRounds} {totalRounds === 1 ? 'round' : 'rounds'} total
+              {t('sensesSettings.totalSummary', {
+                per: perCategory,
+                total: totalRounds,
+                unit: totalRounds === 1 ? t('common.roundSingular') : t('common.roundPlural'),
+              })}
             </p>
           </div>
           <div className="w-40 shrink-0">
@@ -105,7 +111,7 @@ export function SensesSettingsModal({ config, canEdit, onClose, onSave }: Senses
               step={1}
               value={perCategory}
               disabled={!canEdit}
-              aria-label="Rounds per category"
+              aria-label={t('sensesSettings.roundsPerCat')}
               className="volume-range w-full disabled:cursor-default disabled:opacity-70"
               style={{ '--fill': `${((perCategory - 1) / 4) * 100}%` } as React.CSSProperties}
               onChange={(e) => setPerCategory(Number(e.target.value))}
@@ -120,13 +126,13 @@ export function SensesSettingsModal({ config, canEdit, onClose, onSave }: Senses
 
         {canEdit ? (
           <div className="flex justify-end gap-2">
-            <Button variant="soft" onClick={onClose}>Cancel</Button>
-            <Button onClick={save}>Save</Button>
+            <Button variant="soft" onClick={onClose}>{t('common.cancel')}</Button>
+            <Button onClick={save}>{t('common.save')}</Button>
           </div>
         ) : (
           <div className="flex items-center justify-between gap-3">
-            <p className="text-xs text-muted-foreground">Only the lobby admin can change game settings before the match starts.</p>
-            <Button variant="soft" onClick={onClose}>Close</Button>
+            <p className="text-xs text-muted-foreground">{t('sensesSettings.adminOnly')}</p>
+            <Button variant="soft" onClick={onClose}>{t('common.close')}</Button>
           </div>
         )}
       </div>

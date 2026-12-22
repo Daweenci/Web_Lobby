@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Hand, Play, RotateCcw, Square, Volume2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { formatDecimal, useLanguage, useT, type Language } from '@/i18n';
 import { cn } from '@/lib/utils';
 import { serverNow } from '@/game/gameStore';
 import type { GamePlayer } from '@/game/types';
@@ -16,17 +17,12 @@ const LEAD_IN = 800; // ms Stille vor dem Ton, wie timeLeadIn in senses/time.go
 const RING_R = 44;
 const RING_C = 2 * Math.PI * RING_R;
 
-const sec = (ms: number) => `${(ms / 1000).toFixed(2)} s`;
+const secNum = (ms: number, lang: Language) => formatDecimal(ms / 1000, 2, lang);
+const sec = (ms: number, lang: Language) => `${secNum(ms, lang)} s`;
 const scoreTone = (pts: number) => (pts >= 75 ? 'good' : pts >= 45 ? 'okay' : 'off');
 
-function describeTimeGap(targetMs: number, guessMs: number) {
-  if (guessMs <= 0) return 'Not held';
-  const diff = guessMs - targetMs;
-  if (Math.abs(diff) < 80) return 'Spot on!';
-  return `${(Math.abs(diff) / 1000).toFixed(2)} s too ${diff > 0 ? 'long' : 'short'}`;
-}
-
 export function TimeShow({ view, target }: { view: SensesView; target: Answer }) {
+  const t = useT();
   const blocked = useAudioBlocked();
   const [active, setActive] = useState(false);
   const ringRef = useRef<SVGCircleElement>(null);
@@ -54,7 +50,7 @@ export function TimeShow({ view, target }: { view: SensesView; target: Answer })
 
   return (
     <div className="senses-center">
-      <div className={cn('senses-time-disc', active && 'senses-time-disc-on')} role="img" aria-label="The duration to memorize">
+      <div className={cn('senses-time-disc', active && 'senses-time-disc-on')} role="img" aria-label={t('senses.durationAria')}>
         <svg viewBox="0 0 100 100" className="senses-time-ring">
           <circle cx={50} cy={50} r={RING_R} className="senses-time-ring-bg" />
           <circle
@@ -71,7 +67,7 @@ export function TimeShow({ view, target }: { view: SensesView; target: Answer })
       </div>
       {blocked && (
         <button type="button" className="senses-sound senses-sound-blocked" onClick={() => audio()}>
-          <Volume2 className="size-4" /> Click to hear it
+          <Volume2 className="size-4" /> {t('senses.clickToHear')}
         </button>
       )}
       <div className="w-full max-w-[34rem]"><TimeBar until={view.until} total={view.showMs} /></div>
@@ -86,6 +82,7 @@ export function TimeHolder({
   view: SensesView;
   sendGuess: (answer: Answer, lock: boolean) => void;
 }) {
+  const t = useT();
   const locked = view.seats[view.you]?.locked ?? false;
   const [holding, setHolding] = useState(false);
   const [ms, setMs] = useState(view.guess?.ms ?? 0);
@@ -178,36 +175,34 @@ export function TimeHolder({
         onPointerUp={endHold}
         onPointerCancel={endHold}
         onKeyDown={(e) => { if (e.key === 'Enter') e.preventDefault(); }}
-        aria-label="Hold to match the duration"
+        aria-label={t('senses.holdAria')}
       >
         {locked
-          ? <span className="senses-locked">Locked in</span>
+          ? <span className="senses-locked">{t('senses.lockedIn')}</span>
           : holding
             ? <>
                 <Hand className="size-14" />
-                <span>Holding…</span>
+                <span>{t('senses.holding')}</span>
                 {[0, 1, 2].map((i) => <i key={i} className="senses-hold-wave" style={{ animationDelay: `${i * 0.6}s` }} />)}
               </>
             : <>
                 <Hand className="size-14" />
-                <span>{tries === 0 ? 'Press and hold' : 'Hold again to retry'}</span>
+                <span>{tries === 0 ? t('senses.pressAndHold') : t('senses.holdAgain')}</span>
               </>}
       </button>
 
       <div className="senses-controls">
         <TimeBar until={view.until} total={view.guessMs} urgent={5000} />
         <div className="senses-tap-count">
-          <span>{holding ? 'Release when the time is up' : tries === 0 ? 'No attempt yet' : 'Attempt saved'}</span>
-          <span>{tries > 0 ? `${tries} ${tries === 1 ? 'try' : 'tries'}` : ''}</span>
+          <span>{holding ? t('senses.releaseWhenUp') : tries === 0 ? t('senses.noAttempt') : t('senses.attemptSaved')}</span>
+          <span>{tries > 0 ? t('senses.triesCount', { n: tries, unit: tries === 1 ? t('senses.trySingular') : t('senses.tryPlural') }) : ''}</span>
         </div>
         <p className="senses-tuner-hint">
-          {blocked
-            ? 'Click the pad or anywhere to turn the sound on.'
-            : 'Hold the pad or Space for as long as the tone played. You can try again before locking in.'}
+          {blocked ? t('senses.holdBlocked') : t('senses.holdHint')}
         </p>
         <div className="senses-tap-buttons">
           <Button size="lg" variant="ghost" className="senses-again" disabled={locked || (ms === 0 && !holding)} onClick={reset}>
-            <RotateCcw /> Clear
+            <RotateCcw /> {t('senses.clear')}
           </Button>
           <LockButton locked={locked} lock={lock} />
         </div>
@@ -249,16 +244,18 @@ function DurationBars({
   points: number;
   small?: boolean;
 }) {
+  const t = useT();
+  const lang = useLanguage();
   const max = Math.max(targetMs, guessMs, 1000);
   const pct = (v: number) => `${Math.max(0, Math.min(100, (v / max) * 100))}%`;
   const tone = scoreTone(points);
   return (
     <div className={cn('senses-timeline', small && 'senses-timeline-small')}>
       <div className="senses-track">
-        <span className="senses-track-label">Original</span>
+        <span className="senses-track-label">{t('senses.original')}</span>
         <span className="senses-duration-lane">
           <i className="senses-duration-bar" style={{ width: pct(targetMs) }} />
-          {!small && <em>{sec(targetMs)}</em>}
+          {!small && <em>{sec(targetMs, lang)}</em>}
         </span>
       </div>
       <div className="senses-track">
@@ -266,8 +263,8 @@ function DurationBars({
         <span className="senses-duration-lane">
           {guessMs > 0
             ? <i className={cn('senses-duration-bar', `senses-bar-${tone}`)} style={{ width: pct(guessMs) }} />
-            : <span className="senses-track-missing">Not held</span>}
-          {!small && guessMs > 0 && <em>{sec(guessMs)}</em>}
+            : <span className="senses-track-missing">{t('senses.notHeld')}</span>}
+          {!small && guessMs > 0 && <em>{sec(guessMs, lang)}</em>}
         </span>
       </div>
     </div>
@@ -275,6 +272,8 @@ function DurationBars({
 }
 
 export function TimeReveal({ view, players }: { view: SensesView; players: GamePlayer[] }) {
+  const t = useT();
+  const lang = useLanguage();
   const round = view.round;
   const targetMs = view.target!.ms ?? 0;
   const rows = view.seats
@@ -282,19 +281,29 @@ export function TimeReveal({ view, players }: { view: SensesView; players: GameP
     .sort((a, b) => b.points - a.points);
   const mine = rows.find((r) => r.seat === view.you);
   const others = rows.filter((r) => r.seat !== view.you);
+
+  const describeGap = (guessMs: number) => {
+    if (guessMs <= 0) return t('senses.notHeld');
+    const diff = guessMs - targetMs;
+    if (Math.abs(diff) < 80) return t('senses.spotOnBang');
+    return diff > 0
+      ? t('senses.tooLong', { sec: secNum(Math.abs(diff), lang) })
+      : t('senses.tooShort', { sec: secNum(Math.abs(diff), lang) });
+  };
+
   return (
     <div className={cn('senses-reveal', others.length === 0 && 'senses-reveal-solo')}>
       <div className="senses-compare senses-rhythm">
         <div className="senses-rhythm-head">
-          <PlayDuration ms={targetMs} label={`Original · ${sec(targetMs)}`} />
-          {mine && mine.ms > 0 && <PlayDuration ms={mine.ms} label={`Yours · ${sec(mine.ms)}`} />}
+          <PlayDuration ms={targetMs} label={t('senses.originalSec', { sec: secNum(targetMs, lang) })} />
+          {mine && mine.ms > 0 && <PlayDuration ms={mine.ms} label={t('senses.yoursSec', { sec: secNum(mine.ms, lang) })} />}
         </div>
-        <DurationBars targetMs={targetMs} guessMs={mine?.ms ?? 0} mine={mine ? 'Yours' : ''} points={mine?.points ?? 0} />
+        <DurationBars targetMs={targetMs} guessMs={mine?.ms ?? 0} mine={mine ? t('senses.yours') : ''} points={mine?.points ?? 0} />
         {mine && (
           <div className="senses-points senses-rhythm-points">
             <b>{mine.points}</b>
-            <span>points · #{rows.indexOf(mine) + 1} of {rows.length}</span>
-            <span>{describeTimeGap(targetMs, mine.ms)}</span>
+            <span>{t('senses.pointsRank', { rank: rows.indexOf(mine) + 1, total: rows.length })}</span>
+            <span>{describeGap(mine.ms)}</span>
           </div>
         )}
       </div>
@@ -302,7 +311,7 @@ export function TimeReveal({ view, players }: { view: SensesView; players: GameP
         <ol className={cn('senses-others', others.length > 4 && 'senses-others-many')}>
           {others.map((r, i) => (
             <li key={r.seat} className="senses-other" style={{ animationDelay: `${250 + i * 80}ms` }}>
-              <DurationBars targetMs={targetMs} guessMs={r.ms} mine="Theirs" points={r.points} small />
+              <DurationBars targetMs={targetMs} guessMs={r.ms} mine={t('senses.theirs')} points={r.points} small />
               <span className="senses-other-name">
                 <span className="truncate font-semibold">{players[r.seat]?.name}</span>
                 <b>{r.points}</b>

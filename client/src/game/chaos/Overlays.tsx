@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { gameDate, useGame } from '@/game/gameStore';
-import { CHAOS, TIMES, type ChaosKind } from './chaos';
+import { useT } from '@/i18n';
+import { chaosInfo, TIMES, type ChaosKind } from './chaos';
 import { ChaosBack, ChaosCard } from './ChaosCard';
 import { cancelPick, useChaos } from './store';
 
@@ -20,6 +21,7 @@ const DEAL_STEP = 70; // ms zwischen zwei Karten
 const DEAL_FLIGHT = TIMES.arrival - (DEAL - 1) * DEAL_STEP - 140; // die letzte liegt kurz vor dem Ende
 
 function ArrivalShow() {
+  const t = useT();
   const cards = useRef<HTMLDivElement>(null);
   const [landed, setLanded] = useState(false);
   const [title, setTitle] = useState<{ x: number; y: number } | null>(null);
@@ -62,8 +64,8 @@ function ArrivalShow() {
       {landed && <ArrivalRing />}
       {title && (
         <div className="chaos-arrival-text" style={{ left: title.x, top: title.y }}>
-          <span className="chaos-arrival-title">CHAOS STACK!</span>
-          <span className="chaos-arrival-sub">Half of all figures are home. Things get weird now</span>
+          <span className="chaos-arrival-title">{t('chaos.stackTitle')}</span>
+          <span className="chaos-arrival-sub">{t('chaos.stackSub')}</span>
         </div>
       )}
     </div>
@@ -112,6 +114,7 @@ function sparks(stage: HTMLElement, mid: { x: number; y: number }, end: { x: num
 }
 
 export function DrawShow() {
+  const t = useT();
   const show = useChaos((s) => s.show);
   const root = useRef<HTMLDivElement>(null);
   const fly = useRef<HTMLDivElement>(null);
@@ -174,7 +177,7 @@ export function DrawShow() {
   }, [show]);
 
   if (!show) return null;
-  const info = CHAOS[show.kind];
+  const info = chaosInfo(show.kind, t);
   return (
     <div ref={root} className="chaos-show" style={{ '--glow': info.color, '--show': `${TIMES.reveal}ms` } as React.CSSProperties}>
       <div className="chaos-show-veil" />
@@ -209,7 +212,8 @@ export function Banner() {
 }
 
 function BannerBody({ active }: { active: NonNullable<ReturnType<typeof useChaos.getState>['active']> }) {
-  const info = CHAOS[active.kind];
+  const t = useT();
+  const info = chaosInfo(active.kind, t);
   // nur einmal beim Erscheinen: würde sich die Verzögerung bei jedem Neuzeichnen
   // ändern, spränge der Balken jedes Mal nach vorne
   const [elapsed] = useState(() => active.total - (active.until - gameDate()));
@@ -238,23 +242,25 @@ export function Note() {
 }
 
 export function PickHint() {
+  const t = useT();
   const pick = useChaos((s) => s.pick);
   if (!pick || pick.type === 'number') return null;
   return (
     <div className="chaos-pickhint">
       {pick.hint}
-      <button type="button" onClick={cancelPick}>Cancel</button>
+      <button type="button" onClick={cancelPick}>{t('common.cancel')}</button>
     </div>
   );
 }
 
 export function NumberPicker() {
+  const t = useT();
   const pick = useChaos((s) => s.pick);
   if (pick?.type !== 'number') return null;
   return (
     <div className="chaos-modal" onClick={cancelPick}>
       <div className="chaos-numbers" onClick={(e) => e.stopPropagation()}>
-        <h3>Golden Joker: pick a number</h3>
+        <h3>{t('chaos.goldenJokerPrompt')}</h3>
         <div>
           {Array.from({ length: 12 }, (_, i) => (
             <button key={i} type="button" style={{ animationDelay: `${i * 30}ms` }} onClick={() => { useChaos.setState({ pick: null }); pick.done(i + 1); }}>{i + 1}</button>

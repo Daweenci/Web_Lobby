@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useT } from '@/i18n';
 import { SEAT_COLORS } from './colors';
 import { Effects } from './Effects';
 import { armOf, backAngle, BOARD, fieldOf, goalFields, pointOf, ringFields, ringIndex, yardFields } from './geometry';
@@ -35,6 +36,7 @@ function trapAllowed(view: GameView, field: number) {
 const NEUTRAL_TRAP = '#7c8597'; // Fallen ohne Besitzer, etwa aus dem Fallenregen
 
 export function Board({ view, aim, onFigure, onField }: BoardProps) {
+  const t = useT();
   const [hovered, setHovered] = useState('');
   const key = (seat: number, figure: number) => `${seat}-${figure}`;
   const aimed = (seat: number, figure: number) => aim.figures.find((f) => f.seat === seat && f.figure === figure);
@@ -48,7 +50,7 @@ export function Board({ view, aim, onFigure, onField }: BoardProps) {
   pieces.sort((a, b) => Number(a.walking) - Number(b.walking)); // Laufende liegen oben
 
   return (
-    <svg viewBox={`0 0 ${BOARD} ${BOARD}`} className="game-board" role="img" aria-label="Game board">
+    <svg viewBox={`0 0 ${BOARD} ${BOARD}`} className="game-board" role="img" aria-label={t('ludo.boardAria')}>
       <defs>
         <radialGradient id="game-field" cx=".35" cy=".3" r=".9">
           <stop offset="0" stopColor="#fffaf0" /><stop offset="1" stopColor="#d9ccb0" />

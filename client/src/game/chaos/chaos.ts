@@ -2,11 +2,24 @@
 // in game/chaos.go, die Testseite spielt sie nur nach.
 
 import type { BonusKind, ChaosKind, EventKind } from '@/game/types';
+import { t, type TranslationKey } from '@/i18n';
 
 export type { BonusKind, ChaosKind, EventKind };
 
 // card: kurzer Spruch auf der Karte, text: die ganze Regel für Leiste und Tooltip
 type ChaosInfo = { name: string; shout: string; card?: string; text: string; color: string; dark: string; bonus?: boolean };
+
+export function chaosInfo(kind: ChaosKind, tr: (key: TranslationKey) => string = t): ChaosInfo {
+  const base = CHAOS[kind];
+  const p = `chaos.${kind}`;
+  return {
+    ...base,
+    name: tr(`${p}.name` as TranslationKey),
+    shout: tr(`${p}.shout` as TranslationKey),
+    card: base.card ? tr(`${p}.card` as TranslationKey) : undefined,
+    text: tr(`${p}.text` as TranslationKey),
+  };
+}
 
 export const CHAOS: Record<ChaosKind, ChaosInfo> = {
   nuke: { name: 'Nuke', shout: 'NUKE!', card: 'Half the board blows up in 10 seconds', text: 'Half the board blows up in 10 seconds', color: '#f2c230', dark: '#3d2a00' },

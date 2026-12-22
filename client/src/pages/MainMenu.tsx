@@ -7,9 +7,10 @@ import { JoinPasswordModal } from './JoinPasswordModal';
 import { toast } from 'sonner';
 import { resolveAvatar } from '@/avatars';
 import { Avatar } from '@/components/Avatar';
+import { useT } from '@/i18n';
 import { cn } from '@/lib/utils';
 import { useStore } from '@/store';
-import { gameInfo } from '@/games';
+import { gameName } from '@/games';
 import type { broadcastedLobby, LobbySettings } from '@/structs';
 
 type MainMenuProps = {
@@ -21,13 +22,14 @@ type MainMenuProps = {
 const occupiedSeats = (lobby: broadcastedLobby) => (lobby.players?.length ?? 0) + (lobby.bots?.length ?? 0);
 
 export function MainMenu({ createLobby, joinLobby, watchGame }: MainMenuProps) {
+  const t = useT();
   const lobbies = useStore((state) => (state.broadcastedLobbies));
   const [showCreateModal, setShowCreateModal] = useState(false);
   // Private Lobbys fragen erst nach dem Passwort, zum Beitreten wie zum Zuschauen
   const [asking, setAsking] = useState<{ id: string; watch: boolean } | null>(null);
 
   const handleSelect = (lobby: broadcastedLobby) => {
-    if (occupiedSeats(lobby) >= lobby.maxPlayers) toast('This lobby is full!');
+    if (occupiedSeats(lobby) >= lobby.maxPlayers) toast(t('menu.lobbyFull'));
     else if (lobby.isPrivate) setAsking({ id: lobby.id, watch: false });
     else joinLobby(lobby.id, '');
   };
@@ -39,16 +41,16 @@ export function MainMenu({ createLobby, joinLobby, watchGame }: MainMenuProps) {
   return (
     <>
       <header className="flex h-14 shrink-0 items-center justify-between gap-4 border-b px-4 md:px-6">
-        <h1 className="text-lg font-bold">Lobbies</h1>
-        <Button onClick={() => setShowCreateModal(true)}><Plus /> Create lobby</Button>
+        <h1 className="text-lg font-bold">{t('menu.lobbies')}</h1>
+        <Button onClick={() => setShowCreateModal(true)}><Plus /> {t('menu.createLobby')}</Button>
       </header>
 
       <div className="flex-1 overflow-y-auto p-4 md:p-6">
         {lobbies.length === 0 ? (
           <div className="flex h-full flex-col items-center justify-center gap-3 text-center">
             <Dices className="size-14 text-muted-foreground" strokeWidth={1.5} />
-            <p className="text-xl font-bold">Nobody is playing yet</p>
-            <p className="text-muted-foreground">Open a lobby, then invite friends or fill the seats with bots.</p>
+            <p className="text-xl font-bold">{t('menu.emptyTitle')}</p>
+            <p className="text-muted-foreground">{t('menu.emptySub')}</p>
           </div>
         ) : (
           <div className="grid grid-cols-[repeat(auto-fill,minmax(min(19rem,100%),1fr))] gap-4">
@@ -65,7 +67,7 @@ export function MainMenu({ createLobby, joinLobby, watchGame }: MainMenuProps) {
       {asking && (
         <JoinPasswordModal
           onClose={() => setAsking(null)}
-          submitLabel={asking.watch ? 'Watch' : 'Join'}
+          submitLabel={asking.watch ? t('common.watch') : t('common.join')}
           onJoinLobby={(password) => (asking.watch ? watchGame : joinLobby)(asking.id, password)}
         />
       )}
@@ -74,6 +76,7 @@ export function MainMenu({ createLobby, joinLobby, watchGame }: MainMenuProps) {
 }
 
 function LobbyCard({ lobby, onJoin, onWatch }: { lobby: broadcastedLobby; onJoin: () => void; onWatch: () => void }) {
+  const t = useT();
   const occupied = occupiedSeats(lobby);
   const isFull = occupied >= lobby.maxPlayers;
   const host = lobby.players?.find((p) => p.id === lobby.adminID)?.name;
@@ -91,16 +94,16 @@ function LobbyCard({ lobby, onJoin, onWatch }: { lobby: broadcastedLobby; onJoin
         <span className="min-w-0 flex-1 leading-snug">
           <span className="flex items-center gap-1.5 text-base font-bold">
             <span className="truncate">{lobby.name}</span>
-            {lobby.isPrivate && <Lock className="size-3.5 shrink-0 text-highlight" aria-label="Private" />}
+            {lobby.isPrivate && <Lock className="size-3.5 shrink-0 text-highlight" aria-label={t('common.private')} />}
           </span>
           {lobby.playing ? (
             <span className="flex items-center gap-1.5 truncate text-sm font-semibold text-online">
               <span className="size-2 shrink-0 animate-pulse rounded-full bg-online" />
-              Playing {gameInfo(lobby.game).name}
+              {t('menu.playingGame', { game: gameName(lobby.game, t) })}
             </span>
-          ) : host && <span className="block truncate text-sm text-muted-foreground">Hosted by {host}</span>}
+          ) : host && <span className="block truncate text-sm text-muted-foreground">{t('menu.hostedBy', { host })}</span>}
         </span>
-        <span className="flex shrink-0 items-center gap-1.5 text-sm font-semibold tabular-nums text-muted-foreground" title="Lobby members">
+        <span className="flex shrink-0 items-center gap-1.5 text-sm font-semibold tabular-nums text-muted-foreground" title={t('menu.lobbyMembers')}>
           <Users className="size-4" /> {occupied}/{lobby.maxPlayers}
         </span>
       </span>
@@ -116,7 +119,7 @@ function LobbyCard({ lobby, onJoin, onWatch }: { lobby: broadcastedLobby; onJoin
           ) : (
             <span key={i} className="flex items-center gap-2 rounded-md border border-dashed px-2 py-1.5 text-sm text-muted-foreground">
               <span className="flex size-7 shrink-0 items-center justify-center"><Plus className="size-4" /></span>
-              Free
+              {t('common.free')}
             </span>
           );
         })}
@@ -131,15 +134,15 @@ function LobbyCard({ lobby, onJoin, onWatch }: { lobby: broadcastedLobby; onJoin
         {content}
         <span className="flex w-full gap-2 p-4 pt-3">
           <button onClick={onWatch} className={cn(button, 'bg-primary/15 text-soft-foreground hover:bg-primary hover:text-primary-foreground')}>
-            <Eye className="size-4" /> View
+            <Eye className="size-4" /> {t('common.view')}
           </button>
           <button
             onClick={onJoin}
             disabled={isFull}
             className={cn(button, isFull ? 'text-muted-foreground' : 'bg-accent hover:bg-primary hover:text-primary-foreground')}
-            title={isFull ? undefined : 'Join the lobby, watch and play in the next round'}
+            title={isFull ? undefined : t('menu.joinWatchHint')}
           >
-            {isFull ? 'Full' : 'Join'}
+            {isFull ? t('common.full') : t('common.join')}
           </button>
         </span>
       </div>
@@ -161,7 +164,7 @@ function LobbyCard({ lobby, onJoin, onWatch }: { lobby: broadcastedLobby; onJoin
               : 'bg-primary/15 text-soft-foreground group-hover:bg-primary group-hover:text-primary-foreground',
           )}
         >
-          {isFull ? 'Full' : lobby.isPrivate ? 'Join with password' : 'Join'}
+          {isFull ? t('common.full') : lobby.isPrivate ? t('menu.joinWithPassword') : t('common.join')}
         </span>
       </span>
     </button>

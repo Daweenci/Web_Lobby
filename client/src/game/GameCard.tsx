@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { useT } from '@/i18n';
 import { cn } from '@/lib/utils';
 import { cardInfo } from './cards';
 import { numberOf, type AbilityKind, type CardKind } from './types';
@@ -18,7 +19,8 @@ export const EchoOf = ({ kind }: { kind: CardKind }) => (
 
 // Alle Maße hängen an der Schriftgröße, die Karte wird also über font-size skaliert
 export function Card({ kind, value, className, children }: CardProps) {
-  const { name, text, color, dark } = cardInfo(kind);
+  const t = useT();
+  const { name, text, color, dark } = cardInfo(kind, t);
   const n = numberOf(kind);
   return (
     <span

@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { Lock, RefreshCw } from 'lucide-react';
+import { useT } from '@/i18n';
 import { cn } from '@/lib/utils';
 import { cardInfo } from './cards';
 import { SEAT_COLORS } from './colors';
@@ -20,6 +21,7 @@ type HandProps = {
 const HAND_SIZE = 6;
 
 export function Hand({ view, players, selected, onSelect, onNewHand, bonus, quick }: HandProps) {
+  const t = useT();
   const own = view.seats[view.you];
   const refill = useTimeLeft(own.refillAt);
   const waiting = own.refillAt > 0;
@@ -38,7 +40,7 @@ export function Hand({ view, players, selected, onSelect, onNewHand, bonus, quic
                 <CardBack />
               </span>
             ))}
-            <span className="game-hand-wait">New cards in {Math.max(1, Math.ceil(refill / 1000))}</span>
+            <span className="game-hand-wait">{t('ludo.newCardsIn', { n: Math.max(1, Math.ceil(refill / 1000)) })}</span>
           </>
         ) : (
           view.hand.map((card, i) => (
@@ -52,15 +54,15 @@ export function Hand({ view, players, selected, onSelect, onNewHand, bonus, quic
         )}
       </div>
       <div className="game-hand-side">
-        <span className="game-draw" title="Cards left in your deck">
+        <span className="game-draw" title={t('ludo.cardsLeft')}>
           <CardBack />
           <b>{view.draw}</b>
         </span>
         <button
           type="button" className="game-new-hand" disabled={waiting} onClick={onNewHand}
-          title="Throw your whole hand away. New cards come after the usual pause"
+          title={t('ludo.newHandTitle')}
         >
-          <RefreshCw aria-hidden /> New hand
+          <RefreshCw aria-hidden /> {t('ludo.newHand')}
         </button>
       </div>
     </div>
@@ -77,8 +79,9 @@ type HandSlotProps = {
 };
 
 function HandSlot({ card, tilt, selected, owner, echo, onSelect }: HandSlotProps) {
+  const t = useT();
   const locked = useTimeLeft(card.lockedUntil);
-  const { name, text } = cardInfo(card.kind);
+  const { name, text } = cardInfo(card.kind, t);
   return (
     <span
       className={cn('game-hand-slot', owner && 'game-hand-slot-stolen', selected && 'game-hand-slot-selected')}
@@ -90,7 +93,7 @@ function HandSlot({ card, tilt, selected, owner, echo, onSelect }: HandSlotProps
       >
         <Card kind={card.kind}>
           {echo && <EchoOf kind={echo} />}
-          {owner && <span className="game-card-owner" style={{ background: owner.color }}>from {owner.name}</span>}
+          {owner && <span className="game-card-owner" style={{ background: owner.color }}>{t('ludo.fromPlayer', { name: owner.name })}</span>}
           {locked > 0 && (
             <span className="game-card-lock">
               <Lock strokeWidth={2.5} />

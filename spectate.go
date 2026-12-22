@@ -46,14 +46,19 @@ func (lobby *Lobby) viewers() []*Player {
 
 // notify zeigt allen Mitgliedern und Zuschauern einen kurzen Hinweis, außer dem,
 // um den es geht.
-func (lobby *Lobby) notify(about string, message string) {
+func (lobby *Lobby) notify(about string, code MsgCode, message string, params MsgParams) {
 	var list []*Player
 	for _, p := range append(slices.Clone(lobby.Players), lobby.match.watchers...) {
 		if p.ID != about {
 			list = append(list, p)
 		}
 	}
-	sendToAll(list, GameNoticeResponse{BaseResponse: newBaseResponse(ResponseGameNotice), Message: message})
+	sendToAll(list, GameNoticeResponse{
+		BaseResponse: newBaseResponse(ResponseGameNotice),
+		Message:      message,
+		Code:         code,
+		Params:       params,
+	})
 }
 
 func (lobby *Lobby) spectatorCount() int {
@@ -116,6 +121,7 @@ func (lobby *Lobby) endIfAbandoned() {
 	sendToAll(viewers, GameEndedResponse{
 		BaseResponse: newBaseResponse(ResponseGameEnded),
 		Message:      "The game ended because no real players are left in it",
+		Code:         CodeGameEndedNoPlayers,
 	})
 }
 
@@ -134,6 +140,7 @@ func (lobby *Lobby) endIfNoBotKey() {
 	sendToAll(viewers, GameEndedResponse{
 		BaseResponse: newBaseResponse(ResponseGameEnded),
 		Message:      "The game ended because the Gemini API key is no longer available",
+		Code:         CodeGameEndedNoKey,
 	})
 }
 
@@ -145,7 +152,7 @@ func (lobby *Lobby) leaveSeat(player *Player) {
 	}
 	// War er der letzte Mensch, endet das Spiel gleich (endIfAbandoned)
 	if !m.away[player.ID] && !m.offline[player.ID] && !lobby.lastRealPlayer(player.ID) {
-		lobby.notify(player.ID, player.Name+" left the game, a bot takes over")
+		lobby.notify(player.ID, CodeLeftGameBot, player.Name+" left the game, a bot takes over", MsgParams{"name": player.Name})
 	}
 	m.gone[player.ID] = true
 }
@@ -165,7 +172,7 @@ func (lobby *Lobby) welcomeBack(player *Player) {
 	if m.seatOf(player.ID) >= 0 {
 		lobby.setAutoplay(player.ID, false)
 		if wasOffline {
-			lobby.notify(player.ID, player.Name+" is back and takes over again")
+			lobby.notify(player.ID, CodeBackTakesOver, player.Name+" is back and takes over again", MsgParams{"name": player.Name})
 		}
 	}
 	lobby.sendMatch(player)
@@ -180,7 +187,7 @@ func (lobby *Lobby) lostConnection(player *Player) {
 	}
 	m.offline[player.ID] = true
 	if !m.away[player.ID] && m.seatOf(player.ID) >= 0 {
-		lobby.notify(player.ID, player.Name+" lost connection, a bot takes over")
+		lobby.notify(player.ID, CodeLostConnBot, player.Name+" lost connection, a bot takes over", MsgParams{"name": player.Name})
 	}
 }
 
@@ -193,7 +200,7 @@ func (lobby *Lobby) joinedDuringMatch(player *Player) {
 	delete(m.away, player.ID)
 	delete(m.offline, player.ID)
 	lobby.sendMatch(player)
-	lobby.notify(player.ID, player.Name+" is watching")
+	lobby.notify(player.ID, CodeIsWatching, player.Name+" is watching", MsgParams{"name": player.Name})
 	lobby.sendSpectators()
 }
 
@@ -214,7 +221,7 @@ func leaveGameHandler(player *Player, msg GameRequest) {
 	if m.seatOf(player.ID) >= 0 {
 		lobby.setAutoplay(player.ID, true)
 		if !lobby.lastRealPlayer(player.ID) {
-			lobby.notify(player.ID, player.Name+" left the game, a bot takes over")
+			lobby.notify(player.ID, CodeLeftGameBot, player.Name+" left the game, a bot takes over", MsgParams{"name": player.Name})
 		}
 		lobby.endIfAbandoned()
 	}
@@ -237,7 +244,7 @@ func returnToGameHandler(player *Player, msg GameRequest) {
 	delete(m.away, player.ID)
 	if m.seatOf(player.ID) >= 0 {
 		lobby.setAutoplay(player.ID, false)
-		lobby.notify(player.ID, player.Name+" is back and takes over again")
+		lobby.notify(player.ID, CodeBackTakesOver, player.Name+" is back and takes over again", MsgParams{"name": player.Name})
 	}
 	lobby.sendMatch(player)
 	lobby.sendSpectators()
@@ -253,20 +260,21 @@ var (
 
 func watchGameHandler(player *Player, msg WatchGameRequest) {
 	const wrongPassword = "Incorrect password"
-	fail := func(message string) {
+	fail := func(code MsgCode, message string) {
 		sendResponse(player, LobbyJoinFailedResponse{
 			BaseResponse:  newBaseResponse(ResponseJoinLobbyFailed),
 			Message:       message,
-			WrongPassword: message == wrongPassword,
+			Code:          code,
+			WrongPassword: code == CodeIncorrectPassword,
 		})
 	}
 	if getLobbyOfPlayer(player.ID) != nil {
-		fail("Leave your lobby first")
+		fail(CodeLeaveLobbyFirst, "Leave your lobby first")
 		return
 	}
 	lobby, ok := getLobby(msg.LobbyID)
 	if !ok {
-		fail("Lobby no longer exists")
+		fail(CodeLobbyNoLongerExist, "Lobby no longer exists")
 		return
 	}
 	lobby.Lock.RLock()
@@ -274,7 +282,7 @@ func watchGameHandler(player *Player, msg WatchGameRequest) {
 	lobby.Lock.RUnlock()
 	// Vor dem Lock, weil der Vergleich absichtlich langsam ist
 	if passwordHash != "" && !hasInvite(player.ID, lobby.ID) && !verifyPassword(passwordHash, msg.Password) {
-		fail(wrongPassword)
+		fail(CodeIncorrectPassword, wrongPassword)
 		return
 	}
 	stopWatching(player)
@@ -284,10 +292,10 @@ func watchGameHandler(player *Player, msg WatchGameRequest) {
 	m := lobby.match
 	switch {
 	case m == nil:
-		fail("The game is already over")
+		fail(CodeBlankedGameOver, "The game is already over")
 		return
 	case lobby.PasswordHash != passwordHash: // gerade geändert
-		fail(wrongPassword)
+		fail(CodeIncorrectPassword, wrongPassword)
 		return
 	}
 	m.watchers = append(m.watchers, player)

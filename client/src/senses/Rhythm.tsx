@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { Hand, Play, RotateCcw, Square, Volume2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { useT } from '@/i18n';
 import { cn } from '@/lib/utils';
 import { serverNow } from '@/game/gameStore';
 import type { GamePlayer } from '@/game/types';
 import { audio, useAudioBlocked } from './tone';
-import { playSequence, playSound, SOUND_NAMES } from './sounds';
+import { playSequence, playSound, soundName } from './sounds';
 import { LockButton, TimeBar } from './SensesScreen';
 import type { Answer, SensesView } from './types';
 
@@ -18,8 +19,9 @@ const LEAD_IN = 800; // ms Stille vor dem ersten Klang, wie leadIn in senses/rhy
 const near = (ms: number) => (ms < 45 ? 'good' : ms < 110 ? 'okay' : 'off');
 
 function Dots({ total, done, pulse }: { total: number; done: number; pulse?: number }) {
+  const t = useT();
   return (
-    <ol className="senses-beats" aria-label={`${done} of ${total}`}>
+    <ol className="senses-beats" aria-label={t('senses.tapsOf', { done, total })}>
       {Array.from({ length: total }, (_, i) => (
         <li key={i} className={cn(i < done && 'senses-beat-done', i === pulse && 'senses-beat-pulse')} />
       ))}
@@ -30,6 +32,7 @@ function Dots({ total, done, pulse }: { total: number; done: number; pulse?: num
 // Die Folge spielt einmal, im Takt der Server-Zeit, damit alle sie gleichzeitig hören.
 // Jeder Klang lässt einen Punkt aufleuchten.
 export function RhythmShow({ view, target }: { view: SensesView; target: Answer }) {
+  const t = useT();
   const blocked = useAudioBlocked();
   const [played, setPlayed] = useState(0);
   const taps = target.taps ?? [];
@@ -43,14 +46,14 @@ export function RhythmShow({ view, target }: { view: SensesView; target: Answer 
   }, [view.round]);
   return (
     <div className="senses-center">
-      <div className="senses-listen" role="img" aria-label="The rhythm to memorize">
+      <div className="senses-listen" role="img" aria-label={t('senses.rhythmAria')}>
         <Volume2 className="size-16" />
         {played > 0 && <i key={played} className="senses-listen-hit" />}
       </div>
       <Dots total={taps.length} done={played} />
       {blocked && (
         <button type="button" className="senses-sound senses-sound-blocked" onClick={() => audio()}>
-          <Volume2 className="size-4" /> Click to hear it
+          <Volume2 className="size-4" /> {t('senses.clickToHear')}
         </button>
       )}
       <div className="w-full max-w-[34rem]"><TimeBar until={view.until} total={view.showMs} /></div>
@@ -60,6 +63,7 @@ export function RhythmShow({ view, target }: { view: SensesView; target: Answer 
 
 // Klopfen: auf die Fläche klicken oder Leertaste. Jeder Klopfer spielt den Klang.
 export function Tapper({ view, sendGuess }: { view: SensesView; sendGuess: (answer: Answer, lock: boolean) => void }) {
+  const t = useT();
   const total = view.beats ?? 0;
   const locked = view.seats[view.you]?.locked ?? false;
   const [taps, setTaps] = useState<number[]>([]);
@@ -108,27 +112,27 @@ export function Tapper({ view, sendGuess }: { view: SensesView; sendGuess: (answ
         disabled={locked || full}
         onPointerDown={(e) => { e.preventDefault(); audio(); tap(); }}
         onKeyDown={(e) => { if (e.key === 'Enter') e.preventDefault(); }}
-        aria-label="Tap"
+        aria-label={t('senses.tapAria')}
       >
         {hit > 0 && <i key={hit} className="senses-tap-hit" />}
         {locked
-          ? <span className="senses-locked">Locked in</span>
+          ? <span className="senses-locked">{t('senses.lockedIn')}</span>
           : full
-            ? <span>All {total} taps done</span>
-            : <><Hand className="size-14" /><span>{taps.length === 0 ? 'Tap to start' : 'Tap'}</span></>}
+            ? <span>{t('senses.allTapsDone', { total })}</span>
+            : <><Hand className="size-14" /><span>{taps.length === 0 ? t('senses.tapToStart') : t('senses.tap')}</span></>}
       </button>
       <div className="senses-controls">
         <TimeBar until={view.until} total={view.guessMs} urgent={5000} />
         <div className="senses-tap-count">
           <Dots total={total} done={taps.length} />
-          <span>{taps.length} of {total}</span>
+          <span>{t('senses.tapsOf', { done: taps.length, total })}</span>
         </div>
         <p className="senses-tuner-hint">
-          Tap the pad or press Space. Your first tap starts the clock, only the gaps count.
+          {t('senses.tapHint')}
         </p>
         <div className="senses-tap-buttons">
           <Button size="lg" variant="ghost" className="senses-again" disabled={locked || taps.length === 0} onClick={again}>
-            <RotateCcw /> Clear
+            <RotateCcw /> {t('senses.clear')}
           </Button>
           <LockButton locked={locked} lock={() => sendGuess(answer(taps), true)} />
         </div>
@@ -144,13 +148,14 @@ const gapError = (target: number[], guess: number[], i: number) =>
   Math.abs(guess[i] - guess[i - 1] - (target[i] - target[i - 1]));
 
 function Timeline({ target, guess: raw, mine, small = false }: { target: number[]; guess: number[]; mine: string; small?: boolean }) {
+  const t = useT();
   const guess = raw.slice(0, target.length).map((ms, i) => (i === 0 ? 0 : target[i - 1] + ms - raw[i - 1]));
   const end = Math.max(target[target.length - 1] ?? 0, guess[guess.length - 1] ?? 0, 1);
   const at = (ms: number) => `${4 + (ms / end) * 92}%`;
   return (
     <div className={cn('senses-timeline', small && 'senses-timeline-small')}>
       <div className="senses-track">
-        <span className="senses-track-label">Original</span>
+        <span className="senses-track-label">{t('senses.original')}</span>
         <span className="senses-lane">
           {target.map((ms, i) => <i key={i} className="senses-tick" style={{ left: at(ms) }} />)}
         </span>
@@ -161,7 +166,11 @@ function Timeline({ target, guess: raw, mine, small = false }: { target: number[
           {guess.map((ms, i) => (
             <i key={i} className={cn('senses-tick', `senses-tick-${(i === 0 ? 'good' : near(gapError(target, raw, i)))}`)} style={{ left: at(ms) }} />
           ))}
-          {guess.length < target.length && <span className="senses-track-missing">{target.length - guess.length} missing</span>}
+          {guess.length < target.length && (
+            <span className="senses-track-missing">
+              {target.length - guess.length === 1 ? t('senses.missingOne') : t('senses.missing', { n: target.length - guess.length })}
+            </span>
+          )}
         </span>
       </div>
     </div>
@@ -193,6 +202,7 @@ const meanError = (target: number[], guess: number[]) => {
 };
 
 export function RhythmReveal({ view, players }: { view: SensesView; players: GamePlayer[] }) {
+  const t = useT();
   const round = view.round;
   const target = view.target!;
   const want = target.taps ?? [];
@@ -205,16 +215,16 @@ export function RhythmReveal({ view, players }: { view: SensesView; players: Gam
     <div className={cn('senses-reveal', others.length === 0 && 'senses-reveal-solo')}>
       <div className="senses-compare senses-rhythm">
         <div className="senses-rhythm-head">
-          <span className="senses-chip">{SOUND_NAMES[target.sound ?? ''] ?? 'Sound'}</span>
-          <PlayRhythm sound={target.sound} taps={want} label="Original" />
-          {mine && <PlayRhythm sound={target.sound} taps={mine.taps} label="Yours" />}
+          <span className="senses-chip">{soundName(target.sound, t)}</span>
+          <PlayRhythm sound={target.sound} taps={want} label={t('senses.original')} />
+          {mine && <PlayRhythm sound={target.sound} taps={mine.taps} label={t('senses.yours')} />}
         </div>
-        <Timeline target={want} guess={mine?.taps ?? []} mine={mine ? 'Yours' : ''} />
+        <Timeline target={want} guess={mine?.taps ?? []} mine={mine ? t('senses.yours') : ''} />
         {mine && (
           <div className="senses-points senses-rhythm-points">
             <b>{mine.points}</b>
-            <span>points · #{rows.indexOf(mine) + 1} of {rows.length}</span>
-            <span>{mine.taps.length < 2 ? 'No rhythm tapped' : `${meanError(want, mine.taps)} ms off on average`}</span>
+            <span>{t('senses.pointsRank', { rank: rows.indexOf(mine) + 1, total: rows.length })}</span>
+            <span>{mine.taps.length < 2 ? t('senses.noRhythm') : t('senses.msOffAvg', { ms: meanError(want, mine.taps) })}</span>
           </div>
         )}
       </div>
@@ -222,7 +232,7 @@ export function RhythmReveal({ view, players }: { view: SensesView; players: Gam
         <ol className={cn('senses-others', others.length > 4 && 'senses-others-many')}>
           {others.map((r, i) => (
             <li key={r.seat} className="senses-other" style={{ animationDelay: `${250 + i * 80}ms` }}>
-              <Timeline target={want} guess={r.taps} mine="Theirs" small />
+              <Timeline target={want} guess={r.taps} mine={t('senses.theirs')} small />
               <span className="senses-other-name">
                 <span className="truncate font-semibold">{players[r.seat]?.name}</span>
                 <b>{r.points}</b>

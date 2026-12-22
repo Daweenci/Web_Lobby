@@ -48,10 +48,10 @@ var routes = func() router {
 func dispatch(player *Player, t MessageType, raw []byte) {
 	handle, ok := routes[t]
 	if !ok {
-		sendErrorToPlayer(player, "Unknown message type")
+		sendCodeError(player, CodeUnknownMessageType, "Unknown message type", nil)
 		return
 	}
 	if err := handle(player, raw); err != nil {
-		sendErrorToPlayer(player, "Invalid message format")
+		sendCodeError(player, CodeInvalidFormat, "Invalid message format", nil)
 	}
 }

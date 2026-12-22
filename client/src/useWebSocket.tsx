@@ -10,6 +10,7 @@ import { merge, type Data } from './socket/types';
 import { useStore } from './store';
 import type { ClientMessage } from './structs';
 import { MessageTypes, Page } from './structs';
+import { t, tServer, type TranslationKey } from './i18n';
 import { applyTheme } from './theme';
 
 // Die eine Verbindung zum Server: verbinden, neu verbinden, Sitzung erneuern. Was mit
@@ -28,8 +29,14 @@ const wsUrl = `${window.location.protocol === 'https:' ? 'wss' : 'ws'}://${windo
 
 const handlers = merge(lobbyHandlers, friendHandlers, gameHandlers, profileHandlers, {
   [MessageTypes.ResponseError]: (data) => {
-    const msg = data.error || 'An error occurred';
-    if (typeof msg === 'string' && msg.includes('Google Gemini')) {
+    const raw = typeof data.error === 'string' ? data.error : '';
+    const code = typeof data.code === 'string' ? data.code : '';
+    const msg = tServer(code, data.params, raw) || t('toast.errorFallback');
+    const isGemini = code.startsWith('srv.gemini')
+      || code === 'srv.botsCantAnswer'
+      || code.startsWith('srv.blankedGemini')
+      || raw.includes('Google Gemini');
+    if (isGemini) {
       toast.warning(msg, { duration: 5500 });
     } else {
       toast(msg);
@@ -61,21 +68,21 @@ export function useWebSocket() {
   const scheduleReconnect = () => {
     const delay = Math.min(1000 * 2 ** reconnectAttempts.current, MAX_RECONNECT_DELAY);
     reconnectAttempts.current++;
-    toast.loading('Connection lost, reconnecting...', { id: CONNECTION_TOAST });
+    toast.loading(t('toast.connectionLost'), { id: CONNECTION_TOAST });
     window.clearTimeout(reconnectTimer.current);
     reconnectTimer.current = window.setTimeout(() => connect(), delay);
   };
 
   const handleUnreachable = () => {
-    if (useStore.getState().currentPage === Page.Auth) toast('Server is not reachable');
+    if (useStore.getState().currentPage === Page.Auth) toast(t('auth.serverUnreachable'));
     else scheduleReconnect();
   };
 
-  const endSession = (message: string) => {
+  const endSession = (messageKey: TranslationKey) => {
     useStore.getState().resetSession();
     toast.dismiss(CONNECTION_TOAST);
     reconnectAttempts.current = 0;
-    toast(message);
+    toast(t(messageKey));
   };
 
   // Kommt nach jedem Verbinden: der ganze Stand auf einmal
@@ -87,13 +94,13 @@ export function useWebSocket() {
     if (data.lobby) {
       useStore.getState().enterLobby({ lobby: data.lobby, chatMessages: data.chatHistory });
     } else {
-      if (useStore.getState().currentPage === Page.InLobby) toast('You are no longer in the lobby');
+      if (useStore.getState().currentPage === Page.InLobby) toast(t('toast.noLongerInLobby'));
       useStore.getState().resetLobbyState(Page.MainMenu);
     }
     // Mit der alten Verbindung sind auch deren Einladungen verfallen
     useStore.getState().setPendingInvites([]);
-    if (isNewPlayer.current) toast(`Welcome, ${data.player.name}!`);
-    else if (data.message && reconnectAttempts.current === 0) toast(data.message);
+    if (isNewPlayer.current) toast(t('toast.welcome', { name: data.player.name }));
+    else if ((data.code || data.message) && reconnectAttempts.current === 0) toast(tServer(data.code, data.params, data.message));
     isNewPlayer.current = false;
     reconnectAttempts.current = 0;
     if (data.lobbies) useStore.getState().setBroadcastedLobbies(data.lobbies);
@@ -158,14 +165,14 @@ export function useWebSocket() {
           if (ws.current) return; // inzwischen hat sich der Nutzer angemeldet
           if (result === 'ok') connect(true);
           else if (result === 'unreachable') handleUnreachable();
-          else if (useStore.getState().currentPage !== Page.Auth) endSession('Session expired, please log in again');
+          else if (useStore.getState().currentPage !== Page.Auth) endSession('toast.sessionExpired');
         });
         return;
       }
       if (event.code === CLOSE_DUPLICATE_LOGIN) {
-        endSession('Logged in on another device or tab');
+        endSession('toast.duplicateLogin');
       } else if (event.code === CLOSE_SESSION_ENDED) {
-        endSession('Session ended, please log in again');
+        endSession('toast.sessionEnded');
       } else {
         scheduleReconnect();
       }
@@ -178,7 +185,7 @@ export function useWebSocket() {
       return true;
     }
     console.error('WebSocket is not connected');
-    toast('Not connected, please wait a moment');
+    toast(t('toast.notConnected'));
     return false;
   }, []);
 
@@ -194,7 +201,7 @@ export function useWebSocket() {
     // Nur der Server kann die Cookies löschen und die Sitzung beenden
     const ok = await fetch('/auth/logout', { method: 'POST' }).then((r) => r.ok, () => false);
     if (!ok) {
-      toast('Logout failed, server is not reachable');
+      toast(t('toast.logoutFailed'));
       return;
     }
     window.clearTimeout(reconnectTimer.current);

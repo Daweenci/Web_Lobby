@@ -5,6 +5,8 @@ import { LobbyChat, type LobbyChatProps } from '@/components/LobbyChat';
 import { Avatar } from '@/components/Avatar';
 import { Button } from '@/components/ui/button';
 import { resolveAvatar } from '@/avatars';
+import { useLanguage, useT, type Language } from '@/i18n';
+import { blankedBlackText, blankedWhiteText, WHITE_DE_LOWER } from '@/i18n/blankedDe';
 import { cn } from '@/lib/utils';
 import { EmoteMenu, FullscreenButton, MenuButton, Spectators } from '@/game/GameScreen';
 import { serverNow, useGame } from '@/game/gameStore';
@@ -23,23 +25,28 @@ type Props = LobbyChatProps & {
   leaveGame: () => void;
 };
 
-function formatInline(text: string, atSentenceStart: boolean) {
-  let clean = text.trim().replace(/\.$/, '');
-  if (!atSentenceStart && /^(A |An |The |My |Your |[A-Z][a-z]+ing\b)/.test(clean)) {
-    clean = clean[0].toLowerCase() + clean.slice(1);
+function formatInline(card: WhiteCard, atSentenceStart: boolean, lang: Language) {
+  let clean = blankedWhiteText(card, lang).trim().replace(/\.$/, '');
+  if (!atSentenceStart && clean) {
+    const shouldLower = lang === 'de'
+      ? WHITE_DE_LOWER.has(card.id)
+      : /^(A |An |The |My |Your |[A-Z][a-z]+ing\b)/.test(clean);
+    if (shouldLower) {
+      clean = clean[0].toLowerCase() + clean.slice(1);
+    }
   }
   return clean;
 }
 
-function renderFilledPrompt(black: BlackCard, cards: (WhiteCard | undefined)[]) {
-  const parts = black.text.split('___');
+function renderFilledPrompt(black: BlackCard, cards: (WhiteCard | undefined)[], lang: Language) {
+  const promptText = blankedBlackText(black, lang);
+  const parts = promptText.split('___');
   return parts.map((part, i) => {
     const card = cards[i];
     const trimmed = part.trimEnd();
-    const atStart = i === 0
-      ? trimmed === '' || /[.!?:"]$/.test(trimmed)
-      : /[.!?:"]$/.test(trimmed);
-    const clean = card ? formatInline(card.text, atStart) : '';
+    const startsSentence = /(?:[.!?:"]|:\s*„)$/.test(trimmed);
+    const atStart = i === 0 ? trimmed === '' || startsSentence : startsSentence;
+    const clean = card ? formatInline(card, atStart, lang) : '';
     return (
       <span key={i}>
         {part}
@@ -82,6 +89,8 @@ function TimeBar({ until, phase }: { until: number; phase: string }) {
 }
 
 export function BlackoutScreen({ submitCards, pickWinner, voteRedraw, sendEmote, leaveGame, ...chat }: Props) {
+  const t = useT();
+  const lang = useLanguage();
   const view = useGame((state) => state.blanked)!;
   const players = useGame((state) => state.players);
   const rejected = useGame((state) => state.rejected);
@@ -101,7 +110,7 @@ export function BlackoutScreen({ submitCards, pickWinner, voteRedraw, sendEmote,
   const isJudge = view.you === view.judge;
   const mySeat = isSeated ? view.seats[view.you] : undefined;
   const judgePlayer = players[view.judge];
-  const judgeName = isJudge ? 'You' : (judgePlayer?.name ?? 'Judge');
+  const judgeName = isJudge ? t('common.you') : (judgePlayer?.name ?? t('blackout.judge'));
   const entryCount = view.entries?.length ?? 0;
 
   useEffect(() => {
@@ -118,10 +127,10 @@ export function BlackoutScreen({ submitCards, pickWinner, voteRedraw, sendEmote,
 
   useEffect(() => {
     if (view.redrawCount > prevRedraw.current) {
-      toast('All hands redrawn — 5 fresh cards!', { position: 'top-center', duration: 2800 });
+      toast(t('blackout.redrawAll'), { position: 'top-center', duration: 2800 });
     }
     prevRedraw.current = view.redrawCount;
-  }, [view.redrawCount]);
+  }, [view.redrawCount, t]);
 
   // Lebendige „Judge überlegt“-Animation: der Blick wandert über die aufgedeckten Karten
   const otherJudging = view.phase === 'judge' && (!isJudge || !isSeated) && entryCount > 0;
@@ -172,25 +181,25 @@ export function BlackoutScreen({ submitCards, pickWinner, voteRedraw, sendEmote,
   const renderPhaseBanner = () => {
     if (view.phase === 'pick') {
       if (!isSeated) {
-        return <div className="bo-banner bo-banner-wait"><Eye className="size-4" /> Watching · {submittedCount}/{totalSubmitters} cards played</div>;
+        return <div className="bo-banner bo-banner-wait"><Eye className="size-4" /> {t('blackout.watchingPick', { done: submittedCount, total: totalSubmitters })}</div>;
       }
       if (isJudge) {
         return (
           <div className="bo-banner bo-banner-judge-you">
-            <Crown className="size-4" /> You are the Judge · Waiting for cards ({submittedCount}/{totalSubmitters})
+            <Crown className="size-4" /> {t('blackout.judgeWait', { done: submittedCount, total: totalSubmitters })}
           </div>
         );
       }
       if (mySeat?.submitted) {
         return (
           <div className="bo-banner bo-banner-wait">
-            <Check className="size-4 text-[#4fc27e]" /> Card played · Waiting for others ({submittedCount}/{totalSubmitters})
+            <Check className="size-4 text-[#4fc27e]" /> {t('blackout.submittedWait', { done: submittedCount, total: totalSubmitters })}
           </div>
         );
       }
       return (
         <div className="bo-banner bo-banner-pick">
-          <Hand className="size-4" /> Your turn · Pick {view.black.pick === 2 ? `2 cards in order (${selected.length}/2)` : '1 white card'}
+          <Hand className="size-4" /> {view.black.pick === 2 ? t('blackout.yourTurnTwo', { picked: selected.length }) : t('blackout.yourTurnOne')}
         </div>
       );
     }
@@ -198,22 +207,23 @@ export function BlackoutScreen({ submitCards, pickWinner, voteRedraw, sendEmote,
       if (isJudge && isSeated) {
         return (
           <div className="bo-banner bo-banner-judge-you">
-            <Crown className="size-4" /> You are the Judge · Click the funniest card!
+            <Crown className="size-4" /> {t('blackout.judgePick')}
           </div>
         );
       }
       return (
         <div className="bo-banner bo-banner-wait">
           <Sparkles className="size-4 text-[#f2a93b]" />
-          <span>{judgeName} is judging<span className="bo-dots" /></span>
+          <span>{t('blackout.isJudging', { name: judgeName })}<span className="bo-dots" /></span>
         </div>
       );
     }
     const win = view.entries?.find((e) => e.winner);
-    const wName = win && win.seat >= 0 ? (win.seat === view.you ? 'You' : players[win.seat]?.name) : 'Someone';
+    const isMyWin = win && win.seat === view.you;
+    const wName = win && win.seat >= 0 ? (players[win.seat]?.name ?? t('common.someone')) : t('common.someone');
     return (
       <div className="bo-banner bo-banner-reveal">
-        <Crown className="size-4" /> {wName} won this round! (+1 pt)
+        <Crown className="size-4" /> {isMyWin ? t('blackout.roundWinnerYou') : t('blackout.roundWinner', { name: wName })}
       </div>
     );
   };
@@ -222,13 +232,13 @@ export function BlackoutScreen({ submitCards, pickWinner, voteRedraw, sendEmote,
     <div className="bo-screen">
       <header className="bo-head">
         <span className="bo-title">
-          Blackout <span className="bo-title-tag">18+</span>
+          {t('blackout.title')} <span className="bo-title-tag">18+</span>
         </span>
-        <span className="bo-chip">Round {view.round + 1}</span>
-        <span className="bo-chip">First to {view.winScore}</span>
+        <span className="bo-chip">{t('common.round', { n: view.round + 1 })}</span>
+        <span className="bo-chip">{t('blackout.firstTo', { score: view.winScore })}</span>
         {view.phase !== 'done' && (
           <span className="bo-chip bo-chip-judge">
-            <Crown className="size-3.5" /> Judge: {judgeName}
+            <Crown className="size-3.5" /> {t('blackout.judgeLabel', { name: judgeName })}
           </span>
         )}
 
@@ -242,20 +252,16 @@ export function BlackoutScreen({ submitCards, pickWinner, voteRedraw, sendEmote,
               voteActive && 'bo-redraw-active',
               iVotedRedraw && 'bo-redraw-voted',
             )}
-            title={
-              view.redrawUsed
-                ? 'Hands were already redrawn once this round'
-                : 'Unanimous vote: everyone discards their hand and draws 5 new cards (once per round)'
-            }
+            title={view.redrawUsed ? t('blackout.redrawUsedTitle') : t('blackout.redrawVoteTitle')}
           >
             <RefreshCw className="size-3.5" />
             {view.redrawUsed
-              ? 'Redraw used'
+              ? t('blackout.redrawUsed')
               : iVotedRedraw
-                ? `Redraw Yes (${votesYes}/${view.seats.length}) · Cancel`
+                ? t('blackout.redrawYesCancel', { yes: votesYes, total: view.seats.length })
                 : voteActive
-                  ? `Vote Yes: 5 new cards (${votesYes}/${view.seats.length})`
-                  : 'Redraw all hands (5 new)'}
+                  ? t('blackout.redrawVoteYes', { yes: votesYes, total: view.seats.length })
+                  : t('blackout.redrawButton')}
             {!view.redrawUsed && voteActive && (
               <span className="bo-vote-dots" aria-hidden>
                 {view.seats.map((s) => (
@@ -281,17 +287,17 @@ export function BlackoutScreen({ submitCards, pickWinner, voteRedraw, sendEmote,
           <>
             {/* Spieltisch: Schwarze Spielkarte + Auslage daneben */}
             <div className="bo-table">
-              <section key={view.round} className="bo-black-card" aria-label="Black prompt card">
+              <section key={view.round} className="bo-black-card" aria-label={t('blackout.promptCardAria')}>
                 <div>
                   <div className="bo-black-top">
-                    <span className="bo-black-kicker">Prompt</span>
-                    {view.black.pick > 1 && <span className="bo-pick-badge">Pick {view.black.pick}</span>}
+                    <span className="bo-black-kicker">{t('blackout.prompt')}</span>
+                    {view.black.pick > 1 && <span className="bo-pick-badge">{t('blackout.pickN', { n: view.black.pick })}</span>}
                   </div>
-                  <p className="bo-black-text">{renderFilledPrompt(view.black, previewCards)}</p>
+                  <p className="bo-black-text">{renderFilledPrompt(view.black, previewCards, lang)}</p>
                 </div>
                 <div className="bo-black-foot">
-                  <span>Blackout</span>
-                  <span>{view.black.pick === 2 ? 'Double Card' : '18+'}</span>
+                  <span>{t('blackout.title')}</span>
+                  <span>{view.black.pick === 2 ? t('blackout.doubleCard') : '18+'}</span>
                 </div>
               </section>
 
@@ -303,13 +309,13 @@ export function BlackoutScreen({ submitCards, pickWinner, voteRedraw, sendEmote,
                       <div key={`sub-${i}`} className="bo-facedown" style={{ animationDelay: `${i * 70}ms` }}>
                         <span className="bo-facedown-emblem"><Sparkles className="size-5" /></span>
                         <span className="bo-facedown-label">
-                          {view.black.pick === 2 ? '2 cards locked' : 'Card locked'}
+                          {view.black.pick === 2 ? t('blackout.cardsLocked2') : t('blackout.cardLocked1')}
                         </span>
                       </div>
                     ))}
                     {Array.from({ length: Math.max(0, totalSubmitters - submittedCount) }, (_, i) => (
                       <div key={`wait-${i}`} className="bo-slot-empty">
-                        <span>Waiting for card{view.black.pick > 1 ? 's' : ''}<span className="bo-dots" /></span>
+                        <span>{view.black.pick > 1 ? t('blackout.waitingCards') : t('blackout.waitingCard')}<span className="bo-dots" /></span>
                       </div>
                     ))}
                   </>
@@ -346,13 +352,13 @@ export function BlackoutScreen({ submitCards, pickWinner, voteRedraw, sendEmote,
                               name={judgePlayer.name}
                               className="size-4"
                             />
-                            reading<span className="bo-dots" />
+                            {t('blackout.reading')}<span className="bo-dots" />
                           </span>
                         )}
 
                         {view.phase === 'reveal' && entry.winner && (
                           <span className="bo-winner-stamp">
-                            <Crown className="size-3.5" /> Winner
+                            <Crown className="size-3.5" /> {t('blackout.winner')}
                           </span>
                         )}
 
@@ -360,7 +366,7 @@ export function BlackoutScreen({ submitCards, pickWinner, voteRedraw, sendEmote,
                           {entry.cards.map((c, ci) => (
                             <div key={c.id} className="bo-entry-line">
                               {entry.cards.length > 1 && <span className="bo-step-num">{ci + 1}</span>}
-                              {c.text}
+                              {blankedWhiteText(c, lang)}
                             </div>
                           ))}
                         </div>
@@ -372,18 +378,18 @@ export function BlackoutScreen({ submitCards, pickWinner, voteRedraw, sendEmote,
                               name={author.name}
                               className="size-6"
                             />
-                            <span className="truncate">{entry.seat === view.you ? 'You' : author.name}</span>
+                            <span className="truncate">{entry.seat === view.you ? t('common.you') : author.name}</span>
                           </div>
                         ) : (
                           <div>
                             {pickable && (
                               <span className="bo-entry-pick-cta">
-                                <Crown className="size-3.5" /> Pick Winner
+                                <Crown className="size-3.5" /> {t('blackout.pickWinner')}
                               </span>
                             )}
                             <div className="bo-entry-foot">
-                              <span>Blackout</span>
-                              <span>Anonymous</span>
+                              <span>{t('blackout.title')}</span>
+                              <span>{t('blackout.anonymous')}</span>
                             </div>
                           </div>
                         )}
@@ -396,7 +402,7 @@ export function BlackoutScreen({ submitCards, pickWinner, voteRedraw, sendEmote,
 
             {/* Eigene Fächerhand (aktiv zum Ausspielen in Pick, sonst als kompakte Vorschau für Redraw) */}
             {canPickNow ? (
-              <section className="bo-hand-dock" aria-label="Your hand">
+              <section className="bo-hand-dock" aria-label={t('blackout.yourHand')}>
                 <div className="bo-submit-bar">
                   <button
                     type="button"
@@ -407,8 +413,8 @@ export function BlackoutScreen({ submitCards, pickWinner, voteRedraw, sendEmote,
                     <span className="inline-flex items-center gap-2">
                       <Send className="size-4" />
                       {view.black.pick === 2
-                        ? `Play 2 cards (${selected.length}/2)`
-                        : selected.length === 1 ? 'Play selected card' : 'Select a card below'}
+                        ? t('blackout.playTwo', { picked: selected.length })
+                        : selected.length === 1 ? t('blackout.playSelected') : t('blackout.selectBelow')}
                     </span>
                   </button>
                 </div>
@@ -427,19 +433,21 @@ export function BlackoutScreen({ submitCards, pickWinner, voteRedraw, sendEmote,
                         {order >= 0 && (
                           <span className="bo-order-badge">{view.black.pick > 1 ? order + 1 : '✓'}</span>
                         )}
-                        <span>{card.text}</span>
-                        <span className="bo-hand-card-foot"><span>Blackout</span></span>
+                        <span>{blankedWhiteText(card, lang)}</span>
+                        <span className="bo-hand-card-foot"><span>{t('blackout.title')}</span></span>
                       </button>
                     );
                   })}
                 </div>
               </section>
             ) : isSeated && (view.hand?.length ?? 0) > 0 ? (
-              <section className="bo-peek-dock" aria-label="Your hand">
-                <span className="bo-peek-label">Your hand ({view.hand!.length} cards)</span>
+              <section className="bo-peek-dock" aria-label={t('blackout.yourHand')}>
+                <span className="bo-peek-label">
+                  {view.hand!.length === 1 ? t('blackout.yourHandCountOne') : t('blackout.yourHandCount', { count: view.hand!.length })}
+                </span>
                 <div className="bo-peek-fan">
                   {view.hand!.map((c) => (
-                    <div key={c.id} className="bo-peek-card">{c.text}</div>
+                    <div key={c.id} className="bo-peek-card">{blankedWhiteText(c, lang)}</div>
                   ))}
                 </div>
               </section>
@@ -452,7 +460,7 @@ export function BlackoutScreen({ submitCards, pickWinner, voteRedraw, sendEmote,
 
       <nav className="game-menu">
         {!watching && (
-          <MenuButton label={unread ? `Chat, ${unread} new` : 'Chat'} onClick={toggleChat}>
+          <MenuButton label={unread ? t('chat.chatUnread', { count: unread }) : t('chat.chat')} onClick={toggleChat}>
             <MessageCircle />
             {unread > 0 && <b className="game-menu-count">{unread}</b>}
           </MenuButton>
@@ -460,7 +468,7 @@ export function BlackoutScreen({ submitCards, pickWinner, voteRedraw, sendEmote,
         <Spectators />
         <EmoteMenu onEmote={sendEmote} keys />
         <FullscreenButton />
-        <MenuButton label={watching ? 'Stop watching' : 'Leave game'} onClick={leaveGame}>
+        <MenuButton label={watching ? t('ludo.stopWatching') : t('ludo.leaveGame')} onClick={leaveGame}>
           <DoorOpen />
         </MenuButton>
       </nav>
@@ -468,8 +476,8 @@ export function BlackoutScreen({ submitCards, pickWinner, voteRedraw, sendEmote,
       {chatOpen && !watching && (
         <aside className="game-chat">
           <div className="flex items-center justify-between border-b py-2 pr-2 pl-4 font-bold">
-            Game chat
-            <Button variant="ghost" size="icon" onClick={toggleChat} aria-label="Close chat"><X /></Button>
+            {t('chat.gameChat')}
+            <Button variant="ghost" size="icon" onClick={toggleChat} aria-label={t('chat.closeChat')}><X /></Button>
           </div>
           <LobbyChat {...chat} compact />
         </aside>
@@ -479,6 +487,7 @@ export function BlackoutScreen({ submitCards, pickWinner, voteRedraw, sendEmote,
 }
 
 function PlayerStrip({ view, players }: { view: BlankedView; players: GamePlayer[] }) {
+  const t = useT();
   return (
     <ul className="bo-players">
       {view.seats.map((s, seat) => {
@@ -500,16 +509,16 @@ function PlayerStrip({ view, players }: { view: BlankedView; players: GamePlayer
             />
             <span className="min-w-0">
               <span className="block truncate text-sm font-semibold">
-                {seat === view.you ? 'You' : p?.name}
+                {seat === view.you ? t('common.you') : p?.name}
               </span>
               <span className="block text-xs text-white/60 tabular-nums">
-                {s.score}/{view.winScore} pts
+                {s.score}/{view.winScore} {t('common.pts')}
               </span>
             </span>
             {judge ? (
-              <Crown className="size-4 shrink-0 text-[#f2a93b]" aria-label="Judge" />
+              <Crown className="size-4 shrink-0 text-[#f2a93b]" aria-label={t('blackout.judge')} />
             ) : view.phase === 'pick' && s.submitted ? (
-              <Check className="size-4 shrink-0 text-[#4fc27e]" aria-label="Submitted" />
+              <Check className="size-4 shrink-0 text-[#4fc27e]" aria-label={t('blackout.submittedAria')} />
             ) : null}
             <PlayerEmote seat={seat} />
           </li>
@@ -526,11 +535,15 @@ function PlayerEmote({ seat }: { seat: number }) {
 }
 
 function FinalScreen({ view, players }: { view: BlankedView; players: GamePlayer[] }) {
+  const t = useT();
+  const lang = useLanguage();
   const reset = useGame((state) => state.reset);
   const rows = view.seats
     .map((s, seat) => ({ seat, score: s.score }))
     .sort((a, b) => b.score - a.score);
-  const winnerName = view.winner === view.you ? 'You won!' : `${players[view.winner]?.name ?? 'Someone'} won!`;
+  const winnerName = view.winner === view.you
+    ? t('common.youWon')
+    : t('common.playerWon', { name: players[view.winner]?.name ?? t('common.someone') });
 
   return (
     <div className="bo-final">
@@ -550,8 +563,8 @@ function FinalScreen({ view, players }: { view: BlankedView; players: GamePlayer
                 name={p?.name ?? ''}
                 className="size-7"
               />
-              <span className="flex-1 truncate font-semibold">{r.seat === view.you ? 'You' : p?.name}</span>
-              <span className="font-black tabular-nums text-[#ffd88d]">{r.score} pts</span>
+              <span className="flex-1 truncate font-semibold">{r.seat === view.you ? t('common.you') : p?.name}</span>
+              <span className="font-black tabular-nums text-[#ffd88d]">{r.score} {t('common.pts')}</span>
             </div>
           );
         })}
@@ -559,13 +572,17 @@ function FinalScreen({ view, players }: { view: BlankedView; players: GamePlayer
 
       {(view.highlights?.length ?? 0) > 0 && (
         <div>
-          <h2 className="mb-2 text-xs font-bold tracking-wider uppercase text-white/55">Winning combos</h2>
+          <h2 className="mb-2 text-xs font-bold tracking-wider uppercase text-white/55">{t('blackout.winningCombos')}</h2>
           <div className="bo-highlights">
             {view.highlights!.map((h) => (
               <div key={h.round} className="bo-highlight">
-                <div>{renderFilledPrompt(h.black, h.cards)}</div>
+                <div>{renderFilledPrompt(h.black, h.cards, lang)}</div>
                 <div className="bo-highlight-meta">
-                  Round {h.round + 1} · Won by <b>{h.winner === view.you ? 'You' : players[h.winner]?.name}</b> (Judge: {h.judge === view.you ? 'You' : players[h.judge]?.name})
+                  {t('blackout.comboMeta', {
+                    round: h.round + 1,
+                    winner: h.winner === view.you ? t('common.you') : players[h.winner]?.name ?? t('common.someone'),
+                    judge: h.judge === view.you ? t('common.you') : players[h.judge]?.name ?? t('common.someone'),
+                  })}
                 </div>
               </div>
             ))}
@@ -573,7 +590,7 @@ function FinalScreen({ view, players }: { view: BlankedView; players: GamePlayer
         </div>
       )}
 
-      <Button className="bo-submit-btn w-full" onClick={reset}>Back to the lobby</Button>
+      <Button className="bo-submit-btn w-full" onClick={reset}>{t('common.backToLobby')}</Button>
     </div>
   );
 }

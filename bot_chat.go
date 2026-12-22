@@ -153,7 +153,8 @@ func (lobby *Lobby) plan(unsent []scriptLine) (lines []scriptLine, round botRoun
 	if err != nil {
 		log.Printf("bots of lobby %s: %v", lobby.ID, err)
 		if keyOwner, ok := getActivePlayer(keyOwnerID); ok {
-			sendErrorToPlayer(keyOwner, "The bots can't answer: "+geminiErrorText(err))
+			code, msg := geminiErrorCode(err)
+			sendCodeError(keyOwner, CodeBotsCantAnswer, "The bots can't answer: "+msg, MsgParams{"reasonCode": string(code)})
 		}
 	}
 	return lines, round, seq

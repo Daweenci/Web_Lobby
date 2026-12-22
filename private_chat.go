@@ -39,7 +39,7 @@ func sendPrivateMessageHandler(player *Player, msg SendPrivateMessageRequest) {
 		return
 	}
 	if utf8.RuneCountInString(content) > maxPrivateMessageLength {
-		sendErrorToPlayer(player, "This message is too long")
+		sendCodeError(player, CodeMessageTooLong, "This message is too long", nil)
 		return
 	}
 
@@ -47,11 +47,11 @@ func sendPrivateMessageHandler(player *Player, msg SendPrivateMessageRequest) {
 	if err != nil {
 		var pgErr *pgconn.PgError
 		if errors.As(err, &pgErr) && pgErr.Code == "23503" { // kein Eintrag in friend_lists
-			sendErrorToPlayer(player, "You can only message friends")
+			sendCodeError(player, CodeOnlyMessageFriends, "You can only message friends", nil)
 			return
 		}
 		log.Printf("sendPrivateMessageHandler: %v", err)
-		sendErrorToPlayer(player, "Message could not be sent")
+		sendCodeError(player, CodeMessageSendFailed, "Message could not be sent", nil)
 		return
 	}
 
@@ -73,7 +73,7 @@ func openPrivateChatHandler(player *Player, msg PrivateChatRequest) {
 	messages, err := getPrivateMessages(player.ID, msg.FriendID)
 	if err != nil {
 		log.Printf("openPrivateChatHandler: %v", err)
-		sendErrorToPlayer(player, "Chat could not be loaded")
+		sendCodeError(player, CodeChatLoadFailed, "Chat could not be loaded", nil)
 		return
 	}
 	sendResponse(player, PrivateChatResponse{

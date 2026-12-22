@@ -1,11 +1,19 @@
+import { t, type TranslationKey } from '@/i18n';
 import { audio, output } from './tone';
 
 // Die Klänge für den Rhythmus, im Browser erzeugt. Alle kurz und mit klarem Anfang,
 // damit man genau hört, wann sie kommen. Namen wie in senses/rhythm.go.
 
-export const SOUND_NAMES: Record<string, string> = {
-  woodblock: 'Woodblock', click: 'Click', drum: 'Drum', bell: 'Bell', clap: 'Clap',
+const SOUND_KEYS: Record<string, TranslationKey> = {
+  woodblock: 'senses.sound.woodblock',
+  click: 'senses.sound.click',
+  drum: 'senses.sound.drum',
+  bell: 'senses.sound.bell',
+  clap: 'senses.sound.clap',
 };
+
+export const soundName = (sound: string | undefined, tr: (key: TranslationKey) => string = t) =>
+  tr((sound && SOUND_KEYS[sound]) || 'senses.sound.default');
 
 let noise: AudioBuffer | null = null;
 function noiseBuffer(ctx: AudioContext) {

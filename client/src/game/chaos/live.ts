@@ -2,7 +2,8 @@ import { useEffect, useRef } from 'react';
 import { gameDate, gameNow, serverNow, useGame } from '@/game/gameStore';
 import { BOARD, fieldOf, ringIndex } from '@/game/geometry';
 import type { BonusKind, ChaosView, GameView, LoggedEvent, Move } from '@/game/types';
-import { CHAOS, TIMES } from './chaos';
+import { t } from '@/i18n';
+import { CHAOS, chaosInfo, TIMES } from './chaos';
 import { announceArrival, askField, askFigure, askNumber, boardToScreen, NO_FX, pointOfField, useChaos, type Fx, type Target, type Tornado } from './store';
 
 // Im echten Spiel bestimmt der Server alles. Hier wird sein Stand in den Store der
@@ -68,7 +69,7 @@ const stamp = <T extends { id: number }>(x: T) => { born.set(x.id, Date.now()); 
 const setFx = (change: (fx: Fx) => Partial<Fx>) => useChaos.setState((s) => ({ fx: { ...s.fx, ...change(s.fx) } }));
 const note = (text: string) => useChaos.setState({ note: { id: id(), text } });
 const shake = () => useChaos.setState((s) => ({ shake: s.shake + 1 }));
-const nameOf = (seat: number) => (seat === useGame.getState().view?.you ? 'You' : useGame.getState().players[seat]?.name ?? 'Someone');
+const nameOf = (seat: number) => (seat === useGame.getState().view?.you ? t('common.you') : useGame.getState().players[seat]?.name ?? t('common.someone'));
 
 // Die Hälfte des Nukes zählt der Server fest fürs Brett, gezeigt wird es gedreht wie das Brett
 const screenHalf = (view: GameView, half: number) => (half + ringIndex(view, 0) / 10) % 4;
@@ -199,7 +200,7 @@ function onEvent(view: GameView, e: LoggedEvent) {
       announceArrival();
       return;
     case 'chaosFizzle':
-      if (e.card && e.card in CHAOS) note(`${CHAOS[e.card as keyof typeof CHAOS].name}: nothing happens this time`);
+      if (e.card && e.card in CHAOS) note(t('chaos.fizzle', { name: chaosInfo(e.card as keyof typeof CHAOS).name }));
       return;
     case 'boom':
       setFx((fx) => ({ booms: [...fx.booms, stamp({ id: id(), at: at(e.to), size: e.value ?? 2, color: '#ff8a3d' })] }));
@@ -212,19 +213,19 @@ function onEvent(view: GameView, e: LoggedEvent) {
       setFx((fx) => ({ poofs: [...fx.poofs, stamp({ id: id(), at: at(e.to), color: e.card === 'train' ? '#ffc933' : e.card === 'chest' ? '#d99a2b' : '#b9a58a' })] }));
       return;
     case 'boarded':
-      note(`${nameOf(e.seat)} boarded the train`);
+      note(e.seat === view.you ? t('chaos.boardedYou') : t('chaos.boarded', { name: nameOf(e.seat) }));
       return;
     case 'crownStolen':
-      note(`${nameOf(e.seat)} stole the crown`);
+      note(e.seat === view.you ? t('chaos.crownStolenYou') : t('chaos.crownStolen', { name: nameOf(e.seat) }));
       return;
     case 'crownLost':
-      note('The crown is gone, its figure was blown away');
+      note(t('chaos.crownLost'));
       return;
     case 'potatoPassed':
-      note(`Hot potato! ${nameOf(e.victim)} has it now`);
+      note(e.victim === view.you ? t('chaos.potatoPassedYou') : t('chaos.potatoPassed', { name: nameOf(e.victim) }));
       return;
     case 'potatoLost':
-      note(`The potato is out, ${nameOf(e.seat)} was knocked out`);
+      note(e.seat === view.you ? t('chaos.potatoLostYou') : t('chaos.potatoLost', { name: nameOf(e.seat) }));
       return;
     case 'swapped':
       setFx((fx) => ({ swirls: [...fx.swirls, stamp({ id: id(), a: at(e.from), b: at(e.to) })] }));
@@ -234,15 +235,15 @@ function onEvent(view: GameView, e: LoggedEvent) {
       const kind = (e.card || 'goldenJoker') as BonusKind;
       const fly = { id: id(), kind, from: boardToScreen(at(e.to)), seat: e.seat };
       useChaos.setState((s) => ({ flying: [...s.flying, fly] }));
-      if (e.seat !== view.you) note(`${nameOf(e.seat)} got a secret bonus card`);
+      if (e.seat !== view.you) note(t('chaos.gotBonus', { name: nameOf(e.seat) }));
       setTimeout(() => useChaos.setState((s) => ({ flying: s.flying.filter((f) => f !== fly) })), 950);
       return;
     }
     case 'played':
       if (e.card && e.card in CHAOS) {
-        const info = CHAOS[e.card as keyof typeof CHAOS];
+        const info = chaosInfo(e.card as keyof typeof CHAOS);
         setFx(() => ({ slam: { id: id(), text: info.shout, color: info.color } }));
-        if (e.seat !== view.you) note(`${nameOf(e.seat)} played ${info.name}`);
+        if (e.seat !== view.you) note(t('chaos.playedBonus', { name: nameOf(e.seat), card: info.name }));
       }
       return;
   }
@@ -285,24 +286,24 @@ export async function playBonusLive(card: { id: number; kind: BonusKind }, play:
       const now = useGame.getState().view!;
       const own = now.seats[you].figures.map((_, i) => ({ seat: you, figure: i }))
         .filter((s) => { const f = fig(now, s); return f.pos >= 0 && !f.walkAt && f.pos + n <= LAP + 3; });
-      if (!own.length) return note('None of your figures can walk that far');
-      const who = await askFigure(`Golden Joker ${n}: pick your figure`, own);
+      if (!own.length) return note(t('chaos.noFigureFar'));
+      const who = await askFigure(t('chaos.pickGolden', { n }), own);
       return play({ ...pick, seat: you, figure: who.figure, value: n });
     }
     case 'superShield': {
       const options = track(v).map(({ seat, figure }) => ({ seat, figure }));
-      if (!options.length) return note('No figure on the track');
-      const who = await askFigure('Super Shield: pick any figure, yours or not', options);
+      if (!options.length) return note(t('chaos.noFigureTrack'));
+      const who = await askFigure(t('chaos.pickShield'), options);
       return play({ ...pick, seat: who.seat, figure: who.figure });
     }
     case 'miniBomb': {
-      const field = await askField('Mini Bomb: pick a field', Array.from({ length: LAP }, (_, f) => f));
+      const field = await askField(t('chaos.pickBomb'), Array.from({ length: LAP }, (_, f) => f));
       return play({ ...pick, field });
     }
     case 'swap': {
       const valid = v.seats[you].figures.map((_, i) => ({ seat: you, figure: i })).filter((s) => swapTarget(v, s));
-      if (!valid.length) return note('No figure of yours has an opponent ahead to swap with');
-      const who = await askFigure('Swap: pick your figure', valid);
+      if (!valid.length) return note(t('chaos.noSwapTarget'));
+      const who = await askFigure(t('chaos.pickSwap'), valid);
       return play({ ...pick, seat: you, figure: who.figure });
     }
     case 'bigStop':

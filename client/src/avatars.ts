@@ -1,3 +1,4 @@
+import { t, tServer } from './i18n';
 import { refreshSession } from './session';
 
 // Dateien in public/avatars, dieselbe Liste prüft der Server in avatars.go
@@ -27,7 +28,7 @@ export type Crop = { x: number; y: number; size: number };
 
 // Riesige Fotos werden gleich verkleinert, damit das Verschieben flüssig bleibt
 export async function loadPicture(file: File): Promise<ImageBitmap> {
-  if (file.size > MAX_FILE_BYTES) throw new Error('This picture is too large (10 MB at most)');
+  if (file.size > MAX_FILE_BYTES) throw new Error(t('profile.errTooLarge'));
   try {
     const picture = await createImageBitmap(file);
     const scale = MAX_WORKING_SIDE / Math.max(picture.width, picture.height);
@@ -38,7 +39,7 @@ export async function loadPicture(file: File): Promise<ImageBitmap> {
       resizeQuality: 'high',
     });
   } catch {
-    throw new Error('This file is not a usable picture');
+    throw new Error(t('profile.errNotUsable'));
   }
 }
 
@@ -55,7 +56,7 @@ function exportCrop(picture: ImageBitmap, crop: Crop): Promise<Blob> {
   canvas.width = canvas.height = PICTURE_SIDE;
   drawCrop(canvas, picture, crop);
   return new Promise((resolve, reject) =>
-    canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error('Upload failed'))), 'image/jpeg', 0.92),
+    canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error(t('profile.uploadFailed')))), 'image/jpeg', 0.92),
   );
 }
 
@@ -64,7 +65,7 @@ export async function uploadPicture(picture: ImageBitmap, crop: Crop) {
   const body = await exportCrop(picture, crop);
   const send = () =>
     fetch('/pictures', { method: 'POST', body }).catch(() => {
-      throw new Error('Server is not reachable');
+      throw new Error(t('auth.serverUnreachable'));
     });
 
   let response = await send();
@@ -72,6 +73,6 @@ export async function uploadPicture(picture: ImageBitmap, crop: Crop) {
   if (response.status === 401 && (await refreshSession()) === 'ok') response = await send();
   if (!response.ok) {
     const data = await response.json().catch(() => null);
-    throw new Error(data?.message || 'Upload failed');
+    throw new Error(tServer(data?.code, data?.params, data?.message) || t('profile.uploadFailed'));
   }
 }

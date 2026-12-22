@@ -1,5 +1,6 @@
 import { useEffect, useRef, type ReactNode } from 'react';
 import { X } from 'lucide-react';
+import { useT } from '@/i18n';
 import { cn } from '@/lib/utils';
 
 type ModalProps = {
@@ -11,6 +12,7 @@ type ModalProps = {
 };
 
 export function Modal({ title, onClose, children, className, sidebar }: ModalProps) {
+  const t = useT();
   const close = useRef(onClose);
   useEffect(() => { close.current = onClose; });
 
@@ -42,7 +44,7 @@ export function Modal({ title, onClose, children, className, sidebar }: ModalPro
             <h2 className="text-lg font-bold">{title}</h2>
             <button
               onClick={onClose}
-              aria-label="Close"
+              aria-label={t('common.close')}
               className="rounded-md p-1 text-muted-foreground transition hover:bg-accent hover:text-foreground"
             >
               <X className="size-5" />

@@ -6,6 +6,7 @@ import { Avatar } from '@/components/Avatar';
 import { CountBadge } from '@/components/CountBadge';
 import { Button } from '@/components/ui/button';
 import { TextField } from '@/components/ui/field';
+import { useT } from '@/i18n';
 import { cn } from '@/lib/utils';
 import { useStore, type Store } from '@/store';
 import { Page, type Friend } from '@/structs';
@@ -45,6 +46,7 @@ export function Sidebar({
   onJoinLobby,
   onDeclineInvite,
 }: SidebarProps) {
+  const t = useT();
   const { player, lobby, currentPage, pendingFriendRequests, friendsList, pendingInvites, unreadMessages } = useStore(
     useShallow((state: Store) => ({
       player: state.player,
@@ -81,16 +83,16 @@ export function Sidebar({
 
         <nav className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto p-3">
           {pendingInvites.length > 0 && (
-            <Section title={`Invites (${pendingInvites.length})`}>
+            <Section title={t('sidebar.invites', { count: pendingInvites.length })}>
               {pendingInvites.map((invite) => (
                 <li key={invite.lobbyID} className="flex flex-col gap-2 rounded-md bg-card p-3 text-sm">
                   <span className="break-words">
-                    <strong>{invite.inviterName}</strong> invited you to <strong>{invite.lobbyName}</strong>
+                    {t('sidebar.invitedYou', { inviter: invite.inviterName, lobby: invite.lobbyName })}
                   </span>
                   <div className="flex gap-2">
-                    <Button size="sm" className="flex-1" onClick={() => onJoinLobby(invite.lobbyID)}>Join</Button>
+                    <Button size="sm" className="flex-1" onClick={() => onJoinLobby(invite.lobbyID)}>{t('common.join')}</Button>
                     <Button size="sm" variant="secondary" className="flex-1" onClick={() => onDeclineInvite(invite.lobbyID)}>
-                      Dismiss
+                      {t('common.dismiss')}
                     </Button>
                   </div>
                 </li>
@@ -99,21 +101,21 @@ export function Sidebar({
           )}
 
           {pendingFriendRequests.length > 0 && (
-            <Section title={`Friend requests (${pendingFriendRequests.length})`}>
+            <Section title={t('sidebar.friendRequests', { count: pendingFriendRequests.length })}>
               {pendingFriendRequests.map((request) => (
                 <li key={request.id} className="flex items-center gap-2.5 px-2 py-1">
                   <Avatar avatar={resolveAvatar(request.id, request.avatar)} name={request.name} className="size-8" />
                   <span className="min-w-0 flex-1 truncate">{request.name}</span>
                   <button
                     onClick={() => onAcceptFriendRequest(request.id, true)}
-                    aria-label={`Accept ${request.name}`}
+                    aria-label={t('sidebar.acceptFriend', { name: request.name })}
                     className={cn(iconButton, 'bg-accent hover:text-online')}
                   >
                     <Check className="size-4" />
                   </button>
                   <button
                     onClick={() => onAcceptFriendRequest(request.id, false)}
-                    aria-label={`Decline ${request.name}`}
+                    aria-label={t('sidebar.declineFriend', { name: request.name })}
                     className={cn(iconButton, 'bg-accent hover:text-destructive')}
                   >
                     <X className="size-4" />
@@ -123,7 +125,7 @@ export function Sidebar({
             </Section>
           )}
 
-          <Section title={`Friends (${onlineCount} online)`}>
+          <Section title={t('sidebar.friends', { count: onlineCount })}>
             {/* Oben, damit das Feld auch bei vielen Freunden sichtbar bleibt */}
             <li className="pb-1.5">
               <form onSubmit={(e) => { e.preventDefault(); friendName.submit(onAddFriend); }} className="flex gap-2">
@@ -131,10 +133,10 @@ export function Sidebar({
                   value={friendName.value}
                   error={friendName.error}
                   onChange={friendName.onChange}
-                  placeholder="Add friend by name"
-                  aria-label="Add friend by name"
+                  placeholder={t('sidebar.addFriendPlaceholder')}
+                  aria-label={t('sidebar.addFriendPlaceholder')}
                 />
-                <Button type="submit" size="icon" variant="secondary" aria-label="Send friend request">
+                <Button type="submit" size="icon" variant="secondary" aria-label={t('sidebar.sendFriendRequest')}>
                   <UserPlus />
                 </Button>
               </form>
@@ -157,16 +159,16 @@ export function Sidebar({
         <div className="flex shrink-0 items-center gap-1 bg-rail p-2">
           <button
             onClick={onOpenProfile}
-            title="Profile"
+            title={t('common.profile')}
             className="flex min-w-0 flex-1 items-center gap-2.5 rounded-md p-1.5 text-left outline-none transition hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
           >
             <Avatar avatar={resolveAvatar(player.id, player.avatar)} name={player.name} />
             <span className="truncate font-semibold">{player.name}</span>
           </button>
-          <button onClick={onOpenSettings} aria-label="Settings" title="Settings" className={iconButton}>
+          <button onClick={onOpenSettings} aria-label={t('common.settings')} title={t('common.settings')} className={iconButton}>
             <Settings className="size-5" />
           </button>
-          <button onClick={onLogout} aria-label="Log out" title="Log out" className={iconButton}>
+          <button onClick={onLogout} aria-label={t('common.logout')} title={t('common.logout')} className={iconButton}>
             <LogOut className="size-5" />
           </button>
         </div>
@@ -195,14 +197,15 @@ type FriendRowProps = {
 };
 
 function FriendRow({ friend, active, unread, canInvite, onOpenChat, onInvite, onRemove }: FriendRowProps) {
+  const t = useT();
   const [confirmRemove, setConfirmRemove] = useState(false);
 
   if (confirmRemove) {
     return (
       <li className="flex items-center gap-2 rounded-md bg-card p-2 text-sm">
-        <span className="min-w-0 flex-1 break-words">Remove {friend.name} and your chat?</span>
-        <Button size="sm" variant="destructive" onClick={onRemove}>Remove</Button>
-        <Button size="sm" variant="ghost" onClick={() => setConfirmRemove(false)}>Keep</Button>
+        <span className="min-w-0 flex-1 break-words">{t('sidebar.removeFriendConfirm', { name: friend.name })}</span>
+        <Button size="sm" variant="destructive" onClick={onRemove}>{t('common.remove')}</Button>
+        <Button size="sm" variant="ghost" onClick={() => setConfirmRemove(false)}>{t('common.keep')}</Button>
       </li>
     );
   }
@@ -216,25 +219,25 @@ function FriendRow({ friend, active, unread, canInvite, onOpenChat, onInvite, on
     >
       <button
         onClick={onOpenChat}
-        title={`Chat with ${friend.name}`}
+        title={t('sidebar.chatWith', { name: friend.name })}
         className="flex min-w-0 flex-1 items-center gap-2.5 rounded-md px-2 py-1.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
         <Avatar avatar={resolveAvatar(friend.id, friend.avatar)} name={friend.name} online={friend.isOnline} className="size-8" />
         <span className={cn('truncate', unread > 0 ? 'font-bold' : !friend.isOnline && 'text-muted-foreground')}>
           {friend.name}
         </span>
-        <CountBadge count={unread} label="unread messages" className="ml-auto" />
+        <CountBadge count={unread} label={t('sidebar.unreadMessages')} className="ml-auto" />
       </button>
       <button
         onClick={() => setConfirmRemove(true)}
-        aria-label={`Remove ${friend.name}`}
-        title="Remove friend"
+        aria-label={t('sidebar.removeFriendAria', { name: friend.name })}
+        title={t('sidebar.removeFriend')}
         className={cn(iconButton, 'p-1 opacity-0 hover:text-destructive group-hover:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100')}
       >
         <X className="size-4" />
       </button>
       {canInvite && (
-        <Button size="sm" className="h-7 px-2.5" onClick={onInvite}>Invite</Button>
+        <Button size="sm" className="h-7 px-2.5" onClick={onInvite}>{t('common.invite')}</Button>
       )}
     </li>
   );

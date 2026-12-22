@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
-import { EMOTE_TEXT, type Emote } from './emotes';
+import { useT } from '@/i18n';
+import { emoteText, type Emote } from './emotes';
 
 // Emotes wie die Sticker bei Mario Party: eine freigestellte Figur im Stil der
 // Profilbilder und daneben ein schräger, dicker Schriftzug.
@@ -121,9 +122,10 @@ const STICKERS: Record<Emote, StickerInfo> = {
 };
 
 export function Sticker({ emote, className }: { emote: Emote; className?: string }) {
+  const t = useT();
   const s = STICKERS[emote];
   const [x, y] = s.at;
-  const text = EMOTE_TEXT[emote];
+  const text = emoteText(emote, t);
   return (
     <svg viewBox="0 0 160 130" overflow="visible" className={className} role="img" aria-label={text}>
       <g className="game-sticker-figure"><g transform={s.place}>{s.figure}</g></g>

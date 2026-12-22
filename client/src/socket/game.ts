@@ -1,6 +1,7 @@
 import { toast } from 'sonner';
 import { useGame } from '@/game/gameStore';
 import type { Move } from '@/game/types';
+import { tServer } from '@/i18n';
 import { MessageTypes } from '@/structs';
 import type { Handlers, Send } from './types';
 
@@ -24,7 +25,7 @@ export const gameHandlers: Handlers = {
 
   [MessageTypes.ResponseGameNotice]: (data) => {
     // Oben und kurz, damit es nicht über der Hand liegt
-    toast(data.message, { position: 'top-center', duration: 3000 });
+    toast(tServer(data.code, data.params, data.message), { position: 'top-center', duration: 3000 });
   },
 
   [MessageTypes.ResponseGameLeft]: () => {
@@ -32,12 +33,12 @@ export const gameHandlers: Handlers = {
   },
 
   [MessageTypes.ResponseGameRejected]: (data) => {
-    useGame.getState().reject(data.message);
+    useGame.getState().reject(tServer(data.code, data.params, data.message));
   },
 
   [MessageTypes.ResponseGameEnded]: (data) => {
     useGame.getState().reset();
-    toast(data.message);
+    toast(tServer(data.code, data.params, data.message));
   },
 };
 

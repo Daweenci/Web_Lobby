@@ -1,17 +1,22 @@
 import React, { useState } from 'react';
+import { Globe } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { TextField } from '@/components/ui/field';
 import { Avatar } from '@/components/Avatar';
+import { setLanguage, tServer, useLanguage, useT, type TranslationKey } from '@/i18n';
 import { cn } from '@/lib/utils';
-import { toast } from "sonner";
+import { toast } from 'sonner';
 
-type Errors = { name?: string; password?: string; confirmPassword?: string };
+type FieldError = { key?: TranslationKey; code?: string; params?: Record<string, unknown>; fallback?: string };
+type Errors = { name?: FieldError; password?: FieldError; confirmPassword?: FieldError };
 
 type AuthProps = {
   connectWebSocket: (isNewPlayer?: boolean) => void;
 };
 
 export function Auth({ connectWebSocket }: AuthProps) {
+  const t = useT();
+  const lang = useLanguage();
   const [name, setName] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -19,14 +24,15 @@ export function Auth({ connectWebSocket }: AuthProps) {
   const [activeTab, setActiveTab] = useState<'login' | 'register'>('login');
 
   const isLogin = activeTab === 'login';
+  const resolveErr = (err?: FieldError) => (!err ? undefined : err.key ? t(err.key) : tServer(err.code, err.params, err.fallback, lang));
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
     const found: Errors = {};
-    if (!name.trim()) found.name = 'Please enter your name';
-    if (!password.trim()) found.password = 'Please enter a password';
-    else if (!isLogin && password !== confirmPassword) found.confirmPassword = 'Passwords do not match';
+    if (!name.trim()) found.name = { key: 'auth.errName' };
+    if (!password.trim()) found.password = { key: 'auth.errPassword' };
+    else if (!isLogin && password !== confirmPassword) found.confirmPassword = { key: 'auth.errMismatch' };
     setErrors(found);
     if (Object.keys(found).length > 0) return;
 
@@ -39,16 +45,34 @@ export function Auth({ connectWebSocket }: AuthProps) {
       });
       const data = await response.json();
       if (response.ok) connectWebSocket(!isLogin);
-      else if (response.status === 409) setErrors({ name: data.message }); // Name vergeben
-      else setErrors({ password: data.message });
+      else if (response.status === 409) setErrors({ name: { code: data.code, params: data.params, fallback: data.message } }); // Name vergeben
+      else setErrors({ password: { code: data.code, params: data.params, fallback: data.message } });
     } catch (error) {
       console.error('Login or registration failed:', error);
-      toast('Server is not reachable');
+      toast(t('auth.serverUnreachable'));
     }
   };
 
   return (
-    <div className="flex min-h-dvh flex-col items-center justify-center gap-8 bg-sidebar p-4">
+    <div className="relative flex min-h-dvh flex-col items-center justify-center gap-8 bg-sidebar p-4">
+      <div className="absolute top-4 right-4 flex items-center gap-1 rounded-lg bg-card p-1 shadow-sm">
+        <Globe className="mx-1.5 size-4 text-muted-foreground" aria-hidden />
+        {(['de', 'en'] as const).map((code) => (
+          <button
+            key={code}
+            type="button"
+            onClick={() => setLanguage(code)}
+            aria-pressed={lang === code}
+            className={cn(
+              'rounded-md px-2 py-1 text-xs font-bold uppercase transition',
+              lang === code ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground',
+            )}
+          >
+            {code}
+          </button>
+        ))}
+      </div>
+
       <div className="flex flex-col items-center gap-4">
         <div className="flex -space-x-3">
           {['oni', 'cat', 'skull', 'wizard', 'ghost'].map((avatar) => (
@@ -71,38 +95,38 @@ export function Auth({ connectWebSocket }: AuthProps) {
                 activeTab === tab && 'bg-accent text-foreground',
               )}
             >
-              {tab === 'login' ? 'Log in' : 'Sign up'}
+              {tab === 'login' ? t('auth.login') : t('auth.signup')}
             </button>
           ))}
         </div>
 
         <form onSubmit={handleSubmit} className="flex flex-col gap-4">
           <TextField
-            label="Name"
+            label={t('auth.name')}
             autoComplete="username"
             value={name}
-            error={errors.name}
+            error={resolveErr(errors.name)}
             onChange={(e) => { setName(e.target.value); setErrors({ ...errors, name: undefined }); }}
           />
           <TextField
-            label="Password"
+            label={t('auth.password')}
             type="password"
             autoComplete={isLogin ? 'current-password' : 'new-password'}
             value={password}
-            error={errors.password}
+            error={resolveErr(errors.password)}
             onChange={(e) => { setPassword(e.target.value); setErrors({ ...errors, password: undefined }); }}
           />
           {!isLogin && (
             <TextField
-              label="Repeat password"
+              label={t('auth.repeatPassword')}
               type="password"
               autoComplete="new-password"
               value={confirmPassword}
-              error={errors.confirmPassword}
+              error={resolveErr(errors.confirmPassword)}
               onChange={(e) => { setConfirmPassword(e.target.value); setErrors({ ...errors, confirmPassword: undefined }); }}
             />
           )}
-          <Button type="submit" size="lg" className="mt-1">{isLogin ? 'Log in' : 'Create account'}</Button>
+          <Button type="submit" size="lg" className="mt-1">{isLogin ? t('auth.login') : t('auth.createAccount')}</Button>
         </form>
       </div>
     </div>

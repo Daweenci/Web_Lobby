@@ -7,6 +7,7 @@ import { SensesScreen } from './senses/SensesScreen';
 import { BlackoutScreen } from './blanked/BlackoutScreen';
 import { useGame } from './game/gameStore';
 import { Page } from './structs';
+import { useT } from './i18n';
 import { useWebSocket } from './useWebSocket';
 import { Toaster } from 'sonner';
 import { Auth } from './pages/Auth';
@@ -28,6 +29,7 @@ const TOAST_STYLE = {
 } as CSSProperties;
 
 export function App() {
+  const t = useT();
 
   const lobby = useStore((state) => (state.lobby));
   const currentPage = useStore((state) => (state.currentPage));
@@ -169,7 +171,7 @@ export function App() {
               className="flex h-12 shrink-0 items-center gap-3 bg-sidebar px-4 font-bold md:hidden"
             >
               <Menu className="size-5" /> Web Lobby
-              <CountBadge count={notifications} label="notifications" />
+              <CountBadge count={notifications} label={t('sidebar.notifications')} />
             </button>
             {currentPage === Page.InLobby ? (
               <LobbyScreen

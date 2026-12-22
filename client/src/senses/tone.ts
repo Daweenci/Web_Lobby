@@ -94,13 +94,22 @@ export const pitchColor = (hz: number) => {
   return { h: 265 - 240 * x, s: 62, v: 78, hz: 0 };
 };
 
+import { formatDecimal, getLanguage, t, type Language, type TranslationKey } from '@/i18n';
+
 // "1 semitone too low" und Ähnliches
-export function describeGap(target: number, guess: number) {
+export function describeGap(
+  target: number,
+  guess: number,
+  tr: (key: TranslationKey, vars?: Record<string, string | number>) => string = t,
+  lang: Language = getLanguage(),
+) {
   const cents = 1200 * Math.log2(guess / target);
   const semis = Math.abs(cents) / 100;
-  if (semis < 0.25) return 'Spot on';
-  const amount = semis >= 11.5 ? `${(semis / 12).toFixed(1)} octaves` : `${semis.toFixed(semis < 2 ? 1 : 0)} semitones`;
-  return `${amount} too ${cents > 0 ? 'high' : 'low'}`;
+  if (semis < 0.25) return tr('senses.spotOn');
+  const amount = semis >= 11.5
+    ? tr('senses.octaves', { n: formatDecimal(semis / 12, 1, lang) })
+    : tr('senses.semitones', { n: formatDecimal(semis, semis < 2 ? 1 : 0, lang) });
+  return cents > 0 ? tr('senses.toneTooHigh', { amount }) : tr('senses.toneTooLow', { amount });
 }
 
 // Weicher, ruhiger Ton für das Zeitgefühl: eine warme Quinte (G3 + D4), sanft

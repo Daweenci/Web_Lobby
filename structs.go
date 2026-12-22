@@ -414,6 +414,8 @@ type WelcomeResponse struct {
 	BaseResponse
 	Player                PlayerDTO   `json:"player"`
 	Message               string      `json:"message"`
+	Code                  MsgCode     `json:"code,omitempty"`
+	Params                MsgParams   `json:"params,omitempty"`
 	Lobbies               []LobbyDTO  `json:"lobbies"` // null, wenn der Spieler in einer Lobby ist
 	PendingFriendRequests []PlayerDTO `json:"pendingFriendRequests"`
 	FriendsList           []FriendDTO `json:"friendsList"`
@@ -479,17 +481,23 @@ type GameUpdateResponse struct {
 
 type GameRejectedResponse struct {
 	BaseResponse
-	Message string `json:"message"`
+	Message string    `json:"message"`
+	Code    MsgCode   `json:"code,omitempty"`
+	Params  MsgParams `json:"params,omitempty"`
 }
 
 type GameEndedResponse struct {
 	BaseResponse
-	Message string `json:"message"`
+	Message string    `json:"message"`
+	Code    MsgCode   `json:"code,omitempty"`
+	Params  MsgParams `json:"params,omitempty"`
 }
 
 type GameNoticeResponse struct {
 	BaseResponse
-	Message string `json:"message"`
+	Message string    `json:"message"`
+	Code    MsgCode   `json:"code,omitempty"`
+	Params  MsgParams `json:"params,omitempty"`
 }
 
 type GameSpectatorsResponse struct {
@@ -525,8 +533,10 @@ type LobbyUnlistedResponse struct {
 
 type LobbyJoinFailedResponse struct {
 	BaseResponse
-	Message       string `json:"message"`
-	WrongPassword bool   `json:"wrongPassword"`
+	Message       string    `json:"message"`
+	Code          MsgCode   `json:"code,omitempty"`
+	Params        MsgParams `json:"params,omitempty"`
+	WrongPassword bool      `json:"wrongPassword"`
 }
 
 type AddBotToLobbyRequest struct {
@@ -571,13 +581,17 @@ type CreateLobbyResponse struct {
 
 type LobbyLeftResponse struct {
 	BaseResponse
-	Message string `json:"message,omitempty"` // nur, wenn man nicht selbst gegangen ist
+	Message string    `json:"message,omitempty"` // nur, wenn man nicht selbst gegangen ist
+	Code    MsgCode   `json:"code,omitempty"`
+	Params  MsgParams `json:"params,omitempty"`
 }
 
 type FriendRequestSentResponse struct {
 	BaseResponse
-	Success bool   `json:"success"`
-	Message string `json:"message"`
+	Success bool      `json:"success"`
+	Message string    `json:"message"`
+	Code    MsgCode   `json:"code,omitempty"`
+	Params  MsgParams `json:"params,omitempty"`
 }
 
 type PendingFriendRequestsResponse struct {
@@ -636,8 +650,10 @@ type PlayerTypingResponse struct {
 
 type InviteSentResponse struct {
 	BaseResponse
-	Success bool   `json:"success"`
-	Message string `json:"message"`
+	Success bool      `json:"success"`
+	Message string    `json:"message"`
+	Code    MsgCode   `json:"code,omitempty"`
+	Params  MsgParams `json:"params,omitempty"`
 }
 
 type InviteReceivedResponse struct {
@@ -655,7 +671,9 @@ type InviteDeclinedResponse struct {
 
 type ErrorResponse struct {
 	BaseResponse
-	Error string `json:"error"`
+	Error  string    `json:"error"`
+	Code   MsgCode   `json:"code,omitempty"`
+	Params MsgParams `json:"params,omitempty"`
 }
 
 type BotCreatingResponse struct {
@@ -664,7 +682,9 @@ type BotCreatingResponse struct {
 
 type BotCreationFailedResponse struct {
 	BaseResponse
-	Message string `json:"message"`
+	Message string    `json:"message"`
+	Code    MsgCode   `json:"code,omitempty"`
+	Params  MsgParams `json:"params,omitempty"`
 }
 
 type SetAPIKeyRequest struct {
@@ -680,8 +700,10 @@ type ShareAPIKeyRequest struct {
 
 type APIKeyStatusResponse struct {
 	BaseResponse
-	HasAPIKey bool   `json:"hasApiKey"`
-	Error     string `json:"error,omitempty"` // der neue Key wurde abgelehnt, gespeichert bleibt der alte
+	HasAPIKey bool      `json:"hasApiKey"`
+	Error     string    `json:"error,omitempty"` // der neue Key wurde abgelehnt, gespeichert bleibt der alte
+	Code      MsgCode   `json:"code,omitempty"`
+	Params    MsgParams `json:"params,omitempty"`
 }
 
 type SetKeySaverRequest struct {

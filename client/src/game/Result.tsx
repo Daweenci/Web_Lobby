@@ -2,6 +2,7 @@ import { Trophy } from 'lucide-react';
 import { Avatar } from '@/components/Avatar';
 import { Button } from '@/components/ui/button';
 import { resolveAvatar } from '@/avatars';
+import { useT } from '@/i18n';
 import { cn } from '@/lib/utils';
 import { SEAT_COLORS } from './colors';
 import { useGame } from './gameStore';
@@ -10,12 +11,13 @@ import type { GamePlayer, GameView } from './types';
 const HEAD = 'pb-1 pl-3 text-right font-medium whitespace-nowrap';
 
 export function Result({ view, players }: { view: GameView; players: GamePlayer[] }) {
+  const t = useT();
   const reset = useGame((state) => state.reset);
   const watching = useGame((state) => state.watching !== null);
   const inGoal = (seat: number) => view.seats[seat].figures.filter((f) => f.pos >= view.lap).length;
 
   return (
-    <div className="game-result" role="dialog" aria-modal="true" aria-label="Result">
+    <div className="game-result" role="dialog" aria-modal="true" aria-label={t('ludo.resultAria')}>
       <div className="game-confetti" aria-hidden>
         {Array.from({ length: 36 }, (_, i) => (
           <i
@@ -30,13 +32,13 @@ export function Result({ view, players }: { view: GameView; players: GamePlayer[
       <div className="game-result-box">
         <Trophy className="mx-auto size-12 text-[#f3c65a]" />
         <h2 className="mt-2 text-center text-2xl font-extrabold break-words text-balance">
-          {view.winner === view.you ? 'You won!' : `${players[view.winner]?.name} won`}
+          {view.winner === view.you ? t('common.youWon') : t('common.playerWon', { name: players[view.winner]?.name ?? t('common.someone') })}
         </h2>
         <table className="mt-5 w-full text-sm">
           <thead className="text-xs text-muted-foreground">
             <tr>
-              <th className="pb-1 text-left font-medium" colSpan={2}>Player</th>
-              <th className={HEAD}>In goal</th><th className={HEAD}>Captures</th><th className={HEAD}>Cards</th>
+              <th className="pb-1 text-left font-medium" colSpan={2}>{t('common.player')}</th>
+              <th className={HEAD}>{t('ludo.inGoal')}</th><th className={HEAD}>{t('ludo.captures')}</th><th className={HEAD}>{t('ludo.cards')}</th>
             </tr>
           </thead>
           <tbody className="tabular-nums">
@@ -63,7 +65,7 @@ export function Result({ view, players }: { view: GameView; players: GamePlayer[
             })}
           </tbody>
         </table>
-        <Button size="lg" className="mt-6 w-full" autoFocus onClick={reset}>{watching ? 'Back to the lobbies' : 'Back to the lobby'}</Button>
+        <Button size="lg" className="mt-6 w-full" autoFocus onClick={reset}>{watching ? t('common.backToLobbies') : t('common.backToLobby')}</Button>
       </div>
     </div>
   );

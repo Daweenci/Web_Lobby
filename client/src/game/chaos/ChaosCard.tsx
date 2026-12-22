@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
+import { useT } from '@/i18n';
 import { cn } from '@/lib/utils';
-import { CHAOS, type ChaosKind } from './chaos';
+import { chaosInfo, type ChaosKind } from './chaos';
 
 // Ring-Ausschnitt um 0,0 von Winkel a bis b (Grad), für das Strahlenzeichen der Nuke
 function sector(r1: number, r2: number, a: number, b: number) {
@@ -254,7 +255,13 @@ const ART: Record<ChaosKind, ReactNode> = {
       </g>
     </>
   ),
-  bigStop: (
+  bigStop: null,
+};
+
+// size: feste Größe, wenn die Zeichnung in einem anderen SVG steckt
+export function ChaosArt({ kind, className, size }: { kind: ChaosKind; className?: string; size?: number }) {
+  const t = useT();
+  const content = kind === 'bigStop' ? (
     <>
       {rays(16, '#ffd3dc', 0.3)}
       <g stroke="#cfefff" strokeWidth="2" strokeLinecap="round" opacity=".8">
@@ -264,19 +271,18 @@ const ART: Record<ChaosKind, ReactNode> = {
       <path d="M34 14h32l21 21v30L66 86H34L13 65V35z" fill="#ef5a5c" stroke="#ffe9e4" strokeWidth="3" />
       <text x="50" y="58" textAnchor="middle" fontSize="20" fontWeight="900" fill="#fff" letterSpacing="1">STOP</text>
       <path d="M22 72h56" stroke="#fff" strokeWidth="3" opacity=".5" />
-      <text x="50" y="80" textAnchor="middle" fontSize="9" fontWeight="800" fill="#fff">ALL OF YOU</text>
+      <text x="50" y="80" textAnchor="middle" fontSize="9" fontWeight="800" fill="#fff">{t('chaos.bigStop.artSub')}</text>
     </>
-  ),
-};
-
-// size: feste Größe, wenn die Zeichnung in einem anderen SVG steckt
-export const ChaosArt = ({ kind, className, size }: { kind: ChaosKind; className?: string; size?: number }) => (
-  <svg viewBox="0 0 100 100" width={size} height={size} className={cn('overflow-visible', className)}>{ART[kind]}</svg>
-);
+  ) : ART[kind];
+  return (
+    <svg viewBox="0 0 100 100" width={size} height={size} className={cn('overflow-visible', className)}>{content}</svg>
+  );
+}
 
 // Gleicher Aufbau wie die Karten im Spiel (GameCard), damit sie dazupassen
 export function ChaosCard({ kind, className }: { kind: ChaosKind; className?: string }) {
-  const { name, card, text, color, dark, bonus } = CHAOS[kind];
+  const t = useT();
+  const { name, card, text, color, dark, bonus } = chaosInfo(kind, t);
   return (
     <span
       className={cn('game-card', bonus ? 'chaos-card-bonus' : 'chaos-card-event', className)}
@@ -287,7 +293,7 @@ export function ChaosCard({ kind, className }: { kind: ChaosKind; className?: st
         <span className="game-card-name">{name}</span>
         <span className="game-card-text">{card ?? text}</span>
       </span>
-      <span className="chaos-card-tag">{bonus ? 'Bonus' : 'Chaos'}</span>
+      <span className="chaos-card-tag">{bonus ? t('chaos.bonus') : t('chaos.chaos')}</span>
     </span>
   );
 }
