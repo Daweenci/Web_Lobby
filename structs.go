@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/Daweenci/Web_Lobby/game"
+	"github.com/Daweenci/Web_Lobby/senses"
 	"github.com/gorilla/websocket"
 )
 
@@ -39,6 +40,7 @@ const (
 	RequestShareAPIKey          MessageType = "share_api_key"
 	RequestSetKeySaver          MessageType = "set_key_saver"
 	RequestSelectGame           MessageType = "select_game"
+	RequestSetSensesConfig      MessageType = "set_senses_config"
 	RequestSetAvatar            MessageType = "set_avatar"
 	RequestSetTheme             MessageType = "set_theme"
 	RequestUpdateLobby          MessageType = "update_lobby"
@@ -378,8 +380,9 @@ type Lobby struct {
 	outburst   *outburst     // ein Bot will ungefragt etwas loswerden (game_chat.go)
 	Memories   []RoundMemory // die letzten Spiele, für die Bots (round_memory.go)
 
-	Game          string // ausgewähltes Spiel (games.go)
-	BotsLocked    bool   // nur der Admin darf Bots hinzufügen und entfernen
+	Game          string        // ausgewähltes Spiel (games.go)
+	SensesConfig  senses.Config // Einstellungen für Sense Check
+	BotsLocked    bool          // nur der Admin darf Bots hinzufügen und entfernen
 	AdminID       string // Ersteller, nach dessen Weggang der nächste Spieler
 	ShareAdminKey bool   // Bots antworten allen auf Kosten des Admins
 
@@ -436,8 +439,9 @@ type LobbyDTO struct {
 	Bots       []BotDTO         `json:"bots"`
 	GameStart  []PlayerStarted  `json:"gameStart"`
 
-	Game          string `json:"game"`
-	AdminID       string `json:"adminID"`
+	Game          string        `json:"game"`
+	SensesConfig  senses.Config `json:"sensesConfig"`
+	AdminID       string        `json:"adminID"`
 	ShareAdminKey bool   `json:"shareAdminKey"`
 	BotKeyReady   bool   `json:"botKeyReady"`
 	BotsLocked    bool   `json:"botsLocked"`
