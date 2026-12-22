@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/Daweenci/Web_Lobby/barkboom"
 	"github.com/Daweenci/Web_Lobby/blanked"
 	"github.com/Daweenci/Web_Lobby/game"
 	"github.com/Daweenci/Web_Lobby/senses"
@@ -38,6 +39,10 @@ func TestServerMsgCodesInClient(t *testing.T) {
 		senses.ErrNotNow, senses.ErrLocked,
 		blanked.ErrNotNow, blanked.ErrIsJudge, blanked.ErrNotJudge, blanked.ErrAlreadyPicked,
 		blanked.ErrInvalidCards, blanked.ErrInvalidEntry, blanked.ErrRedrawUsed, blanked.ErrGameOver,
+		barkboom.ErrNotRunning, barkboom.ErrNotYourTurn, barkboom.ErrWrongPhase, barkboom.ErrNoCard,
+		barkboom.ErrNeedCombo, barkboom.ErrMismatchCombo, barkboom.ErrDefuseAuto, barkboom.ErrNothingToNope,
+		barkboom.ErrCannotNopeOwn, barkboom.ErrInvalidTarget, barkboom.ErrTargetNoCards,
+		barkboom.ErrInvalidWanted, barkboom.ErrInvalidIndex,
 	}
 	for _, e := range allGameErrors {
 		c := gameErrorCode(e)

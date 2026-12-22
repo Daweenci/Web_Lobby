@@ -6,6 +6,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/Daweenci/Web_Lobby/barkboom"
 	"github.com/Daweenci/Web_Lobby/blanked"
 	"github.com/Daweenci/Web_Lobby/game"
 	"github.com/Daweenci/Web_Lobby/senses"
@@ -25,6 +26,14 @@ func gameRoutes(r router) {
 	on(r, RequestBlankedSubmit, blankedSubmitHandler)
 	on(r, RequestBlankedJudge, blankedJudgeHandler)
 	on(r, RequestBlankedRedraw, blankedRedrawHandler)
+	on(r, RequestBarkPlay, barkPlayHandler)
+	on(r, RequestBarkDraw, barkDrawHandler)
+	on(r, RequestBarkNope, barkNopeHandler)
+	on(r, RequestBarkPassNope, barkPassNopeHandler)
+	on(r, RequestBarkFavorGive, barkFavorGiveHandler)
+	on(r, RequestBarkInsert, barkInsertHandler)
+	on(r, RequestBarkDismissPeek, barkDismissPeekHandler)
+	on(r, RequestBarkNopeMode, barkNopeModeHandler)
 }
 
 // rules: was jedes Spiel können muss, damit die Lobby es laufen lassen kann
@@ -55,6 +64,7 @@ type match struct {
 	game    *game.Game        // Card Ludo, sonst nil
 	senses  *senses.Game      // Sense Check, sonst nil
 	blanked *blanked.Game     // Blackout, sonst nil
+	bark    *barkboom.Game    // Bark & Boom, sonst nil
 	players []MatchPlayerDTO  // in der Reihenfolge der Plätze
 	wake    chan struct{}     // der nächste Termin hat sich geändert
 	emoted  map[int]time.Time // letztes Emote je Platz
@@ -157,6 +167,13 @@ func (lobby *Lobby) startMatch() {
 		}
 		m.blanked = blanked.New(list, rng, time.Now())
 		m.rules = m.blanked
+	case barkBoomGame:
+		var list []barkboom.Seat
+		for _, s := range seats {
+			list = append(list, barkboom.Seat{ID: s.ID, Auto: s.Auto, Skill: s.Style.Skill})
+		}
+		m.bark = barkboom.NewWithConfig(lobby.BarkConfig, list, rng, time.Now())
+		m.rules = m.bark
 	default:
 		m.game = game.New(matchConfig, seats, rng, time.Now())
 		if os.Getenv("CHAOS_NOW") == "1" {
@@ -280,6 +297,19 @@ func (lobby *Lobby) sendMatch(player *Player) {
 // Ohne Ereignisse passiert nur etwas, wenn der Aufrufer selbst eine Liste mitgibt.
 func (lobby *Lobby) broadcastMatch(events []game.Event) {
 	m := lobby.match
+	if m.bark != nil {
+		if !m.bark.TakeChanged() && events == nil {
+			return
+		}
+		for _, p := range lobby.viewers() {
+			sendResponse(p, GameUpdateResponse{
+				BaseResponse: newBaseResponse(ResponseGameUpdate),
+				State:        m.bark.View(m.seatOf(p.ID)),
+				Events:       []game.Event{},
+			})
+		}
+		return
+	}
 	if m.blanked != nil {
 		lobby.driveBlankedAI(m)
 		if !m.blanked.TakeChanged() && events == nil {
@@ -363,6 +393,9 @@ func newHandHandler(player *Player, msg GameRequest) {
 
 // view: der Stand, wie ihn ein Platz sieht, egal welches Spiel
 func (m *match) view(seat int) any {
+	if m.bark != nil {
+		return m.bark.View(seat)
+	}
 	if m.blanked != nil {
 		return m.blanked.View(seat)
 	}
@@ -460,5 +493,104 @@ func blankedJudgeHandler(player *Player, msg BlankedJudgeRequest) {
 func blankedRedrawHandler(player *Player, msg BlankedRedrawRequest) {
 	blankedAction(player, msg.LobbyID, func(g *blanked.Game, seat int) error {
 		return g.VoteRedraw(seat, msg.Yes, time.Now())
+	})
+}
+
+type BarkPlayRequest struct {
+	Type    MessageType   `json:"type"`
+	LobbyID string        `json:"lobbyID"`
+	Cards   []int         `json:"cards"`
+	Target  int           `json:"target"`
+	Wanted  barkboom.Kind `json:"wanted"`
+}
+
+type BarkFavorGiveRequest struct {
+	Type    MessageType `json:"type"`
+	LobbyID string      `json:"lobbyID"`
+	Card    int         `json:"card"`
+}
+
+type BarkInsertRequest struct {
+	Type    MessageType `json:"type"`
+	LobbyID string      `json:"lobbyID"`
+	Index   int         `json:"index"`
+}
+
+func barkAction(player *Player, lobbyID string, action func(g *barkboom.Game, seat int) error) {
+	lobby, ok := getLobby(lobbyID)
+	if !ok {
+		return
+	}
+	lobby.Lock.Lock()
+	defer lobby.Lock.Unlock()
+	m := lobby.match
+	if m == nil || m.bark == nil || !lobby.hasPlayer(player.ID) {
+		return
+	}
+	seat := m.seatOf(player.ID)
+	if seat < 0 || m.away[player.ID] {
+		return
+	}
+	err := action(m.bark, seat)
+	lobby.broadcastMatch(nil)
+	if err != nil {
+		sendGameRejected(player, err)
+	}
+	m.poke()
+}
+
+func barkPlayHandler(player *Player, msg BarkPlayRequest) {
+	barkAction(player, msg.LobbyID, func(g *barkboom.Game, seat int) error {
+		return g.Play(seat, msg.Cards, msg.Target, msg.Wanted, time.Now())
+	})
+}
+
+func barkDrawHandler(player *Player, msg GameRequest) {
+	barkAction(player, msg.LobbyID, func(g *barkboom.Game, seat int) error {
+		return g.Draw(seat, time.Now())
+	})
+}
+
+func barkNopeHandler(player *Player, msg GameRequest) {
+	barkAction(player, msg.LobbyID, func(g *barkboom.Game, seat int) error {
+		return g.PlayNope(seat, time.Now())
+	})
+}
+
+func barkPassNopeHandler(player *Player, msg GameRequest) {
+	barkAction(player, msg.LobbyID, func(g *barkboom.Game, seat int) error {
+		return g.PassNope(seat, time.Now())
+	})
+}
+
+func barkFavorGiveHandler(player *Player, msg BarkFavorGiveRequest) {
+	barkAction(player, msg.LobbyID, func(g *barkboom.Game, seat int) error {
+		return g.GiveFavor(seat, msg.Card, time.Now())
+	})
+}
+
+func barkInsertHandler(player *Player, msg BarkInsertRequest) {
+	barkAction(player, msg.LobbyID, func(g *barkboom.Game, seat int) error {
+		return g.InsertBoom(seat, msg.Index, time.Now())
+	})
+}
+
+func barkDismissPeekHandler(player *Player, msg GameRequest) {
+	barkAction(player, msg.LobbyID, func(g *barkboom.Game, seat int) error {
+		g.DismissPeek(seat)
+		return nil
+	})
+}
+
+type BarkNopeModeRequest struct {
+	Type    MessageType       `json:"type"`
+	LobbyID string            `json:"lobbyID"`
+	Mode    barkboom.NopeMode `json:"mode"`
+}
+
+func barkNopeModeHandler(player *Player, msg BarkNopeModeRequest) {
+	barkAction(player, msg.LobbyID, func(g *barkboom.Game, seat int) error {
+		g.SetNopeMode(seat, msg.Mode, time.Now())
+		return nil
 	})
 }

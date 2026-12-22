@@ -11,6 +11,7 @@ export const gameHandlers: Handlers = {
   [MessageTypes.ResponseGameUpdate]: (data) => {
     if (data.state.kind === 'senses') useGame.getState().updateSenses(data.state, data.players, data.chat);
     else if (data.state.kind === 'blanked') useGame.getState().updateBlanked(data.state, data.players, data.chat);
+    else if (data.state.kind === 'bark-boom') useGame.getState().updateBark(data.state, data.players, data.chat);
     else useGame.getState().update(data.state, data.events, data.players, data.chat);
   },
 
@@ -62,6 +63,31 @@ export const gameRequests = (sendMessage: Send) => ({
 
   voteBlankedRedraw: (lobbyID: string, yes: boolean) =>
     sendMessage({ type: MessageTypes.RequestBlankedRedraw, lobbyID, yes }),
+
+  // Bark & Boom: Karten spielen, ziehen, nopen, Favor abgeben, Boom Pup verstecken
+  barkPlay: (lobbyID: string, cards: number[], target: number, wanted: string) =>
+    sendMessage({ type: MessageTypes.RequestBarkPlay, lobbyID, cards, target, wanted }),
+
+  barkDraw: (lobbyID: string) =>
+    sendMessage({ type: MessageTypes.RequestBarkDraw, lobbyID }),
+
+  barkNope: (lobbyID: string) =>
+    sendMessage({ type: MessageTypes.RequestBarkNope, lobbyID }),
+
+  barkPassNope: (lobbyID: string) =>
+    sendMessage({ type: MessageTypes.RequestBarkPassNope, lobbyID }),
+
+  barkFavorGive: (lobbyID: string, card: number) =>
+    sendMessage({ type: MessageTypes.RequestBarkFavorGive, lobbyID, card }),
+
+  barkInsert: (lobbyID: string, index: number) =>
+    sendMessage({ type: MessageTypes.RequestBarkInsert, lobbyID, index }),
+
+  barkDismissPeek: (lobbyID: string) =>
+    sendMessage({ type: MessageTypes.RequestBarkDismissPeek, lobbyID }),
+
+  barkSetNopeMode: (lobbyID: string, mode: 'off' | 'auto' | 'on') =>
+    sendMessage({ type: MessageTypes.RequestBarkNopeMode, lobbyID, mode }),
 
   sendEmote: (lobbyID: string, emote: string) =>
     sendMessage({ type: MessageTypes.RequestEmote, lobbyID, emote }),

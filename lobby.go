@@ -153,6 +153,7 @@ func (lobby *Lobby) toDTO() LobbyDTO {
 
 		Game:          lobby.Game,
 		SensesConfig:  lobby.SensesConfig.Normalize(),
+		BarkConfig:    lobby.BarkConfig.Normalize(),
 		AdminID:       lobby.AdminID,
 		ShareAdminKey: lobby.ShareAdminKey,
 		BotKeyReady:   lobby.hasRequiredBotKey(),

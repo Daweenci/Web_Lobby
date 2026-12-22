@@ -2,7 +2,7 @@ import { toast } from 'sonner';
 import { useGame } from '@/game/gameStore';
 import { t, tServer } from '@/i18n';
 import { useStore } from '@/store';
-import { MessageTypes, Page, type CustomBotConfig, type LobbyInvite, type LobbySettings, type Player, type SensesConfig } from '@/structs';
+import { MessageTypes, Page, type BarkConfig, type CustomBotConfig, type LobbyInvite, type LobbySettings, type Player, type SensesConfig } from '@/structs';
 import type { Handlers, Send } from './types';
 
 // Lobbys: Liste, beitreten, verlassen, Einstellungen, Einladungen, Bots und der Lobby-Chat
@@ -172,6 +172,9 @@ export const lobbyRequests = (sendMessage: Send) => ({
 
   setSensesConfig: (lobbyID: string, config: SensesConfig) =>
     sendMessage({ type: MessageTypes.RequestSetSensesConfig, lobbyID, config }),
+
+  setBarkConfig: (lobbyID: string, config: BarkConfig) =>
+    sendMessage({ type: MessageTypes.RequestSetBarkConfig, lobbyID, config }),
 
   joinLobby: (lobbyID: string, password: string) =>
     sendMessage({ type: MessageTypes.RequestJoinLobby, lobbyID, password }),

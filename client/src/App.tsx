@@ -5,6 +5,7 @@ import { LobbyScreen } from './pages/LobbyScreen';
 import { GameScreen } from './game/GameScreen';
 import { SensesScreen } from './senses/SensesScreen';
 import { BlackoutScreen } from './blanked/BlackoutScreen';
+import { BarkBoomScreen } from './barkboom/BarkBoomScreen';
 import { useGame } from './game/gameStore';
 import { Page } from './structs';
 import { useT } from './i18n';
@@ -36,6 +37,7 @@ export function App() {
   const playing = useGame((state) => state.view !== null);
   const sensing = useGame((state) => state.senses !== null);
   const blanking = useGame((state) => state.blanked !== null);
+  const barking = useGame((state) => state.bark !== null);
   const watching = useGame((state) => state.watching !== null);
   const notifications = useStore((state) =>
     state.pendingFriendRequests.length + state.pendingInvites.length
@@ -73,6 +75,7 @@ export function App() {
     transferAdmin,
     selectGame,
     setSensesConfig,
+    setBarkConfig,
     sendPrivateMessage,
     openPrivateChat,
     readPrivateChat,
@@ -83,6 +86,14 @@ export function App() {
     submitBlanked,
     judgeBlanked,
     voteBlankedRedraw,
+    barkPlay,
+    barkDraw,
+    barkNope,
+    barkPassNope,
+    barkFavorGive,
+    barkInsert,
+    barkDismissPeek,
+    barkSetNopeMode,
     sendEmote,
     leaveGame,
     returnToGame,
@@ -115,6 +126,23 @@ export function App() {
       <Toaster style={TOAST_STYLE} mobileOffset={{ bottom: 80 }} />
       {currentPage === Page.Auth ? (
         <Auth connectWebSocket={handleConnectWebSocket} />
+      ) : barking && (currentPage === Page.InLobby || watching) ? (
+        <BarkBoomScreen
+          playCards={(cards, target, wanted) => barkPlay(lobby.id, cards, target, wanted)}
+          drawCard={() => barkDraw(lobby.id)}
+          playNope={() => barkNope(lobby.id)}
+          passNope={() => barkPassNope(lobby.id)}
+          giveFavor={(card) => barkFavorGive(lobby.id, card)}
+          insertBoom={(index) => barkInsert(lobby.id, index)}
+          dismissPeek={() => barkDismissPeek(lobby.id)}
+          setNopeMode={(mode) => barkSetNopeMode(lobby.id, mode)}
+          sendEmote={(emote) => sendEmote(useGame.getState().watching ?? lobby.id, emote)}
+          leaveGame={currentPage === Page.InLobby ? () => leaveGame(lobby.id) : stopWatching}
+          sendLobbyChatMessage={(content) => sendLobbyChatMessage(lobby.id, content, true)}
+          startedTyping={() => startedTyping(lobby.id, true)}
+          stoppedTyping={() => stoppedTyping(lobby.id, true)}
+          inGame
+        />
       ) : blanking && (currentPage === Page.InLobby || watching) ? (
         <BlackoutScreen
           submitCards={(cards) => submitBlanked(lobby.id, cards)}
@@ -191,6 +219,7 @@ export function App() {
                 transferAdmin={(playerID) => transferAdmin(lobby.id, playerID)}
                 selectGame={(game) => selectGame(lobby.id, game)}
                 setSensesConfig={(config) => setSensesConfig(lobby.id, config)}
+                setBarkConfig={(config) => setBarkConfig(lobby.id, config)}
               />
             ) : (
               <MainMenu createLobby={createLobby} joinLobby={joinLobby} watchGame={watchGame} />

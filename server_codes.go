@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/Daweenci/Web_Lobby/barkboom"
 	"github.com/Daweenci/Web_Lobby/blanked"
 	"github.com/Daweenci/Web_Lobby/game"
 	"github.com/Daweenci/Web_Lobby/senses"
@@ -41,6 +42,8 @@ const (
 	CodeWaitGameOver       MsgCode = "srv.waitGameOver"
 	CodePickOneCategory    MsgCode = "srv.pickOneCategory"
 	CodeRoundsRange        MsgCode = "srv.roundsRange"
+	CodeBombsRange         MsgCode = "srv.bombsRange"
+	CodeInvalidInsertMode  MsgCode = "srv.invalidInsertMode"
 	CodeLobbyNameRequired  MsgCode = "srv.lobbyNameRequired"
 	CodeLobbyNameTooLong   MsgCode = "srv.lobbyNameTooLong"
 	CodePlayerCountRange   MsgCode = "srv.playerCountRange"
@@ -138,6 +141,23 @@ const (
 	CodeBlankedInvalidEntry  MsgCode = "srv.blanked.invalidEntry"
 	CodeBlankedRedrawUsed    MsgCode = "srv.blanked.redrawUsed"
 	CodeBlankedGameOver      MsgCode = "srv.blanked.gameOver"
+
+	// Bark & Boom Ablehnungen
+	CodeBarkNotRunning    MsgCode = "srv.bark.notRunning"
+	CodeBarkNotYourTurn   MsgCode = "srv.bark.notYourTurn"
+	CodeBarkWrongPhase    MsgCode = "srv.bark.wrongPhase"
+	CodeBarkNoCard        MsgCode = "srv.bark.noCard"
+	CodeBarkNeedCombo     MsgCode = "srv.bark.needCombo"
+	CodeBarkMismatchCombo MsgCode = "srv.bark.mismatchCombo"
+	CodeBarkDefuseAuto    MsgCode = "srv.bark.defuseAuto"
+	CodeBarkNothingToNope MsgCode = "srv.bark.nothingToNope"
+	CodeBarkCannotNopeOwn MsgCode = "srv.bark.cannotNopeOwn"
+	CodeBarkInvalidTarget MsgCode = "srv.bark.invalidTarget"
+	CodeBarkTargetNoCards MsgCode = "srv.bark.targetNoCards"
+	CodeBarkInvalidWanted    MsgCode = "srv.bark.invalidWanted"
+	CodeBarkInvalidIndex     MsgCode = "srv.bark.invalidIndex"
+	CodeBarkNeedFiveDistinct MsgCode = "srv.bark.needFiveDistinct"
+	CodeBarkDiscardMissing   MsgCode = "srv.bark.discardMissing"
 )
 
 // allMsgCodes wird von i18n_codes_test.go gegen client/src/i18n/en.ts geprüft,
@@ -148,7 +168,7 @@ var allMsgCodes = []MsgCode{
 	CodePasswordTooLongBytes, CodeWelcomeBack, CodeUnauthorized,
 	CodeUnknownMessageType, CodeInvalidFormat,
 	CodeOnlyAdmin, CodeNotWhilePlaying, CodeUnknownGame, CodeWaitGameOver,
-	CodePickOneCategory, CodeRoundsRange, CodeLobbyNameRequired, CodeLobbyNameTooLong,
+	CodePickOneCategory, CodeRoundsRange, CodeBombsRange, CodeInvalidInsertMode, CodeLobbyNameRequired, CodeLobbyNameTooLong,
 	CodePlayerCountRange, CodePasswordMinLength, CodePasswordTooLong, CodeTooManyPlayers,
 	CodePrivateNeedsPass, CodeCannotKick, CodeKickedByAdmin, CodePlayerNotInLobby,
 	CodeOnlyAdminBots, CodeLobbyNoLongerExist, CodeIncorrectPassword, CodeLobbyFull,
@@ -172,6 +192,10 @@ var allMsgCodes = []MsgCode{
 	CodeSensesNotNow, CodeSensesLocked,
 	CodeBlankedNotNow, CodeBlankedIsJudge, CodeBlankedNotJudge, CodeBlankedAlreadyPicked,
 	CodeBlankedInvalidCards, CodeBlankedInvalidEntry, CodeBlankedRedrawUsed, CodeBlankedGameOver,
+	CodeBarkNotRunning, CodeBarkNotYourTurn, CodeBarkWrongPhase, CodeBarkNoCard,
+	CodeBarkNeedCombo, CodeBarkMismatchCombo, CodeBarkDefuseAuto, CodeBarkNothingToNope,
+	CodeBarkCannotNopeOwn, CodeBarkInvalidTarget, CodeBarkTargetNoCards,
+	CodeBarkInvalidWanted, CodeBarkInvalidIndex, CodeBarkNeedFiveDistinct, CodeBarkDiscardMissing,
 }
 
 type codedText struct {
@@ -255,6 +279,36 @@ func gameErrorCode(err error) MsgCode {
 		return CodeBlankedRedrawUsed
 	case errors.Is(err, blanked.ErrGameOver):
 		return CodeBlankedGameOver
+	case errors.Is(err, barkboom.ErrNotRunning):
+		return CodeBarkNotRunning
+	case errors.Is(err, barkboom.ErrNotYourTurn):
+		return CodeBarkNotYourTurn
+	case errors.Is(err, barkboom.ErrWrongPhase):
+		return CodeBarkWrongPhase
+	case errors.Is(err, barkboom.ErrNoCard):
+		return CodeBarkNoCard
+	case errors.Is(err, barkboom.ErrNeedCombo):
+		return CodeBarkNeedCombo
+	case errors.Is(err, barkboom.ErrMismatchCombo):
+		return CodeBarkMismatchCombo
+	case errors.Is(err, barkboom.ErrDefuseAuto):
+		return CodeBarkDefuseAuto
+	case errors.Is(err, barkboom.ErrNothingToNope):
+		return CodeBarkNothingToNope
+	case errors.Is(err, barkboom.ErrCannotNopeOwn):
+		return CodeBarkCannotNopeOwn
+	case errors.Is(err, barkboom.ErrInvalidTarget):
+		return CodeBarkInvalidTarget
+	case errors.Is(err, barkboom.ErrTargetNoCards):
+		return CodeBarkTargetNoCards
+	case errors.Is(err, barkboom.ErrInvalidWanted):
+		return CodeBarkInvalidWanted
+	case errors.Is(err, barkboom.ErrInvalidIndex):
+		return CodeBarkInvalidIndex
+	case errors.Is(err, barkboom.ErrNeedFiveDistinct):
+		return CodeBarkNeedFiveDistinct
+	case errors.Is(err, barkboom.ErrDiscardMissing):
+		return CodeBarkDiscardMissing
 	default:
 		return ""
 	}

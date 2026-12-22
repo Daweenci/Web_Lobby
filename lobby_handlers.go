@@ -7,6 +7,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Daweenci/Web_Lobby/barkboom"
 	"github.com/Daweenci/Web_Lobby/senses"
 	"github.com/google/uuid"
 )
@@ -136,6 +137,7 @@ func createLobbyHandler(player *Player, msg CreateLobbyRequest) {
 		AdminID:      player.ID,
 		Game:         games[0].ID,
 		SensesConfig: senses.DefaultConfig(),
+		BarkConfig:   barkboom.DefaultConfig(),
 		BotsLocked:   true,
 	}
 	newLobbyResponse := newLobby.toDTO()

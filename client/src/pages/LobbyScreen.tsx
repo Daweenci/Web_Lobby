@@ -2,7 +2,7 @@ import { useState } from 'react';
 import {
   Bot, Check, Crown, DoorOpen, LoaderCircle, Lock, Play, Settings, SlidersHorizontal, Trophy, X,
 } from 'lucide-react';
-import type { Bot as BotInfo, CustomBotConfig, LobbyPlayer, LobbySettings, SensesConfig } from '@/structs';
+import type { BarkConfig, Bot as BotInfo, CustomBotConfig, LobbyPlayer, LobbySettings, SensesConfig } from '@/structs';
 import { LEVELS } from '@/components/botLevels';
 import { resolveAvatar } from '@/avatars';
 import { Avatar } from '@/components/Avatar';
@@ -20,6 +20,7 @@ import { LobbyForm } from '@/components/LobbyForm';
 import { StartCountdown } from '@/components/StartCountdown';
 import { GamePicker } from '@/components/GamePicker';
 import { SensesSettingsModal } from '@/components/SensesSettings';
+import { BarkSettingsModal } from '@/components/BarkSettings';
 import { Modal } from '@/components/ui/modal';
 import { gameInfo } from '@/games';
 
@@ -40,6 +41,7 @@ type LobbyScreenProps = {
   transferAdmin: (playerID: string) => void;
   selectGame: (game: string) => void;
   setSensesConfig: (config: SensesConfig) => void;
+  setBarkConfig: (config: BarkConfig) => void;
 };
 
 export function LobbyScreen({
@@ -59,6 +61,7 @@ export function LobbyScreen({
   transferAdmin,
   selectGame,
   setSensesConfig,
+  setBarkConfig,
 }: LobbyScreenProps) {
   const t = useT();
   const lang = useLanguage();
@@ -143,7 +146,7 @@ export function LobbyScreen({
         <aside className="flex max-h-[45%] shrink-0 flex-col gap-5 overflow-y-auto bg-sidebar p-3 lg:max-h-none lg:w-72">
           <div>
             <GamePicker selected={lobby.game} canChoose={isAdmin && !playing} onSelect={selectGame} />
-            {lobby.game === 'sense-check' && (
+            {(lobby.game === 'sense-check' || lobby.game === 'bark-boom') && (
               <Button
                 size="sm"
                 variant="soft"
@@ -264,6 +267,14 @@ export function LobbyScreen({
           canEdit={isAdmin && !playing}
           onClose={() => setShowGameSettings(false)}
           onSave={setSensesConfig}
+        />
+      )}
+      {showGameSettings && lobby.game === 'bark-boom' && (
+        <BarkSettingsModal
+          config={lobby.barkConfig}
+          canEdit={isAdmin && !playing}
+          onClose={() => setShowGameSettings(false)}
+          onSave={setBarkConfig}
         />
       )}
       {showSettings && isAdmin && (

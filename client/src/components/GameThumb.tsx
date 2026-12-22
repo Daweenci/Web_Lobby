@@ -10,6 +10,8 @@ export function GameThumb({ game, className }: { game: string; className?: strin
       return <SenseThumb className={className} />;
     case 'blanked':
       return <BlankedThumb className={className} />;
+    case 'bark-boom':
+      return <BarkBoomThumb className={className} />;
     default:
       return <LudoThumb className={className} />;
   }
@@ -122,6 +124,33 @@ function BlankedThumb({ className }: { className?: string }) {
         <rect x="-15" y="-20" width="28" height="4" rx="2" fill="#18181b" />
         <rect x="-15" y="-11" width="21" height="4" rx="2" fill="#18181b" opacity=".7" />
         <rect x="-15" y="-2" width="14" height="4" rx="2" fill="#18181b" opacity=".5" />
+      </g>
+    </svg>
+  );
+}
+
+// Bark & Boom: Pfote + funkende Bombe im warmen Card-Ludo-Rahmen
+function BarkBoomThumb({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 100 100" className={className} aria-hidden>
+      <defs>
+        <radialGradient id="bark-bg" cx="50%" cy="35%" r="75%">
+          <stop offset="0" stopColor="#6b281c" />
+          <stop offset="1" stopColor="#1e0d0b" />
+        </radialGradient>
+      </defs>
+      <rect x="1" y="1" width="98" height="98" rx="14" fill="url(#bark-bg)" stroke="#c9a14a" strokeWidth="2" />
+      <path d="M58 29q5-11 15-11" fill="none" stroke="#e6c67f" strokeWidth="4" strokeLinecap="round" />
+      <path d="M74 14l4-5 1 6 6-1-4 5 5 3-6 1-1 6-3-5-6 1 4-5-5-3z" fill="#ffd43b" stroke="#ff5e2b" strokeWidth="1.2" />
+      <rect x="47" y="25" width="14" height="10" rx="3" fill="#7d8594" transform="rotate(24 54 30)" />
+      <circle cx="48" cy="58" r="26" fill="#1f1e24" stroke="#ff7b47" strokeWidth="2.5" />
+      {/* Pfoten-Abdruck auf der Bombe */}
+      <g fill="#f3c65a">
+        <ellipse cx="48" cy="65" rx="9" ry="7" />
+        <circle cx="37" cy="54" r="3.6" />
+        <circle cx="44.5" cy="49.5" r="3.8" />
+        <circle cx="52.5" cy="49.5" r="3.8" />
+        <circle cx="59.5" cy="54" r="3.6" />
       </g>
     </svg>
   );

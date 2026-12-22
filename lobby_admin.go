@@ -13,6 +13,7 @@ func lobbyAdminRoutes(r router) {
 	on(r, RequestTransferAdmin, transferAdminHandler)
 	on(r, RequestSelectGame, selectGameHandler)
 	on(r, RequestSetSensesConfig, setSensesConfigHandler)
+	on(r, RequestSetBarkConfig, setBarkConfigHandler)
 }
 
 // Was nur der Admin einer Lobby darf: Einstellungen ändern, Spieler kicken und

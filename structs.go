@@ -5,6 +5,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/Daweenci/Web_Lobby/barkboom"
 	"github.com/Daweenci/Web_Lobby/game"
 	"github.com/Daweenci/Web_Lobby/senses"
 	"github.com/gorilla/websocket"
@@ -41,6 +42,7 @@ const (
 	RequestSetKeySaver          MessageType = "set_key_saver"
 	RequestSelectGame           MessageType = "select_game"
 	RequestSetSensesConfig      MessageType = "set_senses_config"
+	RequestSetBarkConfig        MessageType = "set_bark_config"
 	RequestSetAvatar            MessageType = "set_avatar"
 	RequestSetTheme             MessageType = "set_theme"
 	RequestUpdateLobby          MessageType = "update_lobby"
@@ -61,6 +63,14 @@ const (
 	RequestBlankedSubmit        MessageType = "blanked_submit"
 	RequestBlankedJudge         MessageType = "blanked_judge"
 	RequestBlankedRedraw        MessageType = "blanked_redraw"
+	RequestBarkPlay             MessageType = "bark_play"
+	RequestBarkDraw             MessageType = "bark_draw"
+	RequestBarkNope             MessageType = "bark_nope"
+	RequestBarkPassNope         MessageType = "bark_pass_nope"
+	RequestBarkFavorGive        MessageType = "bark_favor_give"
+	RequestBarkInsert           MessageType = "bark_insert"
+	RequestBarkDismissPeek      MessageType = "bark_dismiss_peek"
+	RequestBarkNopeMode         MessageType = "bark_nope_mode"
 
 	ResponseWelcome               MessageType = "welcome"
 	ResponseLoginSuccessful       MessageType = "login_successful"
@@ -381,7 +391,8 @@ type Lobby struct {
 	Memories   []RoundMemory // die letzten Spiele, für die Bots (round_memory.go)
 
 	Game          string        // ausgewähltes Spiel (games.go)
-	SensesConfig  senses.Config // Einstellungen für Sense Check
+	SensesConfig  senses.Config   // Einstellungen für Sense Check
+	BarkConfig    barkboom.Config // Einstellungen für Bark & Boom
 	BotsLocked    bool          // nur der Admin darf Bots hinzufügen und entfernen
 	AdminID       string // Ersteller, nach dessen Weggang der nächste Spieler
 	ShareAdminKey bool   // Bots antworten allen auf Kosten des Admins
@@ -442,7 +453,8 @@ type LobbyDTO struct {
 	GameStart  []PlayerStarted  `json:"gameStart"`
 
 	Game          string        `json:"game"`
-	SensesConfig  senses.Config `json:"sensesConfig"`
+	SensesConfig  senses.Config   `json:"sensesConfig"`
+	BarkConfig    barkboom.Config `json:"barkConfig"`
 	AdminID       string        `json:"adminID"`
 	ShareAdminKey bool   `json:"shareAdminKey"`
 	BotKeyReady   bool   `json:"botKeyReady"`

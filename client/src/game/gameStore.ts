@@ -4,6 +4,7 @@ import type { Emote } from './emotes';
 import type { GameEvent, GamePlayer, GameView, LoggedEvent } from './types';
 import type { SensesView } from '@/senses/types';
 import type { BlankedView } from '@/blanked/types';
+import type { BarkView } from '@/barkboom/types';
 
 // Absichtlich getrennt vom großen Store: Während eines Spiels ändert sich hier
 // mehrmals pro Sekunde etwas, die Lobby muss dafür nicht neu gezeichnet werden.
@@ -19,6 +20,7 @@ type GameStore = {
   view: GameView | null; // null: gerade kein Card Ludo
   senses: SensesView | null; // null: gerade kein Sense Check
   blanked: BlankedView | null; // null: gerade kein Blackout
+  bark: BarkView | null; // null: gerade kein Bark & Boom
   players: GamePlayer[]; // in der Reihenfolge der Plätze
   events: LoggedEvent[];
   rejected: { id: number; message: string } | null; // letzter abgelehnter Zug
@@ -31,6 +33,7 @@ type GameStore = {
   update: (view: GameView, events: GameEvent[], players?: GamePlayer[], chat?: ChatMessage[]) => void;
   updateSenses: (view: SensesView, players?: GamePlayer[], chat?: ChatMessage[]) => void;
   updateBlanked: (view: BlankedView, players?: GamePlayer[], chat?: ChatMessage[]) => void;
+  updateBark: (view: BarkView, players?: GamePlayer[], chat?: ChatMessage[]) => void;
   addChat: (msg: ChatMessage) => void;
   reject: (message: string) => void;
   emote: (seat: number, emote: Emote) => void;
@@ -60,7 +63,7 @@ export const gameNow = () => {
 // Dasselbe auf der eigenen Uhr, für alles, was mit Date.now() rechnet
 export const gameDate = () => Date.now() - (serverNow() - gameNow());
 
-const EMPTY = { view: null, senses: null, blanked: null, players: [], events: [], rejected: null, emotes: {}, feed: [], spectators: 0, watching: null, chat: [] };
+const EMPTY = { view: null, senses: null, blanked: null, bark: null, players: [], events: [], rejected: null, emotes: {}, feed: [], spectators: 0, watching: null, chat: [] };
 
 export const useGame = create<GameStore>((set) => ({
   ...EMPTY,
@@ -86,6 +89,11 @@ export const useGame = create<GameStore>((set) => ({
     if (players) clockOffset = Infinity;
     clockOffset = Math.min(clockOffset, Date.now() - blanked.now);
     set((state) => ({ blanked, players: players ?? state.players, chat: players ? (chat ?? []) : state.chat }));
+  },
+  updateBark: (bark, players, chat) => {
+    if (players) clockOffset = Infinity;
+    clockOffset = Math.min(clockOffset, Date.now() - bark.now);
+    set((state) => ({ bark, players: players ?? state.players, chat: players ? (chat ?? []) : state.chat }));
   },
   addChat: (msg) => set((state) => ({ chat: [...state.chat, msg] })),
   reject: (message) => set({ rejected: { id: nextID++, message } }),

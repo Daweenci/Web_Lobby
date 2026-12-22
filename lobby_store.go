@@ -7,6 +7,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Daweenci/Web_Lobby/barkboom"
 	"github.com/Daweenci/Web_Lobby/senses"
 )
 
@@ -29,6 +30,7 @@ type savedLobby struct {
 	BotsLocked    bool
 	Game          string
 	SensesConfig  senses.Config
+	BarkConfig    barkboom.Config
 	Memories      []RoundMemory
 }
 
@@ -162,6 +164,7 @@ func (lobby *Lobby) toSaved() savedLobby {
 		BotsLocked:    lobby.BotsLocked,
 		Game:          lobby.Game,
 		SensesConfig:  lobby.SensesConfig.Normalize(),
+		BarkConfig:    lobby.BarkConfig.Normalize(),
 		Memories:      lobby.Memories,
 	}
 	for _, p := range lobby.Players {
@@ -249,6 +252,7 @@ func restoreLobby(s savedLobby, chat []LobbyChatMessage) {
 		BotsLocked:    s.BotsLocked,
 		Game:          gameOrDefault(s.Game), // ältere Lobbys kennen noch keine Auswahl
 		SensesConfig:  s.SensesConfig.Normalize(),
+		BarkConfig:    s.BarkConfig.Normalize(),
 		ChatHistory:   chat,
 		Memories:      s.Memories,
 	}

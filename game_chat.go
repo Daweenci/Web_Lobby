@@ -101,6 +101,9 @@ func (m *match) recordEvents(events []game.Event, now time.Time) {
 // describeMatch erzählt den Bots, wie das Spiel steht.
 func (lobby *Lobby) describeMatch(now time.Time) string {
 	m := lobby.match
+	if m.bark != nil {
+		return lobby.describeBarkBoom()
+	}
 	if m.blanked != nil {
 		return lobby.describeBlanked(now)
 	}
@@ -149,6 +152,26 @@ func (lobby *Lobby) describeMatch(now time.Time) string {
 	}
 	if n := lobby.spectatorCount(); n > 0 {
 		fmt.Fprintf(&sb, "\n%d people are watching the game.\n", n)
+	}
+	return sb.String()
+}
+
+func (lobby *Lobby) describeBarkBoom() string {
+	m := lobby.match
+	v := m.bark.View(-1)
+	var sb strings.Builder
+	sb.WriteString("Everybody is playing Bark & Boom right now (a funny dog-themed Exploding Kittens card game — draw cards without hitting a Boom Pup, last survivor wins). ")
+	fmt.Fprintf(&sb, "Draw pile: %d cards left (%d Boom Pups hiding inside). ", v.DeckCount, v.BombsLeft)
+	if v.Turn >= 0 && v.Turn < len(m.players) {
+		fmt.Fprintf(&sb, "Current turn: %s (%d turn(s) to take).\n", m.players[v.Turn].Name, v.TurnsLeft)
+	}
+	sb.WriteString("\nPlayers:\n")
+	for seat, s := range v.Seats {
+		status := fmt.Sprintf("alive, %d cards", s.Cards)
+		if !s.Alive {
+			status = "EXPLODED (eliminated)"
+		}
+		fmt.Fprintf(&sb, "- %s: %s (defuses used: %d)\n", m.players[seat].Name, status, s.DefusesUsed)
 	}
 	return sb.String()
 }

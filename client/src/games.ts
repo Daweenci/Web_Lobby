@@ -34,6 +34,13 @@ export const GAMES: GameInfo[] = [
     maxPlayers: 4,
     keyForBots: true,
   },
+  {
+    id: 'bark-boom',
+    nameKey: 'games.barkBoom.name',
+    descKey: 'games.barkBoom.desc',
+    minPlayers: 2,
+    maxPlayers: 4,
+  },
   // Platzhalter, damit man sieht, wie eine längere Liste wirkt. Später löschen.
   {
     id: 'placeholder-1',

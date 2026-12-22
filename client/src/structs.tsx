@@ -63,6 +63,13 @@ export type SensesConfig = {
   perCategory: number;
 };
 
+export type BarkInsertMode = 'choose' | 'shuffle';
+
+export type BarkConfig = {
+  bombs: number;
+  insertMode: BarkInsertMode;
+};
+
 export type yourLobby = {
   id: string;
   name: string;
@@ -73,6 +80,7 @@ export type yourLobby = {
   gameStart: PlayersStarted[];
   game: string; // ausgewähltes Spiel, siehe games.ts
   sensesConfig?: SensesConfig; // Einstellungen für Sense Check
+  barkConfig?: BarkConfig; // Einstellungen für Bark & Boom
   adminID: string;
   shareAdminKey: boolean;
   botKeyReady?: boolean;
@@ -147,6 +155,7 @@ export const MessageTypes = {
   RequestSetKeySaver: "set_key_saver",
   RequestSelectGame: "select_game",
   RequestSetSensesConfig: "set_senses_config",
+  RequestSetBarkConfig: "set_bark_config",
   RequestSetAvatar: "set_avatar",
   RequestSetTheme: "set_theme",
   RequestUpdateLobby: "update_lobby",
@@ -167,6 +176,14 @@ export const MessageTypes = {
   RequestBlankedSubmit: "blanked_submit",
   RequestBlankedJudge: "blanked_judge",
   RequestBlankedRedraw: "blanked_redraw",
+  RequestBarkPlay: "bark_play",
+  RequestBarkDraw: "bark_draw",
+  RequestBarkNope: "bark_nope",
+  RequestBarkPassNope: "bark_pass_nope",
+  RequestBarkFavorGive: "bark_favor_give",
+  RequestBarkInsert: "bark_insert",
+  RequestBarkDismissPeek: "bark_dismiss_peek",
+  RequestBarkNopeMode: "bark_nope_mode",
 
   // Responses (sent from server)
   ResponseWelcome: "welcome",

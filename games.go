@@ -3,13 +3,15 @@ package main
 import (
 	"slices"
 
+	"github.com/Daweenci/Web_Lobby/barkboom"
 	"github.com/Daweenci/Web_Lobby/blanked"
 	"github.com/Daweenci/Web_Lobby/senses"
 )
 
 const (
-	senseCheck  = "sense-check"
-	blankedGame = "blanked"
+	senseCheck   = "sense-check"
+	blankedGame  = "blanked"
+	barkBoomGame = "bark-boom"
 )
 
 // GameInfo beschreibt ein Spiel, das der Admin in der Lobby auswählen kann. Name,
@@ -28,6 +30,7 @@ var games = []GameInfo{
 	{ID: "card-ludo", Name: "Card Ludo", MinPlayers: 2, MaxPlayers: 4, recorder: newLudoRecorder},
 	{ID: senseCheck, Name: "Sense Check", MinPlayers: senses.MinSeats, MaxPlayers: senses.MaxSeats},
 	{ID: blankedGame, Name: "Blackout", MinPlayers: blanked.MinSeats, MaxPlayers: blanked.MaxSeats, KeyRequiredForBots: true},
+	{ID: barkBoomGame, Name: "Bark & Boom", MinPlayers: barkboom.MinSeats, MaxPlayers: barkboom.MaxSeats},
 }
 
 func knownGame(id string) bool {
@@ -138,6 +141,52 @@ func setSensesConfigHandler(player *Player, msg SetSensesConfigRequest) {
 		return
 	}
 	lobby.SensesConfig = next
+	lobby.GameStart = nil
+	lobby.updateCountdown()
+	lobby.Lock.Unlock()
+
+	broadcastLobbyUpdate(lobby)
+	saveLobby(lobby)
+}
+
+type SetBarkConfigRequest struct {
+	Type    MessageType     `json:"type"`
+	LobbyID string          `json:"lobbyID"`
+	Config  barkboom.Config `json:"config"`
+}
+
+// setBarkConfigHandler ändert die Bark-&-Boom-Einstellungen der Lobby (1 bis 4 Bomben
+// und ob nach dem Entschärfen die Stelle gewählt oder das Deck gemischt wird).
+func setBarkConfigHandler(player *Player, msg SetBarkConfigRequest) {
+	lobby, ok := getLobby(msg.LobbyID)
+	if !ok {
+		return
+	}
+
+	lobby.Lock.Lock()
+	var failure codedText
+	switch {
+	case lobby.AdminID != player.ID:
+		failure = codedText{code: CodeOnlyAdmin, text: notAdminMessage}
+	case lobby.match != nil:
+		failure = codedText{code: CodeWaitGameOver, text: "Wait until the current game is over"}
+	case msg.Config.Bombs < barkboom.MinBombs || msg.Config.Bombs > barkboom.MaxBombs:
+		failure = codedText{code: CodeBombsRange, text: "Boom Pups must be between 1 and 4"}
+	case msg.Config.InsertMode != barkboom.InsertChoose && msg.Config.InsertMode != barkboom.InsertShuffle:
+		failure = codedText{code: CodeInvalidInsertMode, text: "Invalid defuse rule"}
+	}
+	if failure.code != "" {
+		lobby.Lock.Unlock()
+		sendCodedError(player, failure)
+		return
+	}
+	next := msg.Config.Normalize()
+	prev := lobby.BarkConfig.Normalize()
+	if prev == next {
+		lobby.Lock.Unlock()
+		return
+	}
+	lobby.BarkConfig = next
 	lobby.GameStart = nil
 	lobby.updateCountdown()
 	lobby.Lock.Unlock()
